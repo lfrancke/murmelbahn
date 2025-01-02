@@ -28,6 +28,8 @@
     "StackerAngled": 0,
     "StackerTowerClosed": 0,
     "StackerTowerOpened": 0,
+    "LightStacker": 0,
+    "LightStackerSmall": 0,
 
     "WallSmall": 0,
     "WallMedium": 0,
@@ -52,6 +54,7 @@
 
     "Bridge": 0,
     "Cannon": 0,
+    "VerticalCannon": 0,
     "Cascade": 0,
     "Catapult": 0,
     "ColorSwap": 0,
@@ -81,6 +84,7 @@
     "StraightCurveCrossing": 0,
     "SwitchInsert": 0,
     "ThreeEntranceFunnel": 0,
+    "SpaceTube": 0,
     "ThreeWay": 0,
     "TipTube": 0,
     "Trampoline": 0,
@@ -119,6 +123,9 @@
     "FinishTrigger": 0,
     "FinishArena": 0,
     "Trigger": 0,
-    "Queue": 0
+    "Queue": 0,
+
+    "LightBase": 0,
+    "Releaser": 0
   }
 }
