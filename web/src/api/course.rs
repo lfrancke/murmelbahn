@@ -16,9 +16,6 @@ use std::string::FromUtf8Error;
 use std::sync::Arc;
 use tracing::debug;
 
-// csv::IntoInnerError<Writer<Vec<u8>>> is large (384 bytes). Boxing it would require
-// manual From impls that defeat snafu's context(false), so we allow the lint here.
-#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Snafu)]
 pub enum Error {
     #[snafu(display("Failed to deserialize course [{course_code}]: {source}"))]
@@ -41,7 +38,8 @@ pub enum Error {
     #[snafu(display("Error serializing response to CSV (into inner)"))]
     #[snafu(context(false))]
     CsvSerializationIntoInner {
-        source: csv::IntoInnerError<Writer<Vec<u8>>>,
+        #[snafu(source(from(csv::IntoInnerError<Writer<Vec<u8>>>, Box::new)))]
+        source: Box<csv::IntoInnerError<Writer<Vec<u8>>>>,
     },
 
     #[snafu(display("Could not convert serialized CSV to UTF-8"))]
