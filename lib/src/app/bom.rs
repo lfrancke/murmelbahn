@@ -4,6 +4,7 @@ use crate::app::layer::{
 };
 use crate::app::pillar::PillarConstructionData;
 use crate::app::rail::{RailConstructionData, RailKind};
+use crate::app::rail_geometry::{RailGeometry, StraightRailLength};
 use crate::app::skytrax;
 use crate::app::wall::{WallConstructionData, WallKind, WallSide};
 use crate::app::ziplineadded2019::LayerConstructionData as ZiplineLayerConstructionData;
@@ -174,6 +175,9 @@ struct CountContext {
     pub rail_medium: i32,
     pub rail_large: i32,
     pub connectors: i32,
+
+    /// Positions and heights of tiles and retainers, for sizing straight rails.
+    rail_geometry: RailGeometry,
 }
 
 impl CountContext {
@@ -320,6 +324,8 @@ fn process_layer_construction_data(layers: &[LayerConstructionData], context: &m
                 height.upper,
                 context,
                 false,
+                layer.layer_id,
+                Some(&cell.local_hex_position),
             );
         }
     }
@@ -337,7 +343,17 @@ fn process_tree_node_data(
     // supporting it are lit (formats that stack the light column in the tile
     // tree rather than as a pillar).
     on_light_base: bool,
+    // The retainer whose cell this tile stands in, and the cell's local
+    // position when the retainer is a layer or wall balcony.
+    holder: i32,
+    holder_cell: Option<&HexVector>,
 ) {
+    context.rail_geometry.add_tile(
+        holder,
+        holder_cell,
+        &data.construction_data.kind,
+        current_height + data.construction_data.height_in_small_stacker,
+    );
     context.add_tiletowerconstructiondata(&data.construction_data);
 
     if on_light_base {
@@ -353,6 +369,14 @@ fn process_tree_node_data(
         context
             .retainer_positions
             .insert(retainer_id, world_cell_position.clone());
+        context.rail_geometry.add_stacked_retainer(
+            retainer_id,
+            holder,
+            holder_cell.is_some(),
+            data.index,
+            data.construction_data.hex_rotation,
+            &data.construction_data.kind,
+        );
 
         match data.construction_data.kind {
             // A stacker tower is 14 small stackers tall (seven large stackers),
@@ -394,6 +418,10 @@ fn process_tree_node_data(
     }
 
     let children_on_light_base = matches!(data.construction_data.kind, TileKind::LightBase);
+    let (child_holder, child_holder_cell) = match data.construction_data.retainer_id {
+        Some(retainer_id) => (retainer_id, None),
+        None => (holder, holder_cell),
+    };
     for child in data.children.iter() {
         process_tree_node_data(
             child,
@@ -401,6 +429,8 @@ fn process_tree_node_data(
             current_height,
             context,
             children_on_light_base,
+            child_holder,
+            child_holder_cell,
         );
     }
 }
@@ -445,6 +475,8 @@ fn process_skytrax_layers(layers: &[skytrax::Layer], context: &mut CountContext)
                 build_surface,
                 context,
                 false,
+                layer.layer_id,
+                Some(&cell.local_hex_position),
             );
         }
     }
@@ -553,6 +585,15 @@ fn process_wall_construction_data(walls: &[WallConstructionData], context: &mut 
 
             // Now process everything that is built on top of a balcony (which will require the proper
             // retainer location we calculated above)
+            let wall_base = context
+                .retainer_heights
+                .get(&wall.lower_stacker_tower_1_retainer_id)
+                .map_or(0, |height| height.upper);
+            context.rail_geometry.add_wall_balcony(
+                balcony.retainer_id,
+                balcony.wall_coordinate.row,
+                wall_base,
+            );
             if let Some(cell_construction_data) = &balcony.cell_construction_datas {
                 process_tree_node_data(
                     &cell_construction_data.tree_node_data,
@@ -560,6 +601,8 @@ fn process_wall_construction_data(walls: &[WallConstructionData], context: &mut 
                     0,
                     context,
                     false,
+                    balcony.retainer_id,
+                    Some(&cell_construction_data.local_hex_position),
                 );
             }
         }
@@ -591,19 +634,27 @@ fn process_rail_construction_data(rails: &[RailConstructionData], context: &mut 
                 rail.exit_2_identifier.retainer_id,
             );
 
-            let distance = exit_1_world_pos.distance(&exit_2_world_pos) - 1;
+            let hex_distance = exit_1_world_pos.distance(&exit_2_world_pos);
+            let length = context
+                .rail_geometry
+                .straight_rail_length(
+                    &rail.exit_1_identifier,
+                    &rail.exit_2_identifier,
+                    &context.retainer_positions,
+                )
+                .or_else(|| StraightRailLength::from_grid_distance(hex_distance));
 
-            match distance {
-                // Exits are adjacent: the tiles connect directly, no rail piece.
-                0 => {}
-                1 => context.rail_small += 1,
-                2 => context.rail_medium += 1,
-                3 => context.rail_large += 1,
-                other => {
+            match length {
+                Some(StraightRailLength::Short) => context.rail_small += 1,
+                Some(StraightRailLength::Medium) => context.rail_medium += 1,
+                Some(StraightRailLength::Long) => context.rail_large += 1,
+                // Exits in adjacent cells connect directly, without a rail piece.
+                None if hex_distance == 1 => {}
+                None => {
                     // GraviTrax has no straight rail longer than large. An
                     // unexpected span is not worth crashing the whole bill of
                     // materials over: skip it and leave a trace for diagnosis.
-                    warn!("ignoring straight rail with unexpected span {other}");
+                    warn!("ignoring straight rail with unexpected grid distance {hex_distance}");
                 }
             }
         } else {
