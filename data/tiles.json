@@ -1,0 +1,2857 @@
+{
+  "Bridge": {
+    "exits": [
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Cannon": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "CarouselOffsetExits": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 0,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 3.15,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 3.15,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 3.15,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "CarouselSameExits": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 0,
+        "height": 3.15,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 3.15,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 3.15,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Cascade": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Catapult": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Catch": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "ColorSwapEmpty": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "ColorSwapPreloaded": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Cross": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Curve": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "CurveCrossing": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "CurveTunnel": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "DipperLeft": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 2.79,
+        "railable": false,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "DipperRight": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 2.79,
+        "railable": false,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "DomeStarter": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "DoubleBalcony": {
+    "exits": []
+  },
+  "DoubleBigCurve": {
+    "exits": [
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "DoubleSmallCurve": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Drop": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "DropdownSwitchLeft": {
+    "exits": [
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 1.71,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "DropdownSwitchRight": {
+    "exits": [
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 1.71,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "ElectricCannon": {
+    "exits": [
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Elevator": {
+    "exits": [
+      {
+        "side": 2,
+        "height": 5.31,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "FinishArena": {
+    "exits": [
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "FinishTrigger": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "FlexibleTwoInOneA": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "FlexibleTwoInOneB": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Flip": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "GoalBasin": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "GoalRail": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": false,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Hammer": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Helix": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 0,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Jumper": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "K120DoubleCurveSlope": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "K2In1Slope": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "K3In1Slope": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "KBoomerangSlope": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "KCrossingSlope": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "KCurveSlope1": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "KCurveSlope2": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "KJumpCrossingSlope": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Kst120CatchDrop60L": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "Kst120CatchDrop60R": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "Kst180Catch6060": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "Kst2In1L": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "Kst2In1R": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "Kst3In1": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstCrossingCatchDrop": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstCurveCatch": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstCurveDrop": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstFinish": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstGtDrop": {
+    "exits": [
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstHs20": {
+    "exits": []
+  },
+  "KstHs5": {
+    "exits": []
+  },
+  "KstMultiCatchDrop": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstMultiCatcher": {
+    "exits": [
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstSpiral120CatchDropCatchL": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstSpiral120CatchDropCatchR": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstSpiral180CatchDropL": {
+    "exits": [
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstSpiral180CatchDropR": {
+    "exits": [
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstSpiral240CatchL": {
+    "exits": [
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstSpiral240CatchR": {
+    "exits": [
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstSpiral300L": {
+    "exits": [
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstSpiral300R": {
+    "exits": [
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "KstStarter": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": true
+      }
+    ]
+  },
+  "Lever": {
+    "exits": [
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "LiftLarge": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 7.83,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "LiftSmall": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 5.31,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "LightBase": {
+    "exits": []
+  },
+  "LightStacker": {
+    "exits": []
+  },
+  "LightStackerBatch": {
+    "exits": []
+  },
+  "LightStackerSmall": {
+    "exits": []
+  },
+  "Loop": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "MixerOffsetExits": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "MixerSameExits": {
+    "exits": [
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "MultiJunction": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Queue": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.63,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Releaser1": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 0,
+        "height": 5.31,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 5.31,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Releaser2": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 0,
+        "height": 5.31,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 5.31,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Releaser3": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 0,
+        "height": 5.31,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 5.31,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Releaser4": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 0,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 0,
+        "height": 5.31,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 5.31,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "RibbonCurve": {
+    "exits": [
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "ScrewLarge": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 5.31,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "ScrewMedium": {
+    "exits": [
+      {
+        "side": 2,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "ScrewSmall": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.99,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "SpaceTubeAligned": {
+    "exits": [
+      {
+        "side": 1,
+        "height": -2.25,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "SpaceTubeUnaligned": {
+    "exits": [
+      {
+        "side": 0,
+        "height": -2.25,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Spinner": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Spiral": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Splash": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Splitter": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Stacker": {
+    "exits": []
+  },
+  "StackerBatch": {
+    "exits": []
+  },
+  "StackerSmall": {
+    "exits": []
+  },
+  "StackerTowerClosed": {
+    "exits": []
+  },
+  "StackerTowerOpened": {
+    "exits": []
+  },
+  "Starter": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "StraightCurveCrossing": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "StraightTunnel": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "SwitchLeft": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "SwitchRight": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "SwitchTunnel": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "ThreeEntranceFunnel": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Threeway": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "TipTube": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.99,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Trampolin0": {
+    "exits": []
+  },
+  "Trampolin1": {
+    "exits": []
+  },
+  "Trampolin2": {
+    "exits": []
+  },
+  "Transfer": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 3.87,
+        "railable": false,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Trigger": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "TripleSmallCurve": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Turntable": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 0,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 2.79,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "TwoInOneSmallCurveA": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "TwoInOneSmallCurveB": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "TwoWay": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 2,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "VerticalCannon0": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 7.83,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "VerticalCannon120": {
+    "exits": [
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 4,
+        "height": 7.83,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "VerticalCannon180": {
+    "exits": [
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 7.83,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "VerticalCannon240": {
+    "exits": [
+      {
+        "side": 2,
+        "height": 7.83,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "VerticalCannon300": {
+    "exits": [
+      {
+        "side": 1,
+        "height": 7.83,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "VerticalCannon60": {
+    "exits": [
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 7.83,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "Volcano": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 1,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 3,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      },
+      {
+        "side": 5,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "ZiplineEnd": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  },
+  "ZiplineStart": {
+    "exits": [
+      {
+        "side": 0,
+        "height": 0.27,
+        "railable": true,
+        "skytrax_rails": false
+      }
+    ]
+  }
+}
