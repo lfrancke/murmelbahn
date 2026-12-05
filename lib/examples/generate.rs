@@ -1,12 +1,12 @@
 //! Generates courses for a set of GraviTrax sets.
 //!
 //!   cargo run -p murmelbahn-lib --example generate -- --sets starter --count 12 --out DIR
-//!   (optional: --require Cross,SwitchLeft)
+//!   (optional: --require Cross,SwitchLeft, --engine 6 with --target as v6's tile target)
 //!
 //! Each course is written as `NN.course` (the app's save format) and `NN.json`
 //! (layout, marble paths and parts, for viewers), plus `index.json`.
 
-use murmelbahn_lib::generate::generate_all;
+use murmelbahn_lib::generate::{generate_all, v6};
 use murmelbahn_lib::physical::{BillOfMaterials, Inventory, SetRepo};
 use serde_json::json;
 use std::collections::HashMap;
@@ -43,7 +43,18 @@ fn main() {
         .filter(|s| !s.is_empty())
         .map(|s| serde_json::from_value(json!(s)).expect("known tile kind"))
         .collect();
-    let generation = generate_all(&owned, &required, seed, attempts, target).expect("can generate");
+    let generation = if arg("--engine", "5") == "6" {
+        v6::generate(
+            &owned,
+            &required,
+            seed,
+            v6::Settings::for_target(target),
+            None,
+        )
+    } else {
+        generate_all(&owned, &required, seed, attempts, target)
+    }
+    .expect("can generate");
     eprintln!(
         "attempts {attempts}, complete layouts {}, passed all checks {}, rejected {:?}",
         generation.complete,
