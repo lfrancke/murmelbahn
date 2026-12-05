@@ -389,7 +389,7 @@ fn rail_element(length: StraightRailLength) -> Element {
 }
 
 /// Builds one course from `stock`, or `None` if this attempt ran into a dead end.
-pub fn build_one(
+pub(crate) fn build_one(
     cat: &Catalogue,
     stock: &HashMap<Element, i32>,
     seed: u64,
@@ -498,7 +498,7 @@ pub fn build_one(
 }
 
 /// The plan as a SkyTrax course the app can store.
-pub fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytrax::Course) {
+pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytrax::Course) {
     let plate_of = |cell: Cell| -> (usize, usize, HexVector) {
         for (p, pos) in plan.plates.iter().enumerate() {
             let local = (cell.0 - pos.0, cell.1 - pos.1);
