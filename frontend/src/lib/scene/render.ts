@@ -1311,7 +1311,12 @@ export function createCourseView(
   let stepGroups: { model: THREE.Group; mark: THREE.Group; centre: THREE.Vector3 | null }[] | null =
     null;
   const markMat = new THREE.MeshBasicMaterial({ color: 0xf0b33c });
-  const routes = world.children.filter((o) => o !== built.group);
+  // Only the marbles and their route tubes give way to the build steps. The
+  // highlight copies, hover highlight and labels keep their own visibility.
+  const routes = (): THREE.Object3D[] => [
+    ...routeTubes.filter(Boolean).map((t) => t.route),
+    ...tracks.map((t) => t.mesh)
+  ];
   const setStep = (step: number | null) => {
     if (step !== null && !stepGroups) {
       stepGroups = (options.steps ?? []).map((s) => {
@@ -1362,7 +1367,9 @@ export function createCourseView(
       });
     }
     built.group.visible = step === null;
-    routes.forEach((o) => (o.visible = step === null));
+    for (const o of routes()) o.visible = step === null;
+    // Released marbles stay hidden until their trigger arrives.
+    if (step === null) place();
     applyHighlight(step === null ? highlighted : null);
     stepGroups?.forEach((g, i) => {
       g.model.visible = step !== null && i <= step;
