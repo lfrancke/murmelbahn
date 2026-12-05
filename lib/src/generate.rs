@@ -19,8 +19,8 @@ use crate::app::layer::TileKind;
 use crate::app::scene::{CELL_RADIUS, SMALL_STACKER_HEIGHT, Scene};
 use crate::app::write::skytrax_course_bytes;
 use crate::generate::build::{Plan, build_one, can_place, to_course};
-use crate::generate::catalogue::Catalogue;
-use crate::generate::flow::{Board, Cell, Outcome, Stop, routes};
+use crate::generate::catalogue::{Catalogue, TileSpec};
+use crate::generate::flow::{Board, Cell, Outcome, Run, Stop, routes};
 use crate::physical::{BillOfMaterials, Element};
 use serde::Serialize;
 use snafu::Snafu;
@@ -67,6 +67,8 @@ pub enum Rejection {
     TooSlow,
     /// A marble stops anywhere but in a finish, coming to rest included.
     MarbleDoesNotFinish,
+    /// More than one marble reaches a piece that works only once per run.
+    OneShotReused,
 }
 
 /// What a run of attempts produced.
@@ -256,7 +258,10 @@ fn verify(
         .into_iter()
         .map(|(_, run)| run)
         .collect();
-    let finished = |r: &&crate::generate::flow::Run| r.outcome == Outcome::Finished;
+    if one_shot_reused(&board, cat, &runs) {
+        return Err(Rejection::OneShotReused);
+    }
+    let finished = |r: &&Run| r.outcome == Outcome::Finished;
     if runs.iter().any(|r| finished(&r))
         && runs
             .iter()
@@ -290,6 +295,36 @@ fn verify(
         return Err(Rejection::TooSlow);
     }
     Err(Rejection::MarbleDoesNotFinish)
+}
+
+/// Whether a piece works only once per run: a lift or launch that stays
+/// spent, a cannon that fires its waiting marble, a catapult, or a piece that
+/// lets out its waiting marbles. A bridge is left out: once unfolded it stays
+/// a rail every later marble may cross.
+pub fn is_one_shot(spec: &TileSpec) -> bool {
+    spec.lifts.iter().any(|l| l.once)
+        || spec.launches.iter().any(|l| l.once)
+        || !spec.fires.is_empty()
+        || spec.throw.is_some()
+        || !spec.releases.is_empty()
+}
+
+/// Whether more than one marble arrives at a one-shot piece. A marble that a
+/// piece lets out starts in that piece and does not count as arriving there.
+fn one_shot_reused(board: &Board, cat: &Catalogue, runs: &[Run]) -> bool {
+    let mut arrivals: BTreeMap<usize, usize> = BTreeMap::new();
+    for run in runs {
+        let mut seen = HashSet::new();
+        for (i, step) in run.steps.iter().enumerate() {
+            let origin = i == 0 && (run.released_by.is_some() || step.entered.is_none());
+            if !origin && seen.insert(step.tile) {
+                *arrivals.entry(step.tile).or_default() += 1;
+            }
+        }
+    }
+    arrivals
+        .into_iter()
+        .any(|(tile, count)| count > 1 && cat.get(&board.tiles[tile].kind).is_some_and(is_one_shot))
 }
 
 /// Cell a point on the ground plane lies in, inverting the scene's
@@ -391,6 +426,66 @@ fn collides(scene: &Scene) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::generate::flow::{PlacedTile, Step};
+
+    fn run(steps: &[(usize, Option<u8>)], released_by: Option<usize>) -> Run {
+        Run {
+            outcome: Outcome::Finished,
+            steps: steps
+                .iter()
+                .map(|&(tile, entered)| Step {
+                    tile,
+                    entered,
+                    left: None,
+                    flight: false,
+                    time: 0.0,
+                })
+                .collect(),
+            stop: None,
+            released_by,
+            sequence: 0,
+            spent: false,
+        }
+    }
+
+    fn cannon_board() -> Board {
+        let tile = |kind, cell| PlacedTile {
+            cell,
+            kind,
+            rotation: 0,
+            height: 0,
+        };
+        Board {
+            tiles: vec![
+                tile(TileKind::Starter, (0, 0)),
+                tile(TileKind::Cannon, (0, -1)),
+                tile(TileKind::GoalBasin, (0, -2)),
+            ],
+            ..Board::default()
+        }
+    }
+
+    #[test]
+    fn two_marbles_through_one_cannon_are_rejected() {
+        let runs = vec![
+            run(&[(0, None), (1, Some(3))], None),
+            run(&[(0, None), (1, Some(3))], None),
+        ];
+        assert!(one_shot_reused(&cannon_board(), Catalogue::shared(), &runs));
+    }
+
+    #[test]
+    fn a_cannon_shot_does_not_count_as_a_second_marble() {
+        let runs = vec![
+            run(&[(0, None), (1, Some(3))], None),
+            run(&[(1, None), (2, Some(3))], Some(0)),
+        ];
+        assert!(!one_shot_reused(
+            &cannon_board(),
+            Catalogue::shared(),
+            &runs
+        ));
+    }
     use crate::physical::{Inventory, SetRepo};
     use std::collections::HashMap;
     use std::path::PathBuf;
