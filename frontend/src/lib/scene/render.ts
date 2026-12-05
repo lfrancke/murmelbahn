@@ -19,6 +19,7 @@ import {
 import type { Scene, SceneResponse, SceneTile } from './types';
 import { COLOURS, FAMILY_COLOURS, MARBLE_COLOURS } from './palette';
 import { pieceLabel } from './names';
+import type { BuildStep } from './steps';
 
 const TILE_RADIUS = CELL_RADIUS * 0.94;
 const MARBLE_SPEED = 10;
@@ -178,7 +179,16 @@ export interface Built {
 }
 
 /** Builds the static course model, in the save format's coordinates. */
-export function buildCourse(scene: Scene, mats: Materials): Built {
+/** Indices of the pieces to build; everything when absent. */
+export interface PieceFilter {
+  layers: Set<number>;
+  tiles: Set<number>;
+  pillars: Set<number>;
+  walls: Set<number>;
+  rails: Set<number>;
+}
+
+export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): Built {
   const group = new THREE.Group();
   const batch = new Batch();
   const edgeMat = new THREE.LineBasicMaterial({
@@ -213,7 +223,8 @@ export function buildCourse(scene: Scene, mats: Materials): Built {
   const sheet = hexPrism(CELL_RADIUS * 1.001, SMALL_STACKER);
   const slot = hexRing(CELL_RADIUS * 0.84, CELL_RADIUS * 0.78, 0.02);
   const half = halfHexPrism(CELL_RADIUS * 1.001, SMALL_STACKER);
-  for (const layer of scene.layers) {
+  for (const [li, layer] of scene.layers.entries()) {
+    if (only && !only.layers.has(li)) continue;
     const { cells, half: halves } = layerCells(layer.kind, layer.cell, plateCells);
     const y = levelHeight(layer.lower);
     const pos = (c: [number, number]) => cellCentre([layer.cell[0] + c[0], layer.cell[1] + c[1]]);
@@ -259,8 +270,13 @@ export function buildCourse(scene: Scene, mats: Materials): Built {
     }
     for (; h + 2 <= to; h += 2) batch.add(large, stackerMat, at(x, levelHeight(h), z));
   };
-  for (const t of scene.tiles) if (t.stackers > 0) column(t.cell, t.level - t.stackers, t.level);
-  for (const p of scene.pillars) if (p.upper > p.lower) column(p.cell, p.lower, p.upper);
+  scene.tiles.forEach((t, i) => {
+    if (t.stackers > 0 && (!only || only.tiles.has(i)))
+      column(t.cell, t.level - t.stackers, t.level);
+  });
+  scene.pillars.forEach((p, i) => {
+    if (p.upper > p.lower && (!only || only.pillars.has(i))) column(p.cell, p.lower, p.upper);
+  });
 
   // Tiles
   const pick = new THREE.InstancedMesh(
@@ -269,6 +285,7 @@ export function buildCourse(scene: Scene, mats: Materials): Built {
     Math.max(1, scene.tiles.length)
   );
   scene.tiles.forEach((tile, i) => {
+    if (only && !only.tiles.has(i)) return;
     const height = addTile(scene, tile, mats, batch);
     const [x, z] = cellCentre(tile.cell);
     pick.setMatrixAt(
@@ -282,7 +299,8 @@ export function buildCourse(scene: Scene, mats: Materials): Built {
 
   // Walls and balconies
   const wallMat = mats.standard(COLOURS.wall, { transparent: true, opacity: 0.55, roughness: 0.3 });
-  for (const wall of scene.walls) {
+  for (const [wi, wall] of scene.walls.entries()) {
+    if (only && !only.walls.has(wi)) continue;
     const [ax, az] = cellCentre(wall.from);
     const [bx, bz] = cellCentre(wall.to);
     const rows = Math.max(5, ...wall.balconies.map((b) => b.row + 1));
@@ -305,7 +323,8 @@ export function buildCourse(scene: Scene, mats: Materials): Built {
   }
 
   // Rails
-  for (const rail of scene.rails) {
+  for (const [ri, rail] of scene.rails.entries()) {
+    if (only && !only.rails.has(ri)) continue;
     const [a, b] = rail.ends.map((e) => e.point);
     if (a && b) addRail(rail.kind, a, b, mats, batch);
   }
@@ -536,6 +555,8 @@ export interface HoverInfo {
 }
 
 export interface CourseView {
+  /** Shows the course built up to and including `step`, or all of it for null. */
+  setStep(step: number | null): void;
   play(): void;
   pause(): void;
   readonly playing: boolean;
@@ -579,6 +600,7 @@ export function createCourseView(
   data: SceneResponse,
   options: {
     autoplay: boolean;
+    steps?: BuildStep[];
     onPlayingChange?: (playing: boolean) => void;
     onHover?: (info: HoverInfo | null) => void;
   }
@@ -790,6 +812,46 @@ export function createCourseView(
   el.addEventListener('pointerup', onUp);
   el.addEventListener('pointerleave', onLeave);
 
+  // Build steps are built on first use, one merged group per step, plus a
+  // brass outline on the tiles each step adds.
+  let stepGroups: { model: THREE.Group; mark: THREE.Group }[] | null = null;
+  const markMat = new THREE.MeshBasicMaterial({ color: 0xf0b33c });
+  const routes = world.children.filter((o) => o !== built.group);
+  const setStep = (step: number | null) => {
+    if (step !== null && !stepGroups) {
+      stepGroups = (options.steps ?? []).map((s) => {
+        const model = buildCourse(data.scene, mats, {
+          layers: new Set(s.layers),
+          tiles: new Set(s.tiles),
+          pillars: new Set(s.pillars),
+          walls: new Set(s.walls),
+          rails: new Set(s.rails)
+        }).group;
+        const mark = new THREE.Group();
+        for (const i of s.tiles) {
+          const t = data.scene.tiles[i];
+          const [x, z] = cellCentre(t.cell);
+          const ring = new THREE.Mesh(
+            hexRing(CELL_RADIUS * 1.02, CELL_RADIUS * 0.9, 0.08),
+            markMat
+          );
+          ring.position.set(x, levelHeight(t.level) + 0.02, z);
+          mark.add(ring);
+        }
+        world.add(model, mark);
+        return { model, mark };
+      });
+    }
+    built.group.visible = step === null;
+    routes.forEach((o) => (o.visible = step === null));
+    stepGroups?.forEach((g, i) => {
+      g.model.visible = step !== null && i <= step;
+      g.mark.visible = step === i;
+    });
+    if (step !== null) setPlaying(false);
+    requestRender();
+  };
+
   const setPlaying = (value: boolean) => {
     playing = value && tracks.length > 0;
     options.onPlayingChange?.(playing);
@@ -802,6 +864,7 @@ export function createCourseView(
   }
 
   return {
+    setStep,
     play: () => setPlaying(true),
     pause: () => setPlaying(false),
     get playing() {

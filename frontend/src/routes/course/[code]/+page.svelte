@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import CourseView from '$lib/components/CourseView.svelte';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
+  import BuildSteps from '$lib/components/BuildSteps.svelte';
   let { data } = $props();
   const jsonLd = $derived({
     '@context': 'https://schema.org',
@@ -39,7 +40,11 @@
     <section class="mt-6" aria-label="Course model">
       <CourseView data={data.scene} />
     </section>
-    <section class="mt-8">
+    <section class="mt-10" id="build">
+      <h2 class="text-2xl font-semibold">Build it step by step</h2>
+      <div class="mt-3"><BuildSteps data={data.scene} /></div>
+    </section>
+    <section class="mt-10">
       <h2 class="text-xl font-semibold">Plan</h2>
       <div class="mt-3"><CoursePlan data={data.scene} /></div>
     </section>
