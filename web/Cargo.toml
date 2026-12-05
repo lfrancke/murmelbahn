@@ -7,6 +7,7 @@ authors = ["Lars Francke"]
 
 [dependencies]
 axum = "0.8"
+base64 = "0.22.1"
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4.1", features = ["derive", "env"] }
 csv = "1.1"
@@ -15,6 +16,7 @@ metrics-exporter-prometheus = "0.13"
 murmelbahn-lib = { path = "../lib" }
 serde = "1.0"
 serde_json = "1.0"
+sha2 = "0.10"
 snafu = "0.8"
 sqlx = { version = "0.8", features = [ "runtime-tokio-rustls", "postgres", "chrono" ] }
 tokio = { version = "1.24", features = ["full"] }

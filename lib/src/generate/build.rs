@@ -104,6 +104,16 @@ pub fn can_place(kind: &TileKind) -> bool {
     PATH_TILES.contains(kind) || FINISH_TILES.contains(kind) || START_TILES.contains(kind)
 }
 
+/// Every kind the builder can place, so callers can offer them as required.
+pub fn placeable_kinds() -> Vec<TileKind> {
+    PATH_TILES
+        .iter()
+        .chain(FINISH_TILES.iter())
+        .chain(START_TILES.iter())
+        .cloned()
+        .collect()
+}
+
 /// Highest stack the builder starts a course on, in small stackers.
 const MAX_START_HEIGHT: i32 = 24;
 

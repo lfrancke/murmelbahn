@@ -26,6 +26,7 @@ pub struct AppState {
     sets_repo: SetRepo,
     /// Parts lists of all stored courses, loaded on first use.
     course_index: tokio::sync::RwLock<Option<murmelbahn_lib::physical::CourseIndex>>,
+    generate_limits: api::generate::GenerateLimits,
 }
 
 #[tokio::main]
@@ -54,6 +55,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         course_repo,
         sets_repo,
         course_index: tokio::sync::RwLock::new(None),
+        generate_limits: api::generate::GenerateLimits::default(),
     });
     // Load the parts index now, so the first visitor does not wait for it,
     // and reload it every half hour to pick up newly stored courses.
