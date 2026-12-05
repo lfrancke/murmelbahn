@@ -40,3 +40,13 @@ npm run build
 You can preview the production build with `npm run preview`.
 
 > To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+
+## Browser smoke tests
+
+`npm run e2e` renders the main pages with the built server (run `npm run build` first) against the fixture API answers in `e2e/fixtures/`, opens them in Chrome and checks what a visitor sees: the home model is drawn, course pages describe the simulation result, build steps draw and step forward, "What can I build?" counts buildable courses, and the generator shows a suggestion.
+Every page is also checked for console errors and sideways scrolling at 390 and 1440 pixels.
+
+Chrome is taken from `CHROME_PATH` (default `/opt/google/chrome/chrome`).
+WebGL comes from SwiftShader, so no GPU is needed, but on a machine with a display set `DISPLAY=` for the run.
+
+The fixtures are courses made by our own generator (`cargo run -p murmelbahn-lib --example generate`, then the `scene` and `bom` examples), not saved courses from the app.

@@ -1,0 +1,23 @@
+{
+  "layers": { "BaseLayerPiece": 6, "LargeLayer": 1 },
+  "tiles": {
+    "Starter": 1,
+    "Curve": 1,
+    "Stacker": 22,
+    "GoalRail": 2,
+    "Cross": 1,
+    "GoalBasin": 1,
+    "SwitchRight": 3,
+    "Threeway": 2,
+    "StackerSmall": 5,
+    "TwoWay": 1,
+    "Cannon": 1
+  },
+  "rails": {},
+  "walls": {},
+  "balconies": 0,
+  "rails_small": 6,
+  "rails_medium": 1,
+  "rails_large": 0,
+  "connectors": 0
+}

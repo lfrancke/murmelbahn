@@ -1,0 +1,376 @@
+{
+  "version": 5,
+  "code": "MBTEST0001",
+  "params": "test",
+  "seed": 11,
+  "size": "medium",
+  "courses": [
+    {
+      "code": "MBTEST0001",
+      "scene": {
+        "connectors": [],
+        "exits": {
+          "Cannon": [
+            { "height": 0.27000001072883606, "railable": true, "side": 0, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 3, "skytrax_rails": false }
+          ],
+          "Cross": [
+            { "height": 0.27000001072883606, "railable": true, "side": 0, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 1, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 3, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 4, "skytrax_rails": false }
+          ],
+          "Curve": [
+            { "height": 0.27000001072883606, "railable": true, "side": 0, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 2, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 4, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 5, "skytrax_rails": false }
+          ],
+          "GoalBasin": [
+            { "height": 0.27000001072883606, "railable": true, "side": 0, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 2, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 4, "skytrax_rails": false }
+          ],
+          "GoalRail": [
+            { "height": 0.27000001072883606, "railable": false, "side": 0, "skytrax_rails": false }
+          ],
+          "Starter": [
+            { "height": 0.27000001072883606, "railable": true, "side": 0, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 2, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 4, "skytrax_rails": false }
+          ],
+          "SwitchRight": [
+            { "height": 0.27000001072883606, "railable": true, "side": 0, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 2, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 4, "skytrax_rails": false }
+          ],
+          "Threeway": [
+            { "height": 0.27000001072883606, "railable": true, "side": 0, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 1, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 3, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 5, "skytrax_rails": false }
+          ],
+          "TwoWay": [
+            { "height": 0.27000001072883606, "railable": true, "side": 0, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 2, "skytrax_rails": false },
+            { "height": 0.27000001072883606, "railable": true, "side": 4, "skytrax_rails": false }
+          ]
+        },
+        "grooves": {
+          "Cannon": [],
+          "Cross": [
+            [0, 3],
+            [1, 4]
+          ],
+          "Curve": [
+            [0, 2],
+            [4, 5]
+          ],
+          "GoalBasin": [],
+          "GoalRail": [],
+          "Starter": [],
+          "SwitchRight": [
+            [0, 2],
+            [0, 4]
+          ],
+          "Threeway": [
+            [0, 3],
+            [1, 3],
+            [3, 5]
+          ],
+          "TwoWay": [
+            [0, 2],
+            [0, 4]
+          ]
+        },
+        "layers": [
+          { "cell": [0, 0], "id": 129, "kind": "BaseLayerPiece", "lower": -1, "upper": 0 },
+          { "cell": [0, 5], "id": 130, "kind": "BaseLayerPiece", "lower": -1, "upper": 0 },
+          { "cell": [-6, 3], "id": 131, "kind": "BaseLayerPiece", "lower": -1, "upper": 0 },
+          { "cell": [-6, 8], "id": 132, "kind": "BaseLayerPiece", "lower": -1, "upper": 0 },
+          { "cell": [0, -5], "id": 133, "kind": "BaseLayerPiece", "lower": -1, "upper": 0 },
+          { "cell": [-6, -2], "id": 134, "kind": "BaseLayerPiece", "lower": -1, "upper": 0 },
+          { "cell": [0, -4], "id": 300, "kind": "LargeLayer", "lower": 8, "upper": 9 }
+        ],
+        "pillars": [
+          { "cell": [-2, -2], "lower": 0, "upper": 8 },
+          { "cell": [0, -6], "lower": 0, "upper": 8 },
+          { "cell": [2, -4], "lower": 0, "upper": 8 }
+        ],
+        "rails": [
+          {
+            "ends": [
+              {
+                "cell": [-1, -2],
+                "point": [-3.75, 4.590000152587891, -12.92531681060791],
+                "side": 0
+              },
+              {
+                "cell": [-1, -4],
+                "point": [-3.75, 4.230000019073486, -17.385570526123047],
+                "side": 3
+              }
+            ],
+            "kind": "Straight",
+            "length": "Short"
+          },
+          {
+            "ends": [
+              {
+                "cell": [-2, -4],
+                "point": [-7.5, 3.510000228881836, -23.750633239746094],
+                "side": 0
+              },
+              {
+                "cell": [-2, -6],
+                "point": [-7.5, 2.070000171661377, -28.210887908935547],
+                "side": 3
+              }
+            ],
+            "kind": "Straight",
+            "length": "Short"
+          },
+          {
+            "ends": [
+              {
+                "cell": [-2, -6],
+                "point": [-5.681346893310547, 2.070000171661377, -31.36088752746582],
+                "side": 1
+              },
+              {
+                "cell": [0, -8],
+                "point": [-1.8186533451080322, 1.7100000381469727, -33.59101486206055],
+                "side": 4
+              }
+            ],
+            "kind": "Straight",
+            "length": "Short"
+          },
+          {
+            "ends": [
+              {
+                "cell": [0, -8],
+                "point": [1.8186533451080322, 1.7100000381469727, -33.59101486206055],
+                "side": 2
+              },
+              {
+                "cell": [3, -8],
+                "point": [9.431346893310547, 1.350000023841858, -29.195823669433594],
+                "side": 5
+              }
+            ],
+            "kind": "Straight",
+            "length": "Medium"
+          },
+          {
+            "ends": [
+              {
+                "cell": [3, -8],
+                "point": [13.068653106689453, 1.350000023841858, -29.195823669433594],
+                "side": 1
+              },
+              {
+                "cell": [5, -10],
+                "point": [16.931346893310547, 0.6299999952316284, -31.42595100402832],
+                "side": 4
+              }
+            ],
+            "kind": "Straight",
+            "length": "Short"
+          },
+          {
+            "ends": [
+              {
+                "cell": [0, -9],
+                "point": [1.8186533451080322, 1.7100000381469727, -37.921142578125],
+                "side": 2
+              },
+              {
+                "cell": [2, -9],
+                "point": [5.681346893310547, 0.27000001072883606, -35.69101333618164],
+                "side": 5
+              }
+            ],
+            "kind": "Straight",
+            "length": "Short"
+          },
+          {
+            "ends": [
+              {
+                "cell": [-2, -6],
+                "point": [-9.318653106689453, 2.070000171661377, -31.36088752746582],
+                "side": 5
+              },
+              {
+                "cell": [-4, -6],
+                "point": [-13.181346893310547, 0.9900000095367432, -33.59101486206055],
+                "side": 2
+              }
+            ],
+            "kind": "Straight",
+            "length": "Short"
+          }
+        ],
+        "spans": [],
+        "tiles": [
+          {
+            "cell": [0, -8],
+            "holder": 133,
+            "kind": "SwitchRight",
+            "level": 4,
+            "retainer": null,
+            "rotation": 2,
+            "stackers": 4
+          },
+          {
+            "cell": [0, -9],
+            "holder": 133,
+            "kind": "Curve",
+            "level": 4,
+            "retainer": null,
+            "rotation": 2,
+            "stackers": 4
+          },
+          {
+            "cell": [2, -9],
+            "holder": 133,
+            "kind": "Cannon",
+            "level": 0,
+            "retainer": null,
+            "rotation": 1,
+            "stackers": 0
+          },
+          {
+            "cell": [3, -8],
+            "holder": 133,
+            "kind": "Threeway",
+            "level": 3,
+            "retainer": null,
+            "rotation": 2,
+            "stackers": 3
+          },
+          {
+            "cell": [3, -9],
+            "holder": 133,
+            "kind": "GoalBasin",
+            "level": 0,
+            "retainer": null,
+            "rotation": 5,
+            "stackers": 0
+          },
+          {
+            "cell": [5, -10],
+            "holder": 133,
+            "kind": "Threeway",
+            "level": 1,
+            "retainer": null,
+            "rotation": 3,
+            "stackers": 1
+          },
+          {
+            "cell": [5, -11],
+            "holder": 133,
+            "kind": "GoalRail",
+            "level": 0,
+            "retainer": null,
+            "rotation": 3,
+            "stackers": 0
+          },
+          {
+            "cell": [-5, -6],
+            "holder": 134,
+            "kind": "GoalRail",
+            "level": 1,
+            "retainer": null,
+            "rotation": 4,
+            "stackers": 1
+          },
+          {
+            "cell": [-4, -6],
+            "holder": 134,
+            "kind": "Cross",
+            "level": 2,
+            "retainer": null,
+            "rotation": 4,
+            "stackers": 2
+          },
+          {
+            "cell": [-2, -6],
+            "holder": 134,
+            "kind": "TwoWay",
+            "level": 5,
+            "retainer": null,
+            "rotation": 3,
+            "stackers": 5
+          },
+          {
+            "cell": [-1, -4],
+            "holder": 300,
+            "kind": "SwitchRight",
+            "level": 11,
+            "retainer": null,
+            "rotation": 1,
+            "stackers": 2
+          },
+          {
+            "cell": [-2, -4],
+            "holder": 300,
+            "kind": "SwitchRight",
+            "level": 9,
+            "retainer": null,
+            "rotation": 0,
+            "stackers": 0
+          },
+          {
+            "cell": [-1, -2],
+            "holder": 300,
+            "kind": "Starter",
+            "level": 12,
+            "retainer": null,
+            "rotation": 4,
+            "stackers": 3
+          }
+        ],
+        "version": 9,
+        "walls": []
+      },
+      "marbles": [
+        {
+          "run": {
+            "outcome": "Finished",
+            "released_by": null,
+            "sequence": 0,
+            "steps": [
+              { "entered": null, "left": 0, "tile": 12, "time": 0.0 },
+              { "entered": 3, "left": 5, "tile": 10, "time": 0.1599999964237213 },
+              { "entered": 2, "left": 0, "tile": 11, "time": 0.2199999988079071 },
+              { "entered": 3, "left": 5, "tile": 9, "time": 0.33000001311302185 },
+              { "entered": 2, "left": 5, "tile": 8, "time": 0.41999998688697815 },
+              { "entered": 2, "left": null, "tile": 7, "time": 0.46000000834465027 }
+            ],
+            "stop": null
+          },
+          "start": 12
+        }
+      ],
+      "parts": {
+        "BaseLayer": 6,
+        "BasicClosed": 1,
+        "Cannon": 1,
+        "Cross": 1,
+        "Curve": 1,
+        "GoalBasin": 1,
+        "GoalRail": 2,
+        "LargeClearLayer": 1,
+        "Stacker": 22,
+        "StackerSmall": 5,
+        "Starter": 1,
+        "StraightMedium": 1,
+        "StraightSmall": 6,
+        "SwitchInsert": 3,
+        "ThreeWay": 2,
+        "TwoWay": 4
+      }
+    }
+  ]
+}
