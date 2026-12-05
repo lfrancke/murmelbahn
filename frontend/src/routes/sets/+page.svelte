@@ -46,7 +46,7 @@
   .family {
     padding: 0.4rem 0.9rem;
     border-radius: 999px;
-    border: 1px solid rgb(243 237 224 / 0.3);
+    border: 1px solid var(--color-line);
     min-height: 44px;
     display: inline-flex;
     align-items: center;

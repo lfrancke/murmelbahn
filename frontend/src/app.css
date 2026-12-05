@@ -6,34 +6,34 @@
 @import '@fontsource/barlow-condensed/700.css';
 
 @plugin 'daisyui' {
-  themes: felt --default;
+  themes: workshop --default;
 }
 
 @plugin 'daisyui/theme' {
-  name: 'felt';
+  name: 'workshop';
   default: true;
-  prefersdark: true;
-  color-scheme: dark;
-  --color-base-100: #1d3a2c;
-  --color-base-200: #234536;
-  --color-base-300: #2e5444;
-  --color-base-content: #f3ede0;
-  --color-primary: #c23e17;
+  prefersdark: false;
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #f6f3ec;
+  --color-base-300: #e4ded2;
+  --color-base-content: #1c1f22;
+  --color-primary: #b8401a;
   --color-primary-content: #ffffff;
-  --color-secondary: #f0b33c;
-  --color-secondary-content: #1d2a22;
+  --color-secondary: #1f2428;
+  --color-secondary-content: #f6f3ec;
   --color-accent: #e8572a;
-  --color-accent-content: #1b1b1b;
-  --color-neutral: #142a20;
-  --color-neutral-content: #f3ede0;
-  --color-info: #5fb3e3;
-  --color-info-content: #10202a;
-  --color-success: #8bd16b;
-  --color-success-content: #142a20;
-  --color-warning: #f0b33c;
-  --color-warning-content: #1d2a22;
-  --color-error: #ff7b6b;
-  --color-error-content: #2a1210;
+  --color-accent-content: #1c1f22;
+  --color-neutral: #1f2428;
+  --color-neutral-content: #f6f3ec;
+  --color-info: #2b6cb0;
+  --color-info-content: #ffffff;
+  --color-success: #2f7d4f;
+  --color-success-content: #ffffff;
+  --color-warning: #a35f00;
+  --color-warning-content: #ffffff;
+  --color-error: #b3261e;
+  --color-error-content: #ffffff;
   --radius-selector: 999px;
   --radius-field: 999px;
   --radius-box: 0.9rem;
@@ -45,29 +45,27 @@
 @theme {
   --font-sans: 'Barlow', system-ui, sans-serif;
   --font-display: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
-  --color-felt: #1d3a2c;
-  --color-felt-deep: #142a20;
-  --color-felt-light: #2e5444;
-  --color-ivory: #f3ede0;
-  --color-marble: #e8572a;
+  --color-paper: #f6f3ec;
+  --color-card: #ffffff;
+  --color-ink: #1c1f22;
+  --color-ink-soft: #4f565c;
+  --color-line: #e4ded2;
+  --color-accent: #e8572a;
+  --color-accent-strong: #b8401a;
+  --color-table: #22272b;
+  --color-table-ink: #eef0ec;
+  --color-table-soft: #b7bec4;
   --color-brass: #f0b33c;
-  --color-muted: #b6c2b9;
-}
-
-:root {
-  --felt: #1d3a2c;
 }
 
 html {
-  background: var(--color-felt);
+  background: var(--color-paper);
 }
 
 body {
   font-family: var(--font-sans);
-  color: var(--color-ivory);
-  background:
-    radial-gradient(ellipse at 50% -10%, rgb(255 255 255 / 0.07), transparent 60%),
-    var(--color-felt);
+  color: var(--color-ink);
+  background: var(--color-paper);
   min-height: 100vh;
 }
 
@@ -84,8 +82,63 @@ a {
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-brass);
+  outline: 3px solid var(--color-accent-strong);
   outline-offset: 2px;
+}
+
+/* A wide page column with generous gutters. */
+.wrap {
+  width: 100%;
+  max-width: 88rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 3rem);
+}
+
+/* Breaks out of .wrap to the full viewport width. */
+.bleed {
+  margin-inline: calc(50% - 50vw);
+}
+
+.kicker {
+  margin: 0;
+  color: var(--color-accent-strong);
+  font: 700 0.85rem var(--font-display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.sheet {
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: 0.9rem;
+  box-shadow: 0 1px 2px rgb(28 31 34 / 0.05);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-line);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: 600 0.95rem var(--font-display);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pill.primary {
+  background: var(--color-accent-strong);
+  border-color: var(--color-accent-strong);
+  color: #fff;
+}
+
+.pill:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 @media (prefers-reduced-motion: reduce) {

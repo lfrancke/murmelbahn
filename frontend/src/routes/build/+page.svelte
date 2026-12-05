@@ -296,7 +296,7 @@
   }
   .kicker {
     margin: 0;
-    color: var(--color-brass);
+    color: var(--color-accent-strong);
     font: 600 0.85rem var(--font-display);
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -307,7 +307,7 @@
     line-height: 1;
   }
   .lead {
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
     margin: 0;
   }
   .layout {
@@ -323,7 +323,8 @@
   }
   .boxes,
   .results {
-    background: rgb(0 0 0 / 0.16);
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
     border-radius: 0.9rem;
     padding: 1rem 1.1rem;
   }
@@ -339,7 +340,7 @@
   }
   .summary {
     margin: 0;
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
   }
   .search input,
   .add-part select {
@@ -347,9 +348,10 @@
     margin-top: 0.75rem;
     padding: 0.6rem 0.9rem;
     border-radius: 999px;
-    border: 1px solid rgb(243 237 224 / 0.25);
-    background: rgb(0 0 0 / 0.2);
-    color: var(--color-ivory);
+    border: 1px solid var(--color-line);
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    color: var(--color-ink);
     min-height: 44px;
   }
   .set-list {
@@ -365,19 +367,19 @@
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.45rem 0.4rem;
-    border-bottom: 1px solid rgb(243 237 224 / 0.08);
+    border-bottom: 1px solid var(--color-line);
   }
   .set-list li.group {
     display: block;
     border: 0;
     padding: 1rem 0.4rem 0.25rem;
-    color: var(--color-brass);
+    color: var(--color-accent-strong);
     font: 600 0.8rem var(--font-display);
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
   .set-list li.owned .set-name span {
-    color: var(--color-brass);
+    color: var(--color-accent-strong);
     font-weight: 600;
   }
   .set-name {
@@ -385,7 +387,7 @@
   }
   .set-name small,
   .courses small {
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
   }
   .stepper {
     display: flex;
@@ -397,9 +399,9 @@
     width: 44px;
     height: 44px;
     border-radius: 50%;
-    border: 1px solid rgb(243 237 224 / 0.3);
+    border: 1px solid var(--color-line);
     background: transparent;
-    color: var(--color-ivory);
+    color: var(--color-ink);
     font-size: 1.3rem;
     cursor: pointer;
   }
@@ -420,7 +422,7 @@
     font-weight: 600;
   }
   .corrections p {
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
     font-size: 0.9rem;
   }
   .correction {
@@ -452,9 +454,9 @@
     min-height: 44px;
     padding: 0 1rem;
     border-radius: 999px;
-    border: 1px solid rgb(243 237 224 / 0.3);
+    border: 1px solid var(--color-line);
     background: transparent;
-    color: var(--color-ivory);
+    color: var(--color-ink);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -470,10 +472,10 @@
   }
   .quiet {
     border-color: transparent !important;
-    color: var(--color-muted) !important;
+    color: var(--color-ink-soft) !important;
   }
   .error {
-    color: #ff9b8f;
+    color: #b3261e;
   }
   .big-number {
     display: flex;
@@ -483,10 +485,10 @@
   }
   .big-number strong {
     font: 700 clamp(3rem, 8vw, 4.5rem) / 1 var(--font-display);
-    color: var(--color-marble);
+    color: var(--color-accent);
   }
   .big-number span {
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
     max-width: 18rem;
   }
   .tabs {
@@ -496,8 +498,8 @@
     margin: 1rem 0 0.5rem;
   }
   .tabs button[aria-selected='true'] {
-    background: var(--color-ivory);
-    color: var(--color-felt);
+    background: var(--color-ink);
+    color: var(--color-paper);
   }
   .tabs button span {
     margin-left: 0.4rem;
@@ -513,23 +515,23 @@
   .courses li {
     display: grid;
     padding: 0.55rem 0.2rem;
-    border-bottom: 1px solid rgb(243 237 224 / 0.08);
+    border-bottom: 1px solid var(--color-line);
   }
   .courses a {
-    color: var(--color-ivory);
+    color: var(--color-ink);
     font-weight: 600;
   }
   .swap {
     text-align: left;
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
     font-size: 0.85rem;
   }
   .missing {
-    color: var(--color-brass);
+    color: var(--color-accent-strong);
     font-size: 0.9rem;
   }
   .notice {
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
   }
   @media (max-width: 860px) {
     .layout {

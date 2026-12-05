@@ -60,6 +60,9 @@
       role="img"
       aria-label={`Course after build step ${step + 1}`}
     ></div>
+    {#if view}
+      <p class="hint" aria-hidden="true">Drag to move · right-drag to turn · scroll to zoom</p>
+    {/if}
     <div class="nav">
       <button type="button" onclick={() => go(step - 1)} disabled={step === 0}>Back</button>
       <label class="slider">
@@ -80,7 +83,7 @@
       >
     </div>
   </div>
-  <div class="panel" aria-live="polite">
+  <div class="panel sheet" aria-live="polite">
     <p class="count">Step {step + 1} of {steps.length}</p>
     <h3>{current?.title}</h3>
     {#if current?.placements.length}
@@ -139,88 +142,102 @@
 <style>
   .build {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 18rem;
-    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    gap: 1.25rem;
     align-items: start;
   }
   .stage-wrap {
-    background: #1d3a2c;
-    border-radius: 0.9rem;
+    position: relative;
+    background: var(--color-table);
+    border-radius: 1rem;
     overflow: hidden;
-    box-shadow: inset 0 0 0 1px rgba(243, 237, 224, 0.08);
   }
   .stage {
-    height: min(60vh, 520px);
-    min-height: 300px;
+    height: min(64vh, 600px);
+    min-height: 320px;
     touch-action: none;
+    cursor: grab;
+  }
+  .stage:active {
+    cursor: grabbing;
   }
   .stage :global(canvas) {
     display: block;
     width: 100%;
     height: 100%;
   }
+  .hint {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    margin: 0;
+    padding: 0.3rem 0.7rem;
+    border-radius: 999px;
+    background: rgb(17 20 23 / 0.7);
+    color: var(--color-table-ink);
+    font-size: 0.8rem;
+    pointer-events: none;
+  }
   .nav {
     display: flex;
     align-items: center;
     gap: 0.75rem;
     padding: 0.6rem 0.75rem;
-    background: rgba(0, 0, 0, 0.2);
+    border-top: 1px solid rgb(255 255 255 / 0.07);
   }
   .nav button {
-    font:
-      600 0.95rem/1 'Barlow Condensed',
-      'Barlow',
-      sans-serif;
+    font: 600 0.95rem/1 var(--font-display);
     text-transform: uppercase;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.03em;
     min-height: 44px;
-    padding: 0 1rem;
+    padding: 0 1.1rem;
     border-radius: 999px;
-    border: 0;
-    background: rgba(243, 237, 224, 0.92);
-    color: #1d3a2c;
+    border: 1px solid rgb(255 255 255 / 0.25);
+    background: transparent;
+    color: var(--color-table-ink);
     cursor: pointer;
   }
   .nav .next {
-    background: #c23e17;
+    background: var(--color-accent-strong);
+    border-color: var(--color-accent-strong);
     color: #fff;
   }
   .nav button:disabled {
     opacity: 0.4;
     cursor: default;
   }
+  .nav button:focus-visible {
+    outline: 3px solid var(--color-brass);
+    outline-offset: 2px;
+  }
   .slider {
     flex: 1;
   }
   .slider input {
     width: 100%;
-    accent-color: #f0b33c;
+    accent-color: var(--color-accent);
   }
   .panel {
-    background: rgba(0, 0, 0, 0.18);
-    border-radius: 0.9rem;
-    padding: 1rem 1.1rem;
+    padding: 1.1rem 1.25rem;
   }
   .count {
     margin: 0;
-    color: #f0b33c;
-    font:
-      600 0.85rem 'Barlow Condensed',
-      sans-serif;
+    color: var(--color-accent-strong);
+    font: 700 0.85rem var(--font-display);
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
   }
   .panel h3 {
-    margin: 0.2rem 0 0.7rem;
-    font-size: 1.35rem;
-    line-height: 1.15;
+    margin: 0.2rem 0 0.8rem;
+    font-size: 1.5rem;
+    line-height: 1.1;
   }
   .placements {
     list-style: none;
     margin: 0 0 0.75rem;
     padding: 0;
     display: grid;
-    gap: 0.45rem;
+    gap: 0.5rem;
   }
   .placements li {
     display: flex;
@@ -231,7 +248,7 @@
     margin-left: 0.35em;
   }
   .placements small {
-    color: #b6c2b9;
+    color: var(--color-ink-soft);
   }
   .badge {
     flex-shrink: 0;
@@ -240,15 +257,13 @@
     width: 1.6rem;
     height: 1.6rem;
     border-radius: 50%;
-    background: #f0b33c;
-    color: #142a20;
-    font:
-      700 0.95rem 'Barlow Condensed',
-      sans-serif;
+    background: var(--color-brass);
+    color: #1c1f22;
+    font: 700 0.95rem var(--font-display);
   }
   .take summary {
     cursor: pointer;
-    color: #b6c2b9;
+    color: var(--color-ink-soft);
     margin-bottom: 0.4rem;
   }
   .parts {
@@ -262,16 +277,17 @@
     display: inline-block;
     min-width: 2.2rem;
     font-weight: 600;
-    color: #f0b33c;
+    color: var(--color-accent-strong);
   }
   .link {
     margin-top: 1rem;
     background: none;
     border: 0;
     padding: 0;
-    color: #f3ede0;
+    color: var(--color-ink);
     text-decoration: underline;
     cursor: pointer;
+    min-height: 44px;
   }
   .all {
     margin: 1.25rem 0 0;
@@ -284,16 +300,16 @@
     background: none;
     border: 0;
     padding: 0;
-    color: #f3ede0;
+    color: var(--color-ink);
     cursor: pointer;
     text-align: left;
   }
   .list {
     display: block;
-    color: #b6c2b9;
+    color: var(--color-ink-soft);
     font-size: 0.9rem;
   }
-  @media (max-width: 760px) {
+  @media (max-width: 900px) {
     .build {
       grid-template-columns: 1fr;
     }

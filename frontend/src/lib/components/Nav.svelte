@@ -9,20 +9,78 @@
   ];
 </script>
 
-<header class="border-base-300 border-b">
-  <nav class="navbar mx-auto max-w-5xl px-4" aria-label="Primary">
-    <a href="/" class="text-lg font-semibold"
-      >Murmelbahn <span class="text-base-content/60 text-sm font-normal"
-        >GraviTrax course index</span
-      ></a
-    >
-    <ul class="menu menu-horizontal ml-auto gap-1">
+<header>
+  <nav class="wrap" aria-label="Primary">
+    <a href="/" class="brand"><span class="marble" aria-hidden="true"></span>Murmelbahn</a>
+    <ul>
       {#each links as link (link.href)}
         <li>
-          <a href={link.href} aria-current={path === link.href ? 'page' : undefined}>{link.label}</a
+          <a href={link.href} aria-current={path.startsWith(link.href) ? 'page' : undefined}
+            >{link.label}</a
           >
         </li>
       {/each}
     </ul>
   </nav>
 </header>
+
+<style>
+  header {
+    background: var(--color-card);
+    border-bottom: 1px solid var(--color-line);
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1.5rem;
+    min-height: 4rem;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    font: 700 1.6rem var(--font-display);
+    letter-spacing: 0.01em;
+    color: var(--color-ink);
+    text-decoration: none;
+  }
+  .marble {
+    width: 0.95rem;
+    height: 0.95rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffb38f, var(--color-accent) 55%, #9c3510);
+  }
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin: 0 0 0 auto;
+    padding: 0;
+    list-style: none;
+  }
+  ul a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 0.8rem;
+    border-radius: 999px;
+    color: var(--color-ink);
+    font-weight: 500;
+    text-decoration: none;
+  }
+  ul a:hover {
+    background: var(--color-paper);
+  }
+  ul a[aria-current='page'] {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+  @media (max-width: 640px) {
+    ul {
+      margin-left: -0.8rem;
+      width: 100%;
+      padding-bottom: 0.4rem;
+    }
+  }
+</style>

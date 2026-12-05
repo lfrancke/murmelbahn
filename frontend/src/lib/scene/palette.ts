@@ -1,7 +1,7 @@
 import type { Family } from './geometry';
 
 export const COLOURS = {
-  felt: 0x1d3a2c,
+  table: 0x22272b,
   plate: 0x384146,
   plateSlot: 0x2a3135,
   ivory: 0xf3ede0,

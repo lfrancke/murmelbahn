@@ -87,12 +87,12 @@
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr);
     gap: 1rem;
     align-items: center;
-    margin: -1rem calc(50% - 50vw) 0;
-    padding: 0 max(1rem, calc(50vw - 40rem));
+    margin: -2rem calc(50% - 50vw) 0;
+    padding: 1rem max(clamp(1rem, 4vw, 3rem), calc(50vw - 44rem)) 0;
   }
   .kicker {
     margin: 0;
-    color: var(--color-brass);
+    color: var(--color-accent-strong);
     font: 600 0.85rem var(--font-display);
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -103,7 +103,7 @@
     line-height: 0.95;
   }
   .lead {
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
     font-size: 1.1rem;
     max-width: 32rem;
   }
@@ -119,9 +119,10 @@
     min-height: 52px;
     padding: 0 1.1rem;
     border-radius: 999px;
-    border: 2px solid rgb(243 237 224 / 0.35);
-    background: rgb(0 0 0 / 0.25);
-    color: var(--color-ivory);
+    border: 2px solid var(--color-line);
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    color: var(--color-ink);
     font: 600 1.3rem var(--font-display);
     letter-spacing: 0.18em;
     text-transform: uppercase;
@@ -129,14 +130,14 @@
   .lookup input::placeholder {
     letter-spacing: 0.04em;
     text-transform: none;
-    color: rgb(243 237 224 / 0.55);
+    color: var(--color-line);
   }
   .lookup button {
     min-height: 52px;
     padding: 0 1.3rem;
     border-radius: 999px;
     border: 0;
-    background: #c23e17;
+    background: var(--color-accent-strong);
     color: #fff;
     font: 700 1.05rem var(--font-display);
     letter-spacing: 0.03em;
@@ -145,10 +146,10 @@
   }
   .count {
     margin-top: 1.25rem;
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
   }
   .count strong {
-    color: var(--color-marble);
+    color: var(--color-accent);
     font: 700 1.6rem var(--font-display);
     margin-right: 0.25rem;
   }
@@ -159,10 +160,10 @@
     margin: 0;
     text-align: right;
     font-size: 0.85rem;
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
   }
   .caption a {
-    color: var(--color-ivory);
+    color: var(--color-ink);
   }
   .paths {
     display: grid;
@@ -174,12 +175,13 @@
     display: block;
     padding: 1.1rem 1.2rem;
     border-radius: 0.9rem;
-    background: rgb(0 0 0 / 0.16);
-    color: var(--color-ivory);
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    color: var(--color-ink);
     text-decoration: none;
   }
   .path:hover {
-    background: rgb(0 0 0 / 0.26);
+    background: var(--color-paper);
   }
   .step {
     display: inline-grid;
@@ -188,7 +190,7 @@
     height: 2rem;
     border-radius: 50%;
     background: var(--color-brass);
-    color: #142a20;
+    color: #1c1f22;
     font: 700 1.1rem var(--font-display);
   }
   .path h2 {
@@ -197,7 +199,7 @@
   }
   .path p {
     margin: 0;
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
   }
   @media (max-width: 860px) {
     .home-hero {

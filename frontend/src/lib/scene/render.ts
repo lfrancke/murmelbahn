@@ -670,7 +670,7 @@ export function createCourseView(
   container.appendChild(renderer.domElement);
 
   const scene3 = new THREE.Scene();
-  scene3.background = options.transparent ? null : new THREE.Color(COLOURS.felt);
+  scene3.background = options.transparent ? null : new THREE.Color(COLOURS.table);
   const mats = new Materials();
 
   // The app shows courses mirrored relative to the save format's axes.
@@ -689,14 +689,14 @@ export function createCourseView(
     new THREE.PlaneGeometry(radius * 16, radius * 16),
     options.transparent
       ? new THREE.ShadowMaterial({ opacity: 0.35 })
-      : mats.standard(COLOURS.felt, { roughness: 1 })
+      : mats.standard(COLOURS.table, { roughness: 1 })
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(centre.x, -SMALL_STACKER - 0.01, centre.z);
   floor.receiveShadow = true;
   scene3.add(floor);
 
-  scene3.add(new THREE.HemisphereLight(0xfff6e8, 0x2a4a3a, 1.9));
+  scene3.add(new THREE.HemisphereLight(0xfff6e8, 0x30363b, 1.9));
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.0);
   sun.position.set(centre.x - radius * 0.8, centre.y + radius * 1.8, centre.z + radius * 0.7);
   sun.target.position.copy(centre);
@@ -716,6 +716,16 @@ export function createCourseView(
   const camera = new THREE.PerspectiveCamera(36, 1, 0.5, radius * 24);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
+  // Map-like: dragging moves the course across the table, right-drag (or
+  // two fingers) turns it, the wheel or a pinch zooms. Panning stays parallel
+  // to the table instead of following the screen.
+  controls.screenSpacePanning = false;
+  controls.mouseButtons = {
+    LEFT: THREE.MOUSE.PAN,
+    MIDDLE: THREE.MOUSE.DOLLY,
+    RIGHT: THREE.MOUSE.ROTATE
+  };
+  controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
   controls.maxPolarAngle = Math.PI * 0.47;
   controls.minDistance = 6;
   controls.maxDistance = radius * 6;
@@ -836,6 +846,52 @@ export function createCourseView(
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let down: { x: number; y: number } | null = null;
+
+  // One highlight, moved to the piece under the pointer: an accent ring at
+  // its foot and a translucent column over its height, drawn on top of
+  // everything so it shows through pieces in front.
+  const highlight = new THREE.Group();
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: COLOURS.marble,
+    depthTest: false,
+    transparent: true
+  });
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: COLOURS.marble,
+    depthTest: false,
+    depthWrite: false,
+    transparent: true,
+    opacity: 0.22
+  });
+  const ring = new THREE.Mesh(hexRing(CELL_RADIUS * 1.04, CELL_RADIUS * 0.9, 0.06), ringMat);
+  const glow = new THREE.Mesh(hexPrism(CELL_RADIUS * 0.98, 1), glowMat);
+  const topRing = ring.clone();
+  ring.renderOrder = topRing.renderOrder = glow.renderOrder = 20;
+  highlight.add(ring, glow, topRing);
+  highlight.visible = false;
+  world.add(highlight);
+  const pickMatrix = new THREE.Matrix4();
+  const pickPos = new THREE.Vector3();
+  const pickScale = new THREE.Vector3();
+  const pickQuat = new THREE.Quaternion();
+  const highlightTile = (id: number | null) => {
+    if (id === null) {
+      if (highlight.visible) {
+        highlight.visible = false;
+        requestRender();
+      }
+      return;
+    }
+    built.pick.getMatrixAt(id, pickMatrix);
+    pickMatrix.decompose(pickPos, pickQuat, pickScale);
+    highlight.position.copy(pickPos);
+    glow.scale.set(1, Math.max(pickScale.y, 0.3), 1);
+    ring.position.y = 0.01;
+    topRing.position.y = Math.max(pickScale.y, 0.3) + 0.01;
+    highlight.visible = true;
+    requestRender();
+  };
+
   const pickAt = (clientX: number, clientY: number) => {
     const rect = renderer.domElement.getBoundingClientRect();
     pointer.set(
@@ -844,8 +900,12 @@ export function createCourseView(
     );
     raycaster.setFromCamera(pointer, camera);
     const hit = raycaster.intersectObject(built.pick, false)[0];
-    if (hit?.instanceId === undefined) return options.onHover?.(null);
+    if (hit?.instanceId === undefined) {
+      highlightTile(null);
+      return options.onHover?.(null);
+    }
     const tile = data.scene.tiles[hit.instanceId];
+    highlightTile(hit.instanceId);
     options.onHover?.({
       tile: hit.instanceId,
       name: pieceLabel(tile.kind),
@@ -863,7 +923,10 @@ export function createCourseView(
       pickAt(e.clientX, e.clientY);
     down = null;
   };
-  const onLeave = () => options.onHover?.(null);
+  const onLeave = () => {
+    highlightTile(null);
+    options.onHover?.(null);
+  };
   const el = renderer.domElement;
   el.addEventListener('pointermove', onMove);
   el.addEventListener('pointerdown', onDown);

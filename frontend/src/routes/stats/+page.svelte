@@ -41,7 +41,7 @@
 <style>
   .kicker {
     margin: 0;
-    color: var(--color-brass);
+    color: var(--color-accent-strong);
     font: 600 0.85rem var(--font-display);
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -62,12 +62,12 @@
   }
   .numbers p {
     margin: 0;
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
   }
   .numbers strong {
     display: block;
     font: 700 3.5rem/1 var(--font-display);
-    color: var(--color-marble);
+    color: var(--color-accent);
   }
   .bars {
     list-style: none;
@@ -90,11 +90,11 @@
     grid-area: bar;
     height: 0.6rem;
     border-radius: 999px;
-    background: var(--color-brass);
+    background: var(--color-accent);
   }
   .value {
     grid-area: value;
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
     font-size: 0.85rem;
   }
   .biggest {
@@ -104,10 +104,10 @@
   }
   .biggest a {
     font-weight: 600;
-    color: var(--color-ivory);
+    color: var(--color-ink);
   }
   .biggest small {
     display: block;
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
   }
 </style>

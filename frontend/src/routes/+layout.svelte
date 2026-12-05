@@ -8,7 +8,13 @@
 
 <SeoHead />
 <Nav />
-<main class="mx-auto max-w-5xl px-4 py-8">
+<main class="wrap">
   {@render children()}
 </main>
 <Footer />
+
+<style>
+  main {
+    padding-block: 2rem 3rem;
+  }
+</style>

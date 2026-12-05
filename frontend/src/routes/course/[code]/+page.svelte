@@ -39,7 +39,7 @@
   </header>
 
   {#if data.scene}
-    <section class="mt-6" aria-label="Course model">
+    <section class="model bleed mt-6" aria-label="Course model">
       <CourseView data={data.scene} />
     </section>
     <section class="mt-10" id="build">
@@ -80,6 +80,9 @@
 </article>
 
 <style>
+  .model :global(.course-view) {
+    border-radius: 0;
+  }
   .course-head {
     display: grid;
     gap: 0.5rem;
@@ -87,7 +90,7 @@
   }
   .kicker {
     margin: 0;
-    color: var(--color-brass);
+    color: var(--color-accent-strong);
     font: 600 0.85rem var(--font-display);
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -102,7 +105,7 @@
   }
   .meta {
     margin: 0;
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
   }
   .actions {
     display: flex;
@@ -116,16 +119,16 @@
     min-height: 44px;
     padding: 0 1.1rem;
     border-radius: 999px;
-    border: 1px solid rgb(243 237 224 / 0.3);
-    color: var(--color-ivory);
+    border: 1px solid var(--color-line);
+    color: var(--color-ink);
     font: 600 0.95rem var(--font-display);
     letter-spacing: 0.02em;
     text-transform: uppercase;
     text-decoration: none;
   }
   .actions a.primary {
-    background: #c23e17;
-    border-color: #c23e17;
+    background: var(--color-accent-strong);
+    border-color: var(--color-accent-strong);
     color: #fff;
   }
   .parts-grid {
@@ -135,7 +138,8 @@
     margin-top: 0.75rem;
   }
   .parts-card {
-    background: rgb(0 0 0 / 0.16);
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
     border-radius: 0.9rem;
     padding: 0.9rem 1.1rem;
   }
@@ -154,14 +158,14 @@
     display: inline-block;
     min-width: 2.6rem;
     font-weight: 600;
-    color: var(--color-brass);
+    color: var(--color-accent-strong);
   }
   .downloads {
     margin-top: 1rem;
-    color: var(--color-muted);
+    color: var(--color-ink-soft);
     font-size: 0.9rem;
   }
   .downloads a {
-    color: var(--color-ivory);
+    color: var(--color-ink);
   }
 </style>

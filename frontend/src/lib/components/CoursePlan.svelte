@@ -192,7 +192,7 @@
 <style>
   .plan {
     margin: 0;
-    background: #1d3a2c;
+    background: var(--color-table);
     border-radius: 0.75rem;
     padding: 0.75rem;
   }
@@ -209,7 +209,7 @@
     margin: 0.5rem 0 0;
     padding: 0;
     list-style: none;
-    color: #f3ede0;
+    color: var(--color-table-ink);
     font-size: 0.85rem;
   }
   .legend li {
@@ -221,13 +221,13 @@
     width: 0.9rem;
     height: 0.9rem;
     border-radius: 0.2rem;
-    border: 1px solid #0e1a13;
+    border: 1px solid #111417;
   }
   .level {
     font:
       600 1.3px 'Barlow Condensed',
       sans-serif;
-    fill: #f3ede0;
+    fill: #eef0ec;
     text-anchor: middle;
     paint-order: stroke;
     stroke: #1f2326;
@@ -237,14 +237,14 @@
     font:
       700 1.1px 'Barlow Condensed',
       sans-serif;
-    fill: #142a20;
+    fill: #1c1f22;
     text-anchor: middle;
     paint-order: stroke;
     stroke: #cfe3ee;
     stroke-width: 0.4px;
   }
   .legend .note {
-    color: #b6c2b9;
+    color: var(--color-table-soft);
   }
   .legend .route {
     height: 0.25rem;

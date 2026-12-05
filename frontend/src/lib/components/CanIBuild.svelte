@@ -53,7 +53,12 @@
     <p>
       <span class="dot"></span>With your boxes you are {state.check.missingTotal}
       {state.check.missingTotal === 1 ? 'piece' : 'pieces'} short:
-      {state.check.missing.map(([p, n]) => `${n}× ${partLabel(p)}`).join(', ')}.
+      {state.check.missing
+        .slice(0, 6)
+        .map(([p, n]) => `${n}× ${partLabel(p)}`)
+        .join(', ')}{state.check.missing.length > 6
+        ? ` and ${state.check.missing.length - 6} more kinds of piece`
+        : ''}.
       <a href="/build">Which box would help most?</a>
     </p>
   {/if}
@@ -62,10 +67,10 @@
 <style>
   .can p {
     margin: 0;
-    color: #d9dfd6;
+    color: var(--color-ink);
   }
   .can a {
-    color: #f3ede0;
+    color: var(--color-ink);
   }
   .dot {
     display: inline-block;
