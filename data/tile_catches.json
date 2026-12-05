@@ -154,5 +154,8 @@
       4
     ],
     "transitions": []
+  },
+  "SwitchRight": {
+    "start_state": 1
   }
 }

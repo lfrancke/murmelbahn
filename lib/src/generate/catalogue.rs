@@ -85,6 +85,9 @@ pub struct TileSpec {
     /// Sides that each let out one waiting marble when a marble is caught in
     /// the piece or falls into it. The arriving marble stays inside.
     pub releases: Vec<u8>,
+    /// Switch position before the first marble passes. The kind names it:
+    /// a right switch starts with its flipper the other way to a left one.
+    pub start_state: i32,
 }
 
 impl TileSpec {
@@ -162,6 +165,9 @@ impl Catalogue {
             }
             if let Some(r) = entry.get("releases") {
                 spec.releases = serde_json::from_value(r.clone()).expect("releases are valid");
+            }
+            if let Some(n) = entry.get("start_state").and_then(|v| v.as_i64()) {
+                spec.start_state = n as i32;
             }
             if let Some(b) = entry.get("bounces") {
                 spec.bounces = serde_json::from_value(b.clone()).expect("bounces are valid");

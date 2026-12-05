@@ -67,7 +67,10 @@ fn fall(
     if !spec.releases.is_empty() {
         return Some(Landing::Release(idx));
     }
-    let state = states.get(&idx).copied().unwrap_or(0);
+    let state = states
+        .get(&idx)
+        .copied()
+        .unwrap_or_else(|| start_state(cat, &board.tiles[idx].kind));
     let chosen = spec.next(Port::Middle, state).into_iter().next()?;
     if let Some((_, new_state)) = chosen.switch {
         states.insert(idx, new_state);
@@ -93,6 +96,11 @@ fn caught<'a>(
             .find(|c| c.side == local && (c.low..=c.high).contains(&above))
             .map(|c| (i, n, Some(Port::Side(c.to))))
     })
+}
+
+/// Switch position a tile starts in before any marble passes it.
+fn start_state(cat: &Catalogue, kind: &TileKind) -> i32 {
+    cat.get(kind).map_or(0, |s| s.start_state)
 }
 
 /// World heights of a tile's exits on a world side.
@@ -427,7 +435,10 @@ fn roll_from(
             });
             return Run::ended(Outcome::Released, steps, None);
         }
-        let state = states.get(&idx).copied().unwrap_or(0);
+        let state = states
+            .get(&idx)
+            .copied()
+            .unwrap_or_else(|| start_state(cat, &board.tiles[idx].kind));
         let options: Vec<Transition> = match forced {
             Some(to) => vec![Transition {
                 from: Port::Side(local_side(in_side, n.rotation)),
