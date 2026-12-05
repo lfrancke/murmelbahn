@@ -7,6 +7,7 @@ use crate::AppState;
 use axum::Router;
 use axum::routing::{get, post};
 use std::sync::Arc;
+use tower_http::compression::CompressionLayer;
 
 use course::{course_bom, course_dump, course_raw_download, course_scene};
 use set::set_list;
@@ -35,7 +36,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .with_state(state.clone());
 
     Router::new()
-        .route("/courses/index", get(index::course_index))
+        .route(
+            "/courses/index",
+            get(index::course_index).layer(CompressionLayer::new()),
+        )
         .with_state(state)
         .nest("/course", course_routes)
         .nest("/set", set_routes)

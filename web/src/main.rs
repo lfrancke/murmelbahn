@@ -25,7 +25,7 @@ pub struct AppState {
     course_repo: CourseRepo,
     sets_repo: SetRepo,
     /// Parts lists of all stored courses, loaded on first use.
-    course_index: tokio::sync::RwLock<Option<murmelbahn_lib::physical::CourseIndex>>,
+    course_index: tokio::sync::RwLock<Option<api::index::ServedIndex>>,
     generate_limits: api::generate::GenerateLimits,
 }
 
