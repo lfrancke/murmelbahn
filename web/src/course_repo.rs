@@ -2,6 +2,7 @@ use chrono::{DateTime, NaiveDateTime};
 use futures::TryStreamExt;
 use metrics::counter;
 use serde::Serialize;
+use std::time::{Duration, Instant};
 
 use murmelbahn_lib::app::BillOfMaterials as AppBillOfMaterials;
 use murmelbahn_lib::app::course::SavedCourse;
@@ -31,7 +32,12 @@ pub enum Error {
 
 pub struct CourseRepo {
     db: Pool<Postgres>,
+    /// When the last request to the Ravensburger API started.
+    last_download: tokio::sync::Mutex<Option<Instant>>,
 }
+
+/// Least time between two requests to the Ravensburger API.
+const DOWNLOAD_INTERVAL: Duration = Duration::from_secs(1);
 
 #[derive(Serialize)]
 pub struct StoredCourseMetadata {
@@ -45,7 +51,10 @@ pub struct StoredCourseMetadata {
 
 impl CourseRepo {
     pub fn new(db: Pool<Postgres>) -> CourseRepo {
-        CourseRepo { db }
+        CourseRepo {
+            db,
+            last_download: tokio::sync::Mutex::new(None),
+        }
     }
 
     /// This gets the bytes for a course from the database or tries to download it from the
@@ -66,7 +75,7 @@ impl CourseRepo {
                 info!("{} not found in cache, downloading", course_code);
                 counter!("murmelbahn.course.cache.miss").increment(1);
 
-                Ok(Some(self.download_and_cache_course(course_code).await?))
+                self.download_and_cache_course(course_code).await
             }
             Some(course) => {
                 debug!("Serving {} from cache", course_code);
@@ -90,40 +99,46 @@ impl CourseRepo {
         )
     }
 
-    // TODO: A 404 on download should not be an error but a None
+    /// Downloads a course from the Ravensburger API and stores it. Returns
+    /// `None` when Ravensburger does not know the code. Requests are spaced
+    /// at least [`DOWNLOAD_INTERVAL`] apart.
     pub async fn download_and_cache_course(
         &self,
         course_code: &CourseCode,
-    ) -> Result<Vec<u8>, Error> {
-        // Because murmelbahn_lib uses the blocking version, we'll have to wrap it here
-        // I'm sure there are better ways to do this
-        let code = course_code.clone();
-        let course_bytes = murmelbahn_lib::app::download::download_course(&code)
-            .await
-            .unwrap()
-            .unwrap()
-            .decode_base64_file();
+    ) -> Result<Option<Vec<u8>>, Error> {
+        {
+            let mut last = self.last_download.lock().await;
+            if let Some(previous) = *last {
+                let wait = DOWNLOAD_INTERVAL.saturating_sub(previous.elapsed());
+                tokio::time::sleep(wait).await;
+            }
+            *last = Some(Instant::now());
+        }
 
-        match course_bytes {
-            Ok(course) => {
-                debug!("Successfully downloaded {}", course_code);
-                counter!("murmelbahn.course.downloads.success").increment(1);
-
-                sqlx::query("INSERT INTO courses (code, serialized_bytes) VALUES ($1, $2)")
-                    .bind(course_code.to_string())
-                    .bind(&course)
-                    .execute(&self.db)
-                    .await
-                    .context(DatabaseSnafu)?;
-
-                Ok(course)
+        let response = match murmelbahn_lib::app::download::download_course(course_code).await {
+            Ok(Some(response)) => response,
+            Ok(None) => {
+                info!("Ravensburger does not know course {course_code}");
+                counter!("murmelbahn.course.downloads.not_found").increment(1);
+                return Ok(None);
             }
             Err(err) => {
-                info!("Download not successful for {}", course_code);
+                info!("Download not successful for {course_code}");
                 counter!("murmelbahn.course.downloads.error").increment(1);
-                Err(err).context(DownloadSnafu)?
+                return Err(err).context(DownloadSnafu);
             }
-        }
+        };
+        let course = response.decode_base64_file().context(DownloadSnafu)?;
+        debug!("Successfully downloaded {course_code}");
+        counter!("murmelbahn.course.downloads.success").increment(1);
+
+        sqlx::query("INSERT INTO courses (code, serialized_bytes) VALUES ($1, $2)")
+            .bind(course_code.to_string())
+            .bind(&course)
+            .execute(&self.db)
+            .await
+            .context(DatabaseSnafu)?;
+        Ok(Some(course))
     }
 
     /// Reads every stored course into a parts index.

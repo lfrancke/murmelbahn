@@ -52,6 +52,13 @@ pub enum Error {
 
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
+        if let CourseNotFound { course_code } = &self {
+            return (
+                StatusCode::NOT_FOUND,
+                format!("Course [{course_code}] could not be found"),
+            )
+                .into_response();
+        }
         tracing::error!("{:?}", self);
         (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error").into_response()
     }
@@ -70,7 +77,6 @@ pub(crate) struct BomParams {
     format: Option<BomFormat>,
 }
 
-// TODO: Needs to return a 404
 pub(crate) async fn course_bom(
     Path(course): Path<String>,
     Query(BomParams { format }): Query<BomParams>,
@@ -172,7 +178,6 @@ pub async fn course_scene(
 }
 
 /// Dumps a course in JSON format
-// TODO: Needs to return a 404
 pub async fn course_dump(
     Path(course): Path<String>,
     State(state): State<Arc<AppState>>,
