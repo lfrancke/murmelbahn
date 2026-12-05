@@ -649,6 +649,8 @@ export interface CourseView {
   /** Shows the course built up to and including `step`, or all of it for null. */
   setStep(step: number | null): void;
   play(): void;
+  /** Puts the marbles back at their starts and rolls them again. */
+  restart(): void;
   pause(): void;
   readonly playing: boolean;
   resetCamera(): void;
@@ -1058,6 +1060,12 @@ export function createCourseView(
   return {
     setStep,
     play: () => setPlaying(true),
+    restart: () => {
+      distance = 0;
+      restartAt = 0;
+      place();
+      setPlaying(true);
+    },
     pause: () => setPlaying(false),
     get playing() {
       return playing;

@@ -88,13 +88,24 @@
     {#if view}
       <div class="controls">
         {#if hasMarbles}
-          <button
-            type="button"
-            class="play"
-            aria-pressed={playing}
-            onclick={() => (playing ? view?.pause() : view?.play())}
-            >{playing ? 'Pause marble' : 'Roll marble'}</button
-          >
+          <div class="player" role="group" aria-label="Marble">
+            <button
+              type="button"
+              class="play"
+              aria-label={playing ? 'Pause the marble' : 'Roll the marble'}
+              onclick={() => (playing ? view?.pause() : view?.play())}
+            >
+              <span aria-hidden="true">{playing ? '❚❚' : '▶'}</span>
+              {playing ? 'Pause' : 'Roll'}
+            </button>
+            <button
+              type="button"
+              aria-label="Roll the marble from the start"
+              onclick={() => view?.restart()}
+            >
+              <span aria-hidden="true">↺</span> From start
+            </button>
+          </div>
         {/if}
         {#if !hero}
           <button type="button" onclick={() => view?.resetCamera()}>Reset view</button>
@@ -250,5 +261,13 @@
     .featured .stage {
       height: 60vh;
     }
+  }
+  .player {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .player span {
+    margin-right: 0.3rem;
+    font-size: 0.85em;
   }
 </style>
