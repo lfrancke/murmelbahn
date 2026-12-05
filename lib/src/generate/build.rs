@@ -250,6 +250,7 @@ pub struct Plan {
 
 /// Small deterministic PRNG (xorshift64*), so courses can be regenerated from
 /// their seed.
+#[derive(Clone)]
 pub struct Rng(u64);
 
 impl Rng {
@@ -268,45 +269,65 @@ impl Rng {
         (self.next_u64() % n.max(1) as u64) as usize
     }
 
-    fn shuffle<T>(&mut self, v: &mut [T]) {
+    pub fn shuffle<T>(&mut self, v: &mut [T]) {
         for i in (1..v.len()).rev() {
             v.swap(i, self.below(i + 1));
         }
     }
 }
 
-struct Open {
+#[derive(Clone, Debug)]
+pub(crate) struct Open {
     /// Index of the tile the marble leaves.
-    tile: usize,
-    cell: Cell,
-    side: u8,
-    height: i32,
-    level_run: u32,
+    pub tile: usize,
+    pub cell: Cell,
+    pub side: u8,
+    pub height: i32,
+    pub level_run: u32,
     /// The marble leaves at a height no tile exit describes (a cascade's
     /// lift), so only a direct neighbour can take it, not a rail.
-    adjacent_only: bool,
+    pub adjacent_only: bool,
 }
 
-struct Builder<'a> {
-    cat: &'a Catalogue,
-    rng: Rng,
-    stock: HashMap<Element, i32>,
-    used: HashMap<Element, i32>,
-    board: HashMap<Cell, (usize, usize)>,
-    taken: HashSet<Cell>,
-    tiles: Vec<PlannedTile>,
-    rails: Vec<PlannedRail>,
-    plates: Vec<Cell>,
-    layers: Vec<PlannedLayer>,
+/// Where a marble leaving an open end goes for one extension: the cell of the
+/// next tile, the cells a rail crosses, the rail, and the next tile's height.
+pub(crate) struct Reach {
+    pub target: Cell,
+    pub between: Vec<Cell>,
+    pub rail: Option<StraightRailLength>,
+    pub height: i32,
+    pub entry: u8,
+    pub drop: i32,
+}
+
+/// Why a piece did not go onto a [`Reach`].
+pub(crate) enum Refusal {
+    /// The rail is not in stock, so no other piece fits this reach either.
+    NoRail,
+    Piece,
+}
+
+#[derive(Clone)]
+pub(crate) struct Builder<'a> {
+    pub cat: &'a Catalogue,
+    pub rng: Rng,
+    pub stock: HashMap<Element, i32>,
+    pub used: HashMap<Element, i32>,
+    pub board: HashMap<Cell, (usize, usize)>,
+    pub taken: HashSet<Cell>,
+    pub tiles: Vec<PlannedTile>,
+    pub rails: Vec<PlannedRail>,
+    pub plates: Vec<Cell>,
+    pub layers: Vec<PlannedLayer>,
     /// Cells covered by a clear layer: the layer and the height tiles stand
     /// on there. Nothing stands under a layer.
-    layer_cells: HashMap<Cell, (usize, i32)>,
-    target_tiles: usize,
+    pub layer_cells: HashMap<Cell, (usize, i32)>,
+    pub target_tiles: usize,
     /// Required pieces not placed yet, one entry per piece.
-    required: Vec<TileKind>,
+    pub required: Vec<TileKind>,
     /// Tile a marble entered in the last action placement (the drop of a
     /// drop over a catch, otherwise the placed piece).
-    entered_tile: usize,
+    pub entered_tile: usize,
 }
 
 impl Builder<'_> {
@@ -315,13 +336,13 @@ impl Builder<'_> {
         pool.sort_by_key(|k| !self.required.contains(k));
     }
 
-    fn placed(&mut self, kind: &TileKind) {
+    pub(crate) fn placed(&mut self, kind: &TileKind) {
         if let Some(i) = self.required.iter().position(|k| k == kind) {
             self.required.remove(i);
         }
     }
 
-    fn take(&mut self, element: &Element, n: i32) -> bool {
+    pub(crate) fn take(&mut self, element: &Element, n: i32) -> bool {
         if n == 0 {
             return true;
         }
@@ -341,7 +362,7 @@ impl Builder<'_> {
 
     /// A tower to put under a tile `height` small stackers up, when the stock
     /// has one and the tile is high enough to stand on it.
-    fn tower_for(&self, height: i32) -> Option<TileKind> {
+    pub(crate) fn tower_for(&self, height: i32) -> Option<TileKind> {
         if height < TOWER_HEIGHT {
             return None;
         }
@@ -357,7 +378,12 @@ impl Builder<'_> {
 
     /// Takes the elements for a tile `height` small stackers up, standing on
     /// `tower` if given and on stackers otherwise.
-    fn take_tile(&mut self, kind: &TileKind, height: i32, tower: Option<&TileKind>) -> bool {
+    pub(crate) fn take_tile(
+        &mut self,
+        kind: &TileKind,
+        height: i32,
+        tower: Option<&TileKind>,
+    ) -> bool {
         let mut needed: Vec<(Element, i32)> = Element::elements_for_tilekind(kind)
             .into_iter()
             .map(|e| (e, 1))
@@ -389,18 +415,18 @@ impl Builder<'_> {
     }
 
     /// Height tiles in `cell` stand on: a clear layer's top or the plate.
-    fn surface(&self, cell: Cell) -> i32 {
+    pub(crate) fn surface(&self, cell: Cell) -> i32 {
         self.layer_cells.get(&cell).map_or(0, |(_, s)| *s)
     }
 
-    fn layer_of(&self, cell: Cell) -> Option<usize> {
+    pub(crate) fn layer_of(&self, cell: Cell) -> Option<usize> {
         self.layer_cells.get(&cell).map(|(l, _)| *l)
     }
 
     /// Puts a large clear layer on three pillars over the plates, if the
     /// stock has one and it fits over free cells. Tiles in its cells stand on
     /// it from then on.
-    fn add_layer(&mut self) {
+    pub(crate) fn add_layer(&mut self) {
         let stackers = self.stock.get(&Element::Stacker).copied().unwrap_or(0) * 2;
         let (low, high) = LAYER_HEIGHTS;
         let height = low + self.rng.below((high - low + 1) as usize) as i32;
@@ -452,11 +478,11 @@ impl Builder<'_> {
         });
     }
 
-    fn free(&self, cell: Cell) -> bool {
+    pub(crate) fn free(&self, cell: Cell) -> bool {
         self.board.contains_key(&cell) && !self.taken.contains(&cell)
     }
 
-    fn available(&self, kinds: &[TileKind]) -> Vec<TileKind> {
+    pub(crate) fn available(&self, kinds: &[TileKind]) -> Vec<TileKind> {
         kinds
             .iter()
             .filter(|k| self.cat.get(k).is_some())
@@ -691,6 +717,142 @@ impl Builder<'_> {
         }])
     }
 
+    /// Where an extension `length` rail pieces long (0: the direct
+    /// neighbour) dropping `drop` small stackers from `open` leads, or `None`
+    /// when the cells are not free or no rail fits.
+    pub(crate) fn reach(&self, open: &Open, length: usize, drop: i32) -> Option<Reach> {
+        let steps = length as i32 + 1;
+        let (dx, dy) = SIDE_OFFSETS[open.side as usize];
+        let target = (open.cell.0 + dx * steps, open.cell.1 + dy * steps);
+        let between: Vec<Cell> = (1..steps)
+            .map(|i| (open.cell.0 + dx * i, open.cell.1 + dy * i))
+            .collect();
+        if !self.free(target)
+            || between
+                .iter()
+                .any(|c| self.taken.contains(c) || !self.board.contains_key(c))
+        {
+            return None;
+        }
+        // A rail may only cross a clear layer between two tiles on it;
+        // anything else would cut through the layer.
+        let on_layer = |c: &Cell| self.layer_of(*c);
+        if between.iter().any(|c| on_layer(c).is_some())
+            && !(on_layer(&open.cell).is_some()
+                && between
+                    .iter()
+                    .chain([&target])
+                    .all(|c| on_layer(c) == on_layer(&open.cell)))
+        {
+            return None;
+        }
+        let rail = if length == 0 {
+            None
+        } else {
+            let fits = StraightRailLength::for_level_exits(steps, drop as f32 * 0.36);
+            let wanted = [
+                StraightRailLength::Short,
+                StraightRailLength::Medium,
+                StraightRailLength::Long,
+            ][length - 1];
+            if fits != Some(wanted) {
+                return None;
+            }
+            Some(wanted)
+        };
+        Some(Reach {
+            target,
+            between,
+            rail,
+            height: open.height - drop,
+            entry: (open.side + 3) % 6,
+            drop,
+        })
+    }
+
+    /// Puts `kind` where `reach` leads from `open`, with its rail, and
+    /// returns the open ends it leaves.
+    pub(crate) fn put_on(
+        &mut self,
+        open: &Open,
+        reach: &Reach,
+        kind: &TileKind,
+    ) -> Result<Vec<Open>, Refusal> {
+        let Reach {
+            target,
+            between,
+            rail,
+            height,
+            entry,
+            drop,
+        } = reach;
+        let (target, rail, height, entry, drop) = (*target, *rail, *height, *entry, *drop);
+        if let Some(rail) = rail {
+            if !self.take(&rail_element(rail), 1) {
+                return Err(Refusal::NoRail);
+            }
+        }
+        let rail_back = |b: &mut Self| {
+            if let Some(rail) = rail {
+                b.give_back(&rail_element(rail), 1);
+            }
+        };
+        let lay_rail = |b: &mut Self, to_tile: usize| {
+            if let Some(rail) = rail {
+                for c in between {
+                    b.taken.insert(*c);
+                }
+                b.rails.push(PlannedRail {
+                    from: (open.cell, open.side),
+                    to: (target, entry),
+                    from_tile: open.tile,
+                    to_tile,
+                    length: format!("{rail:?}"),
+                });
+            }
+        };
+        if ACTION_TILES.contains(kind) {
+            let placed = if *kind == TileKind::Splash && (rail.is_some() || drop != 0) {
+                None
+            } else {
+                self.place_action(target, kind, entry, height, open.height, rail.is_some())
+            };
+            return match placed {
+                Some(opens) => {
+                    let to = self.entered_tile;
+                    lay_rail(self, to);
+                    Ok(opens)
+                }
+                None => {
+                    rail_back(self);
+                    Err(Refusal::Piece)
+                }
+            };
+        }
+        match self.place(target, kind, entry, height) {
+            Some(sides) => {
+                let tile = self.tiles.len() - 1;
+                lay_rail(self, tile);
+                let level_run = if drop == 0 { open.level_run + 1 } else { 0 };
+                Ok(sides
+                    .into_iter()
+                    .map(|side| Open {
+                        tile,
+                        cell: target,
+                        side,
+                        height,
+                        level_run,
+                        adjacent_only: false,
+                    })
+                    .collect())
+            }
+            None => {
+                rail_back(self);
+                Err(Refusal::Piece)
+            }
+        }
+    }
+
     fn try_extend(&mut self, open: &Open) -> Option<Vec<Open>> {
         // Required pieces keep the course going until they are placed, unless
         // only finishes are left to place.
@@ -719,47 +881,9 @@ impl Builder<'_> {
         }
 
         for (length, drop) in options {
-            let steps = length as i32 + 1;
-            let (dx, dy) = SIDE_OFFSETS[open.side as usize];
-            let target = (open.cell.0 + dx * steps, open.cell.1 + dy * steps);
-            let between: Vec<Cell> = (1..steps)
-                .map(|i| (open.cell.0 + dx * i, open.cell.1 + dy * i))
-                .collect();
-            if !self.free(target)
-                || between
-                    .iter()
-                    .any(|c| self.taken.contains(c) || !self.board.contains_key(c))
-            {
+            let Some(reach) = self.reach(open, length, drop) else {
                 continue;
-            }
-            // A rail may only cross a clear layer between two tiles on it;
-            // anything else would cut through the layer.
-            let on_layer = |c: &Cell| self.layer_of(*c);
-            if between.iter().any(|c| on_layer(c).is_some())
-                && !(on_layer(&open.cell).is_some()
-                    && between
-                        .iter()
-                        .chain([&target])
-                        .all(|c| on_layer(c) == on_layer(&open.cell)))
-            {
-                continue;
-            }
-            let rail = if length == 0 {
-                None
-            } else {
-                let fits = StraightRailLength::for_level_exits(steps, drop as f32 * 0.36);
-                let wanted = [
-                    StraightRailLength::Short,
-                    StraightRailLength::Medium,
-                    StraightRailLength::Long,
-                ][length - 1];
-                if fits != Some(wanted) {
-                    continue;
-                }
-                Some(wanted)
             };
-            let height = open.height - drop;
-            let entry = (open.side + 3) % 6;
             let mut pool = if finishing {
                 self.available(&FINISH_TILES)
             } else {
@@ -775,76 +899,10 @@ impl Builder<'_> {
             self.rng.shuffle(&mut pool);
             self.required_first(&mut pool);
             for kind in pool {
-                if let Some(rail) = rail {
-                    if !self.take(&rail_element(rail), 1) {
-                        break;
-                    }
-                }
-                if ACTION_TILES.contains(&kind) {
-                    let placed = if kind == TileKind::Splash && (rail.is_some() || drop != 0) {
-                        None
-                    } else {
-                        self.place_action(target, &kind, entry, height, open.height, rail.is_some())
-                    };
-                    match placed {
-                        Some(opens) => {
-                            if let Some(rail) = rail {
-                                for c in &between {
-                                    self.taken.insert(*c);
-                                }
-                                self.rails.push(PlannedRail {
-                                    from: (open.cell, open.side),
-                                    to: (target, entry),
-                                    from_tile: open.tile,
-                                    to_tile: self.entered_tile,
-                                    length: format!("{rail:?}"),
-                                });
-                            }
-                            return Some(opens);
-                        }
-                        None => {
-                            if let Some(rail) = rail {
-                                self.give_back(&rail_element(rail), 1);
-                            }
-                            continue;
-                        }
-                    }
-                }
-                match self.place(target, &kind, entry, height) {
-                    Some(sides) => {
-                        let tile = self.tiles.len() - 1;
-                        if let Some(rail) = rail {
-                            for c in &between {
-                                self.taken.insert(*c);
-                            }
-                            self.rails.push(PlannedRail {
-                                from: (open.cell, open.side),
-                                to: (target, entry),
-                                from_tile: open.tile,
-                                to_tile: tile,
-                                length: format!("{rail:?}"),
-                            });
-                        }
-                        let level_run = if drop == 0 { open.level_run + 1 } else { 0 };
-                        return Some(
-                            sides
-                                .into_iter()
-                                .map(|side| Open {
-                                    tile,
-                                    cell: target,
-                                    side,
-                                    height,
-                                    level_run,
-                                    adjacent_only: false,
-                                })
-                                .collect(),
-                        );
-                    }
-                    None => {
-                        if let Some(rail) = rail {
-                            self.give_back(&rail_element(rail), 1);
-                        }
-                    }
+                match self.put_on(open, &reach, &kind) {
+                    Ok(opens) => return Some(opens),
+                    Err(Refusal::NoRail) => break,
+                    Err(Refusal::Piece) => {}
                 }
             }
         }
@@ -860,15 +918,15 @@ fn rail_element(length: StraightRailLength) -> Element {
     }
 }
 
-/// Builds one course from `stock`, trying to place every kind in `required`
-/// (one entry per piece), or `None` if this attempt ran into a dead end.
-pub(crate) fn build_one(
-    cat: &Catalogue,
+/// A builder over `stock` with its base plates laid out, nothing placed yet,
+/// or `None` without plates.
+pub(crate) fn new_builder<'a>(
+    cat: &'a Catalogue,
     stock: &HashMap<Element, i32>,
     required: &[TileKind],
     seed: u64,
     target_tiles: usize,
-) -> Option<Plan> {
+) -> Option<Builder<'a>> {
     let mut b = Builder {
         cat,
         rng: Rng::new(seed),
@@ -913,7 +971,19 @@ pub(crate) fn build_one(
             }
         }
     }
+    Some(b)
+}
 
+/// Builds one course from `stock`, trying to place every kind in `required`
+/// (one entry per piece), or `None` if this attempt ran into a dead end.
+pub(crate) fn build_one(
+    cat: &Catalogue,
+    stock: &HashMap<Element, i32>,
+    required: &[TileKind],
+    seed: u64,
+    target_tiles: usize,
+) -> Option<Plan> {
+    let mut b = new_builder(cat, stock, required, seed, target_tiles)?;
     // Every other course with a clear layer in stock gets one, and starts on
     // it.
     if b.rng.below(2) == 0 {
@@ -987,6 +1057,12 @@ pub(crate) fn build_one(
         open.extend(b.try_extend(&o)?);
     }
 
+    Some(into_plan(b))
+}
+
+/// The builder's layout as a plan, scored.
+pub(crate) fn into_plan(b: Builder) -> Plan {
+    let start_height = b.tiles.first().map_or(0, |t| t.height);
     let kinds: HashSet<_> = b.tiles.iter().map(|t| format!("{:?}", t.kind)).collect();
     let switches = b
         .tiles
@@ -1009,7 +1085,7 @@ pub(crate) fn build_one(
         + b.rails.len() as i32
         + 3 * switches as i32
         + start_height / 2;
-    Some(Plan {
+    Plan {
         missing_required: b.required,
         plates: b.plates,
         layers: b.layers,
@@ -1017,7 +1093,7 @@ pub(crate) fn build_one(
         rails: b.rails,
         elements: b.used.into_iter().filter(|(_, n)| *n > 0).collect(),
         score,
-    })
+    }
 }
 
 /// Where a planned tile goes in the save format.
