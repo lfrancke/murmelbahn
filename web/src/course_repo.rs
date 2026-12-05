@@ -44,7 +44,9 @@ impl CourseRepo {
         &self,
         course_code: &CourseCode,
     ) -> Result<Option<Vec<u8>>, Error> {
-        // Check if we already have it in the database
+        if !course_code.is_plausible() {
+            return Ok(None);
+        }
         info!("Request for course: {}", course_code);
 
         let course = self.course_from_db(course_code).await?;
