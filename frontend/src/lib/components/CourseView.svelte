@@ -5,6 +5,7 @@
   import { marbleGroups, routeSummary, statusText } from '$lib/scene/route';
   import { MARBLE_COLOURS, css } from '$lib/scene/palette';
   import { pieceLabel } from '$lib/scene/names';
+  import CoursePlan from '$lib/components/CoursePlan.svelte';
 
   let { data, hero = false }: { data: SceneResponse; hero?: boolean } = $props();
 
@@ -110,7 +111,11 @@
       {/if}
     </div>
   {/if}
-  {#if unavailable}
+  {#if unavailable && hero}
+    <div class="fallback">
+      <CoursePlan {data} compact />
+    </div>
+  {:else if unavailable}
     <p class="notice">
       This browser cannot show 3D (WebGL is off). The plan below shows the layout.
     </p>
@@ -252,6 +257,13 @@
     color: var(--color-table-ink);
     font-size: 0.8rem;
     pointer-events: none;
+  }
+  .fallback {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
   }
   .zoom-hint {
     position: absolute;
