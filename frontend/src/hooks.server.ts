@@ -12,20 +12,25 @@ export const handle: Handle = async ({ event, resolve }) => {
     const method = event.request.method;
     const body =
       method === 'GET' || method === 'HEAD' ? undefined : await event.request.arrayBuffer();
-    const upstream = await fetch(target, {
-      method,
-      headers: {
-        'content-type': event.request.headers.get('content-type') ?? 'application/json',
-        // The backend rate-limits per client, so it needs the real address.
-        'x-forwarded-for': event.getClientAddress()
-      },
-      body
+    const headers: Record<string, string> = {
+      'content-type': event.request.headers.get('content-type') ?? 'application/json',
+      // The backend rate-limits per client, so it needs the real address.
+      'x-forwarded-for': event.getClientAddress()
+    };
+    const ifNoneMatch = event.request.headers.get('if-none-match');
+    if (ifNoneMatch) headers['if-none-match'] = ifNoneMatch;
+    const upstream = await fetch(target, { method, headers, body });
+    const out = new Headers({
+      'content-type': upstream.headers.get('content-type') ?? 'application/octet-stream'
     });
-    return new Response(upstream.body, {
+    // Caching and rate-limit headers the backend sets must reach the client.
+    for (const name of ['cache-control', 'etag', 'retry-after', 'content-disposition']) {
+      const value = upstream.headers.get(name);
+      if (value) out.set(name, value);
+    }
+    return new Response(upstream.status === 304 ? null : upstream.body, {
       status: upstream.status,
-      headers: {
-        'content-type': upstream.headers.get('content-type') ?? 'application/octet-stream'
-      }
+      headers: out
     });
   }
   return resolve(event);
