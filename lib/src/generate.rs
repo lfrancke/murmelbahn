@@ -3,9 +3,11 @@
 //!
 //! [`generate`] and [`generate_all`] are the only ways to get a generated
 //! course. Both write every candidate in the app's save format, read it back,
-//! and keep it only if the parts it needs are in stock and every marble
-//! reaches a finish. Checks added later belong in [`verify`], so no caller can
-//! skip them.
+//! and keep it only if the parts it needs are in stock, every required piece
+//! is in it, no rail runs through a piece or another rail, and every marble
+//! reaches a finish with the speed model. Checks added later belong in
+//! [`verify`], so no caller can skip them. The same stock, required pieces
+//! and seed always give the same courses.
 
 pub mod build;
 pub mod catalogue;
@@ -13,11 +15,13 @@ pub mod flow;
 
 use crate::app::BillOfMaterials as AppBillOfMaterials;
 use crate::app::course::SavedCourse;
+use crate::app::layer::TileKind;
+use crate::app::scene::{CELL_RADIUS, SMALL_STACKER_HEIGHT, Scene};
 use crate::app::write::skytrax_course_bytes;
-use crate::generate::build::{Plan, build_one, to_course};
+use crate::generate::build::{Plan, build_one, can_place, to_course};
 use crate::generate::catalogue::Catalogue;
-use crate::generate::flow::{Board, Cell, Outcome, start_marbles};
-use crate::physical::BillOfMaterials;
+use crate::generate::flow::{Board, Cell, Outcome, Stop, start_marbles};
+use crate::physical::{BillOfMaterials, Element};
 use serde::Serialize;
 use snafu::Snafu;
 use std::collections::{BTreeMap, HashSet};
@@ -55,6 +59,12 @@ pub enum Rejection {
     /// The course needs parts that are not in stock.
     PartsNotOwned,
     NoStarter,
+    /// A required piece is not in the layout.
+    RequiredMissing,
+    /// A rail runs through a piece, a stack or another rail.
+    Collision,
+    /// A marble runs out of speed before a finish.
+    TooSlow,
     /// A marble stops anywhere but in a finish, coming to rest included.
     MarbleDoesNotFinish,
 }
@@ -70,6 +80,12 @@ pub struct Generation {
 
 #[derive(Debug, Snafu)]
 pub enum GenerateError {
+    #[snafu(display("the generator cannot place a required {kind:?} yet"))]
+    CannotPlace { kind: TileKind },
+
+    #[snafu(display("a required {kind:?} is not in stock"))]
+    NotInStock { kind: TileKind },
+
     #[snafu(display(
         "no course passed the checks in {attempts} attempts ({complete} complete layouts, rejected: {rejected:?})"
     ))]
@@ -85,14 +101,39 @@ fn attempt_seed(seed: u64, attempt: u64) -> u64 {
     seed.wrapping_mul(1_000_003).wrapping_add(attempt)
 }
 
-/// Tries up to `attempts` layouts with about `target_tiles` tiles from `stock`
-/// and returns every distinct one that passes the checks.
+/// Checks that every required piece can be placed and is in stock, counting
+/// each entry of `required` as one piece.
+fn check_required(stock: &BillOfMaterials, required: &[TileKind]) -> Result<(), GenerateError> {
+    let mut needed: std::collections::HashMap<Element, i32> = std::collections::HashMap::new();
+    for kind in required {
+        if !can_place(kind) {
+            return Err(GenerateError::CannotPlace { kind: kind.clone() });
+        }
+        for element in Element::elements_for_tilekind(kind) {
+            *needed.entry(element).or_default() += 1;
+        }
+    }
+    for kind in required {
+        for element in Element::elements_for_tilekind(kind) {
+            if stock.elements.get(&element).copied().unwrap_or(0) < needed[&element] {
+                return Err(GenerateError::NotInStock { kind: kind.clone() });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Tries up to `attempts` layouts with about `target_tiles` tiles from `stock`,
+/// each containing every piece in `required` (one entry per piece), and
+/// returns every distinct one that passes the checks.
 pub fn generate_all(
     stock: &BillOfMaterials,
+    required: &[TileKind],
     seed: u64,
     attempts: u64,
     target_tiles: usize,
-) -> Generation {
+) -> Result<Generation, GenerateError> {
+    check_required(stock, required)?;
     let cat = Catalogue::shared();
     let mut generation = Generation {
         courses: Vec::new(),
@@ -104,7 +145,7 @@ pub fn generate_all(
         let s = attempt_seed(seed, attempt);
         // Varying the size spreads the results between short and long courses.
         let target = target_tiles + (attempt as usize % 8);
-        let Some(plan) = build_one(cat, &stock.elements, s, target) else {
+        let Some(plan) = build_one(cat, &stock.elements, required, s, target) else {
             continue;
         };
         generation.complete += 1;
@@ -126,17 +167,18 @@ pub fn generate_all(
     generation
         .courses
         .sort_by_key(|c| std::cmp::Reverse(c.plan.score));
-    generation
+    Ok(generation)
 }
 
 /// The best course out of up to `attempts` layouts, or why there was none.
 pub fn generate(
     stock: &BillOfMaterials,
+    required: &[TileKind],
     seed: u64,
     attempts: u64,
     target_tiles: usize,
 ) -> Result<GeneratedCourse, GenerateError> {
-    let generation = generate_all(stock, seed, attempts, target_tiles);
+    let generation = generate_all(stock, required, seed, attempts, target_tiles)?;
     generation
         .courses
         .into_iter()
@@ -156,6 +198,9 @@ fn verify(
     stock: &BillOfMaterials,
     seed: u64,
 ) -> Result<GeneratedCourse, Rejection> {
+    if !plan.missing_required.is_empty() {
+        return Err(Rejection::RequiredMissing);
+    }
     let (header, course) = to_course(&plan, cat);
     let bytes = skytrax_course_bytes(&header, &course).map_err(|_| Rejection::Write)?;
     let parsed = SavedCourse::from_bytes(&bytes).map_err(|_| Rejection::Reparse)?;
@@ -168,6 +213,10 @@ fn verify(
     let needed = BillOfMaterials::try_from(app_bom).map_err(|_| Rejection::UnmappedElement)?;
     if stock.subtract(&needed).any_missing() {
         return Err(Rejection::PartsNotOwned);
+    }
+
+    if collides(&Scene::from_course(&parsed.course)) {
+        return Err(Rejection::Collision);
     }
 
     let board = Board::from_course(&parsed.course);
@@ -202,7 +251,109 @@ fn verify(
             seed,
         });
     }
+    if runs
+        .iter()
+        .any(|r| matches!(r.stop, Some(Stop::TooSlow { .. })))
+    {
+        return Err(Rejection::TooSlow);
+    }
     Err(Rejection::MarbleDoesNotFinish)
+}
+
+/// Cell a point on the ground plane lies in, inverting the scene's
+/// `(1.5 R x, sqrt(3) R (y + x / 2))` cell centres.
+fn cell_at(x: f32, z: f32) -> [i32; 2] {
+    let q = x / (1.5 * CELL_RADIUS);
+    let r = z / (3f32.sqrt() * CELL_RADIUS) - q / 2.0;
+    let s = -q - r;
+    let (mut rq, mut rr, rs) = (q.round(), r.round(), s.round());
+    let (dq, dr, ds) = ((rq - q).abs(), (rr - r).abs(), (rs - s).abs());
+    if dq > dr && dq > ds {
+        rq = -rr - rs;
+    } else if dr > ds {
+        rr = -rq - rs;
+    }
+    [rq as i32, rr as i32]
+}
+
+/// A rail's two end points and the cells they are in.
+type RailSegment = ([f32; 3], [f32; 3], [i32; 2], [i32; 2]);
+
+/// Room a marble and its rail need above a piece, in world units.
+const RAIL_CLEARANCE: f32 = 0.6;
+
+/// Whether a rail runs through a cell whose stack or piece reaches up to it,
+/// or crosses another rail at about the same height.
+fn collides(scene: &Scene) -> bool {
+    // Top of the highest piece in each cell. A tile stands on its stack, so
+    // its cell is blocked from the floor up to its top.
+    let mut tops: BTreeMap<[i32; 2], f32> = BTreeMap::new();
+    for t in &scene.tiles {
+        let height = if matches!(
+            t.kind,
+            TileKind::StackerTowerOpened | TileKind::StackerTowerClosed
+        ) {
+            14.0
+        } else {
+            1.5
+        };
+        let top = (t.level as f32 + height) * SMALL_STACKER_HEIGHT;
+        let entry = tops.entry(t.cell).or_insert(top);
+        *entry = entry.max(top);
+    }
+    let segments: Vec<RailSegment> = scene
+        .rails
+        .iter()
+        .filter_map(|r| {
+            Some((
+                r.ends[0].point?,
+                r.ends[1].point?,
+                r.ends[0].cell,
+                r.ends[1].cell,
+            ))
+        })
+        .collect();
+    for (a, b, ca, cb) in &segments {
+        for i in 1..20 {
+            let t = i as f32 / 20.0;
+            let p = [
+                a[0] + (b[0] - a[0]) * t,
+                a[1] + (b[1] - a[1]) * t,
+                a[2] + (b[2] - a[2]) * t,
+            ];
+            let cell = cell_at(p[0], p[2]);
+            if cell == *ca || cell == *cb {
+                continue;
+            }
+            if tops
+                .get(&cell)
+                .is_some_and(|top| *top > p[1] - RAIL_CLEARANCE)
+            {
+                return true;
+            }
+        }
+    }
+    for (i, (a1, b1, ..)) in segments.iter().enumerate() {
+        for (a2, b2, ..) in &segments[i + 1..] {
+            let (d1x, d1z) = (b1[0] - a1[0], b1[2] - a1[2]);
+            let (d2x, d2z) = (b2[0] - a2[0], b2[2] - a2[2]);
+            let denom = d1x * d2z - d1z * d2x;
+            if denom.abs() < 1e-6 {
+                continue;
+            }
+            let (ox, oz) = (a2[0] - a1[0], a2[2] - a1[2]);
+            let t = (ox * d2z - oz * d2x) / denom;
+            let u = (ox * d1z - oz * d1x) / denom;
+            if (0.02..0.98).contains(&t) && (0.02..0.98).contains(&u) {
+                let y1 = a1[1] + (b1[1] - a1[1]) * t;
+                let y2 = a2[1] + (b2[1] - a2[1]) * u;
+                if (y1 - y2).abs() < 2.0 * RAIL_CLEARANCE {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 #[cfg(test)]
@@ -213,8 +364,7 @@ mod tests {
     use std::collections::HashMap;
     use std::path::PathBuf;
 
-    #[test]
-    fn a_starter_set_course_passes_and_every_marble_finishes() {
+    fn starter_stock() -> BillOfMaterials {
         let mut repo = SetRepo::new();
         repo.read_directory(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/sets"))
             .expect("sets load");
@@ -222,9 +372,54 @@ mod tests {
             sets: HashMap::from([("starter".to_string(), 1)]),
             extra_elements: HashMap::new(),
         };
-        let stock = BillOfMaterials::from_inventory(&inventory, &repo).expect("known set");
+        BillOfMaterials::from_inventory(&inventory, &repo).expect("known set")
+    }
 
-        let course = generate(&stock, 7, 400, 12).expect("a course");
+    #[test]
+    fn the_same_seed_gives_the_same_courses() {
+        let stock = starter_stock();
+        let bytes = |g: Generation| g.courses.into_iter().map(|c| c.bytes).collect::<Vec<_>>();
+        let first = bytes(generate_all(&stock, &[], 11, 300, 12).expect("runs"));
+        let second = bytes(generate_all(&stock, &[], 11, 300, 12).expect("runs"));
+        assert!(!first.is_empty());
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn required_pieces_end_up_in_the_course() {
+        let stock = starter_stock();
+        let course =
+            generate(&stock, &[TileKind::Cross], 3, 800, 12).expect("a course with a cross");
+        assert!(course.plan.tiles.iter().any(|t| t.kind == TileKind::Cross));
+    }
+
+    #[test]
+    fn unplaceable_or_missing_required_pieces_are_refused() {
+        let stock = starter_stock();
+        assert!(matches!(
+            generate_all(&stock, &[TileKind::Volcano], 1, 10, 12),
+            Err(GenerateError::CannotPlace { .. })
+        ));
+        assert!(matches!(
+            generate_all(&stock, &vec![TileKind::Cross; 50], 1, 10, 12),
+            Err(GenerateError::NotInStock { .. })
+        ));
+    }
+
+    #[test]
+    fn points_map_back_to_their_cells() {
+        for cell in [[0, 0], [3, -2], [-4, 5], [7, 1]] {
+            let x = 1.5 * CELL_RADIUS * cell[0] as f32;
+            let z = 3f32.sqrt() * CELL_RADIUS * (cell[1] as f32 + cell[0] as f32 / 2.0);
+            assert_eq!(cell_at(x + 0.3, z - 0.4), cell);
+        }
+    }
+
+    #[test]
+    fn a_starter_set_course_passes_and_every_marble_finishes() {
+        let stock = starter_stock();
+
+        let course = generate(&stock, &[], 7, 400, 12).expect("a course");
 
         let cat = Catalogue::shared();
         let board = Board::from_course(&course.course.course);

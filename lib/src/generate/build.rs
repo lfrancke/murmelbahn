@@ -99,6 +99,11 @@ const FINISH_TILES: [TileKind; 2] = [TileKind::GoalBasin, TileKind::GoalRail];
 
 const START_TILES: [TileKind; 2] = [TileKind::Starter, TileKind::DomeStarter];
 
+/// Whether the builder knows where to put `kind`, so it can be required.
+pub fn can_place(kind: &TileKind) -> bool {
+    PATH_TILES.contains(kind) || FINISH_TILES.contains(kind) || START_TILES.contains(kind)
+}
+
 /// Highest stack the builder starts a course on, in small stackers.
 const MAX_START_HEIGHT: i32 = 24;
 
@@ -124,6 +129,8 @@ pub struct PlannedRail {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Plan {
+    /// Required pieces the builder could not place.
+    pub missing_required: Vec<TileKind>,
     pub plates: Vec<Cell>,
     pub tiles: Vec<PlannedTile>,
     pub rails: Vec<PlannedRail>,
@@ -177,9 +184,22 @@ struct Builder<'a> {
     rails: Vec<PlannedRail>,
     plates: Vec<Cell>,
     target_tiles: usize,
+    /// Required pieces not placed yet, one entry per piece.
+    required: Vec<TileKind>,
 }
 
 impl Builder<'_> {
+    /// Puts required kinds first, keeping the shuffled order otherwise.
+    fn required_first(&self, pool: &mut [TileKind]) {
+        pool.sort_by_key(|k| !self.required.contains(k));
+    }
+
+    fn placed(&mut self, kind: &TileKind) {
+        if let Some(i) = self.required.iter().position(|k| k == kind) {
+            self.required.remove(i);
+        }
+    }
+
     fn take(&mut self, element: &Element, n: i32) -> bool {
         if n == 0 {
             return true;
@@ -279,13 +299,18 @@ impl Builder<'_> {
                 rotation,
                 height,
             });
+            self.placed(kind);
             return Some(sides);
         }
         None
     }
 
     fn try_extend(&mut self, open: &Open) -> Option<Vec<Open>> {
-        let finishing = self.tiles.len() >= self.target_tiles || open.height <= 2;
+        // Required pieces keep the course going until they are placed, unless
+        // only finishes are left to place.
+        let only_finishes_left = self.required.iter().all(|k| FINISH_TILES.contains(k));
+        let finishing =
+            (self.tiles.len() >= self.target_tiles && only_finishes_left) || open.height <= 2;
         let mut options: Vec<(usize, i32)> = Vec::new();
         for drop in 0..=2.min(open.height) {
             if drop > 0 || open.level_run < MAX_LEVEL_RUN {
@@ -337,6 +362,7 @@ impl Builder<'_> {
             };
             let mut pool = pool;
             self.rng.shuffle(&mut pool);
+            self.required_first(&mut pool);
             for kind in pool {
                 if let Some(rail) = rail {
                     if !self.take(&rail_element(rail), 1) {
@@ -388,10 +414,12 @@ fn rail_element(length: StraightRailLength) -> Element {
     }
 }
 
-/// Builds one course from `stock`, or `None` if this attempt ran into a dead end.
+/// Builds one course from `stock`, trying to place every kind in `required`
+/// (one entry per piece), or `None` if this attempt ran into a dead end.
 pub(crate) fn build_one(
     cat: &Catalogue,
     stock: &HashMap<Element, i32>,
+    required: &[TileKind],
     seed: u64,
     target_tiles: usize,
 ) -> Option<Plan> {
@@ -406,6 +434,7 @@ pub(crate) fn build_one(
         rails: Vec::new(),
         plates: Vec::new(),
         target_tiles,
+        required: required.to_vec(),
     };
     let plates = stock
         .get(&Element::BaseLayer)
@@ -438,10 +467,18 @@ pub(crate) fn build_one(
 
     let stackers = b.stock.get(&Element::Stacker).copied().unwrap_or(0) * 2;
     let start_height = (6 + b.rng.below(MAX_START_HEIGHT as usize - 5) as i32).min(stackers / 2);
-    let cells: Vec<Cell> = b.board.keys().copied().collect();
+    // Sorted, so the same seed picks the same cell whatever the map's order.
+    let mut cells: Vec<Cell> = b.board.keys().copied().collect();
+    cells.sort_unstable();
     let start_cell = cells[b.rng.below(cells.len())];
-    let starters = b.available(&START_TILES);
-    let starter = starters.get(b.rng.below(starters.len()))?.clone();
+    let mut starters = b.available(&START_TILES);
+    let pick = b
+        .rng
+        .below(starters.len())
+        .min(starters.len().saturating_sub(1));
+    starters.rotate_left(pick);
+    b.required_first(&mut starters);
+    let starter = starters.first()?.clone();
     let spec = cat.get(&starter)?;
     let start = spec.next(Port::Outside, 0);
     let Port::Side(local_out) = start[b.rng.below(start.len())].to else {
@@ -452,6 +489,7 @@ pub(crate) fn build_one(
         return None;
     }
     b.taken.insert(start_cell);
+    b.placed(&starter);
     b.tiles.push(PlannedTile {
         cell: start_cell,
         kind: starter,
@@ -489,6 +527,7 @@ pub(crate) fn build_one(
         + 3 * switches as i32
         + start_height / 2;
     Some(Plan {
+        missing_required: b.required,
         plates: b.plates,
         tiles: b.tiles,
         rails: b.rails,
