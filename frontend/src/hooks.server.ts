@@ -28,10 +28,22 @@ export const handle: Handle = async ({ event, resolve }) => {
       const value = upstream.headers.get(name);
       if (value) out.set(name, value);
     }
-    return new Response(upstream.status === 304 ? null : upstream.body, {
-      status: upstream.status,
-      headers: out
-    });
+    if (upstream.status === 304 || !upstream.body) {
+      return new Response(null, { status: upstream.status, headers: out });
+    }
+    // Node's fetch unpacks the backend's gzip, so JSON is packed again here
+    // for clients that accept it; the parts index shrinks to about a sixth.
+    const json = out.get('content-type')?.includes('json');
+    const gzip = event.request.headers.get('accept-encoding')?.includes('gzip');
+    if (json && gzip) {
+      out.set('content-encoding', 'gzip');
+      out.append('vary', 'accept-encoding');
+      return new Response(upstream.body.pipeThrough(new CompressionStream('gzip')), {
+        status: upstream.status,
+        headers: out
+      });
+    }
+    return new Response(upstream.body, { status: upstream.status, headers: out });
   }
   return resolve(event);
 };
