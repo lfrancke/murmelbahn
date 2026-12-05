@@ -33,7 +33,7 @@ pub struct Launch {
     pub rise: f32,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
 pub struct Exit {
     pub side: u8,
     /// Height of the exit above the tile's base, in world units.

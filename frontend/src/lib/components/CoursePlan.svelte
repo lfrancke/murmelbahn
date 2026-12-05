@@ -1,0 +1,202 @@
+<script lang="ts">
+  import {
+    CELL_RADIUS,
+    cellCentre,
+    exitPoint,
+    family,
+    layerCells,
+    marblePath,
+    worldSide,
+    type Family
+  } from '$lib/scene/geometry';
+  import { COLOURS, FAMILY_COLOURS, MARBLE_COLOURS, css } from '$lib/scene/palette';
+  import type { SceneResponse } from '$lib/scene/types';
+
+  let { data }: { data: SceneResponse } = $props();
+  const scene = $derived(data.scene);
+
+  // Top view: x to the right, the format's z pointing up, as the 3D camera
+  // starts out.
+  const hex = (x: number, z: number, r: number) =>
+    Array.from({ length: 6 }, (_, i) => {
+      const a = (Math.PI / 3) * i;
+      return `${(x + r * Math.cos(a)).toFixed(2)},${(-(z + r * Math.sin(a))).toFixed(2)}`;
+    }).join(' ');
+
+  const plates = $derived.by(() => {
+    const plateCells = new Set(
+      scene.layers
+        .filter((l) => l.kind === 'BaseLayerPiece')
+        .map((l) => `${l.cell[0]},${l.cell[1]}`)
+    );
+    return scene.layers.map((l) => {
+      const { cells } = layerCells(l.kind, l.cell, plateCells);
+      return {
+        clear: l.kind !== 'BaseLayerPiece' && l.kind !== 'BaseLayer',
+        cells: cells.map((c) => cellCentre([l.cell[0] + c[0], l.cell[1] + c[1]]))
+      };
+    });
+  });
+
+  const tiles = $derived(
+    scene.tiles
+      .map((t, id) => ({ t, id, fam: family(t.kind) }))
+      .sort((a, b) => a.t.level - b.t.level)
+      .map(({ t, fam }) => {
+        const [x, z] = cellCentre(t.cell);
+        const grooves = (scene.grooves[t.kind] ?? []).map(([a, b]) => {
+          const p = exitPoint(t.cell, worldSide(a, t.rotation), 0);
+          const q = exitPoint(t.cell, worldSide(b, t.rotation), 0);
+          return `M${p[0].toFixed(2)},${(-p[2]).toFixed(2)} Q${x.toFixed(2)},${(-z).toFixed(2)} ${q[0].toFixed(2)},${(-q[2]).toFixed(2)}`;
+        });
+        return { kind: t.kind, level: t.level, x, z, fam, grooves };
+      })
+  );
+
+  const routes = $derived(
+    data.marbles.map((m, i) => ({
+      colour: css(MARBLE_COLOURS[i % MARBLE_COLOURS.length]),
+      points: marblePath(scene, m)
+        .map((p) => `${p[0].toFixed(2)},${(-p[2]).toFixed(2)}`)
+        .join(' ')
+    }))
+  );
+
+  const viewBox = $derived.by(() => {
+    const xs: number[] = [];
+    const zs: number[] = [];
+    for (const t of tiles) {
+      xs.push(t.x);
+      zs.push(-t.z);
+    }
+    if (xs.length === 0) {
+      for (const p of plates) {
+        for (const [x, z] of p.cells) {
+          xs.push(x);
+          zs.push(-z);
+        }
+      }
+    }
+    if (xs.length === 0) return '-10 -10 20 20';
+    const pad = CELL_RADIUS * 1.6;
+    const minX = Math.min(...xs) - pad;
+    const minZ = Math.min(...zs) - pad;
+    return `${minX.toFixed(1)} ${minZ.toFixed(1)} ${(Math.max(...xs) + pad - minX).toFixed(1)} ${(Math.max(...zs) + pad - minZ).toFixed(1)}`;
+  });
+
+  const tileFill = (fam: Family) => css(fam === 'track' ? COLOURS.ivory : FAMILY_COLOURS[fam]);
+  const legend: [Family, string][] = [
+    ['start', 'Start'],
+    ['track', 'Track'],
+    ['switch', 'Switch'],
+    ['mechanism', 'Action'],
+    ['tunnel', 'Tunnel'],
+    ['skytrax', 'SkyTrax'],
+    ['finish', 'Finish']
+  ];
+</script>
+
+<figure class="plan">
+  <svg {viewBox} role="img" aria-labelledby="plan-title">
+    <title id="plan-title">Top view of the course with the marble route</title>
+    {#each plates as p, i (i)}
+      {#each p.cells as [x, z], j (j)}
+        <polygon
+          points={hex(x, z, CELL_RADIUS * 0.97)}
+          fill={p.clear ? css(COLOURS.glass) : css(COLOURS.plate)}
+          fill-opacity={p.clear ? 0.25 : 1}
+          stroke={p.clear ? css(COLOURS.glass) : '#3f494e'}
+          stroke-width="0.12"
+        />
+      {/each}
+    {/each}
+    {#each scene.rails as r, i (i)}
+      {#if r.ends[0].point && r.ends[1].point}
+        <line
+          x1={r.ends[0].point[0]}
+          y1={-r.ends[0].point[2]}
+          x2={r.ends[1].point[0]}
+          y2={-r.ends[1].point[2]}
+          stroke={css(COLOURS.rail)}
+          stroke-width="0.7"
+          stroke-linecap="round"
+        />
+      {/if}
+    {/each}
+    {#each tiles as t, i (i)}
+      {#if t.fam !== 'stacker' && t.fam !== 'holder'}
+        <g>
+          <title>{t.kind}, {t.level} small stackers up</title>
+          <polygon
+            points={hex(t.x, t.z, CELL_RADIUS * 0.9)}
+            fill={tileFill(t.fam)}
+            stroke="#1d2a22"
+            stroke-width="0.15"
+          />
+          {#each t.grooves as d, j (j)}
+            <path {d} fill="none" stroke={css(COLOURS.groove)} stroke-width="0.5" />
+          {/each}
+        </g>
+      {/if}
+    {/each}
+    {#each routes as r, i (i)}
+      <polyline
+        points={r.points}
+        fill="none"
+        stroke={r.colour}
+        stroke-width="0.45"
+        stroke-linejoin="round"
+        stroke-linecap="round"
+      />
+    {/each}
+  </svg>
+  <figcaption>
+    <ul class="legend">
+      {#each legend as [fam, label] (fam)}
+        <li><span style:background={tileFill(fam)}></span>{label}</li>
+      {/each}
+      <li><span class="route"></span>Marble route</li>
+    </ul>
+  </figcaption>
+</figure>
+
+<style>
+  .plan {
+    margin: 0;
+    background: #1d3a2c;
+    border-radius: 0.75rem;
+    padding: 0.75rem;
+  }
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 70vh;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    list-style: none;
+    color: #f3ede0;
+    font-size: 0.85rem;
+  }
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .legend span {
+    width: 0.9rem;
+    height: 0.9rem;
+    border-radius: 0.2rem;
+    border: 1px solid #0e1a13;
+  }
+  .legend .route {
+    height: 0.25rem;
+    background: #e8572a;
+    border: 0;
+  }
+</style>

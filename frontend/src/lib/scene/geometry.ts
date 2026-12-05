@@ -1,0 +1,210 @@
+import type { Marble, Scene, SceneTile } from './types';
+
+export const CELL_RADIUS = 2.5;
+export const EXIT_DISTANCE = 2.1;
+export const SMALL_STACKER = 0.36;
+export const MARBLE_RADIUS = 0.42;
+/** A stacker tower is fourteen small stackers tall. */
+export const TOWER_STACKERS = 14;
+
+/** Neighbour offset per world side, matching the save format. */
+export const SIDE_OFFSETS: [number, number][] = [
+  [0, -1],
+  [1, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 1],
+  [-1, 0]
+];
+
+export type Vec3 = [number, number, number];
+
+export function cellCentre([q, r]: [number, number]): [number, number] {
+  return [1.5 * CELL_RADIUS * q, Math.sqrt(3) * CELL_RADIUS * (r + q / 2)];
+}
+
+/** Unit vector on the ground plane from a cell centre towards a world side. */
+export function sideDirection(side: number): [number, number] {
+  const [x, z] = cellCentre(SIDE_OFFSETS[((side % 6) + 6) % 6]);
+  const length = Math.hypot(x, z);
+  return [x / length, z / length];
+}
+
+/** A tile exit on local side `local` faces world side `local - rotation`. */
+export function worldSide(local: number, rotation: number): number {
+  return (((local - rotation) % 6) + 6) % 6;
+}
+
+export function localSide(world: number, rotation: number): number {
+  return (((world + rotation) % 6) + 6) % 6;
+}
+
+export function levelHeight(level: number): number {
+  return level * SMALL_STACKER;
+}
+
+/** Point on a cell's edge where an exit on `side` sits, at height `y`. */
+export function exitPoint(cell: [number, number], side: number, y: number): Vec3 {
+  const [cx, cz] = cellCentre(cell);
+  const [dx, dz] = sideDirection(side);
+  return [cx + dx * EXIT_DISTANCE, y, cz + dz * EXIT_DISTANCE];
+}
+
+/** Lowest exit height on a world side of a tile, in world units, or null. */
+export function exitHeight(scene: Scene, tile: SceneTile, world: number): number | null {
+  const local = localSide(world, tile.rotation);
+  const heights = (scene.exits[tile.kind] ?? [])
+    .filter((e) => e.side === local)
+    .map((e) => e.height);
+  if (heights.length === 0) return null;
+  return levelHeight(tile.level) + Math.min(...heights);
+}
+
+/** Groove floor of a tile: its lowest exit, or a default for tiles without exits. */
+export function grooveHeight(scene: Scene, tile: SceneTile): number {
+  const heights = (scene.exits[tile.kind] ?? []).map((e) => e.height);
+  return levelHeight(tile.level) + (heights.length ? Math.min(...heights) : 0.27);
+}
+
+export type Family =
+  | 'start'
+  | 'finish'
+  | 'track'
+  | 'tunnel'
+  | 'switch'
+  | 'mechanism'
+  | 'skytrax'
+  | 'holder'
+  | 'stacker';
+
+export function family(kind: string): Family {
+  if (/^(Starter|DomeStarter|KstStarter|ZiplineStart|Spinner)$/.test(kind)) return 'start';
+  if (/^(Goal|KstFinish|FinishTrigger)/.test(kind)) return 'finish';
+  if (/^(StackerTower|Stacker|StackerSmall|LightStacker)/.test(kind)) return 'stacker';
+  if (/^(KstHs|DoubleBalcony|LightBase)/.test(kind)) return 'holder';
+  if (kind.startsWith('Kst')) return 'skytrax';
+  if (kind.includes('Tunnel')) return 'tunnel';
+  if (/^(Switch|TwoWay|Trigger|Bridge|Splitter)/.test(kind)) return 'switch';
+  if (
+    /^(Curve|Cross|Threeway|Straight|DoubleSmallCurve|DoubleBigCurve|TripleSmallCurve|SmallCurve|BigCurve|Loop|Junction|Catch|Drop)/.test(
+      kind
+    )
+  )
+    return 'track';
+  return 'mechanism';
+}
+
+export function isTower(kind: string): boolean {
+  return kind === 'StackerTowerOpened' || kind === 'StackerTowerClosed';
+}
+
+/** Base plate slots in column order, then the three half slots. */
+export const BASE_PLATE_SLOTS: [number, number][] = [
+  [0, 0],
+  [0, -1],
+  [0, -2],
+  [0, -3],
+  [0, -4],
+  [1, -1],
+  [1, -2],
+  [1, -3],
+  [1, -4],
+  [2, -1],
+  [2, -2],
+  [2, -3],
+  [2, -4],
+  [2, -5],
+  [3, -2],
+  [3, -3],
+  [3, -4],
+  [3, -5],
+  [4, -2],
+  [4, -3],
+  [4, -4],
+  [4, -5],
+  [4, -6],
+  [5, -3],
+  [5, -4],
+  [5, -5],
+  [5, -6]
+];
+export const BASE_PLATE_HALF_SLOTS: [number, number][] = [
+  [1, 0],
+  [3, -1],
+  [5, -2]
+];
+
+function hexagon(radius: number): [number, number][] {
+  const cells: [number, number][] = [];
+  for (let q = -radius; q <= radius; q++) {
+    for (let r = Math.max(-radius, -q - radius); r <= Math.min(radius, -q + radius); r++) {
+      cells.push([q, r]);
+    }
+  }
+  return cells;
+}
+
+/**
+ * Cells a layer covers, relative to its position. A base plate's half slots
+ * count as full cells where another plate sits five rows further on.
+ */
+export function layerCells(
+  kind: string,
+  cell: [number, number],
+  plateCells: Set<string>
+): { cells: [number, number][]; half: [number, number][] } {
+  if (kind === 'LargeLayer') return { cells: hexagon(2), half: [] };
+  if (kind === 'SmallLayer') return { cells: hexagon(1), half: [] };
+  const completed = plateCells.has(`${cell[0]},${cell[1] + 5}`);
+  return completed
+    ? { cells: [...BASE_PLATE_SLOTS, ...BASE_PLATE_HALF_SLOTS], half: [] }
+    : { cells: BASE_PLATE_SLOTS, half: BASE_PLATE_HALF_SLOTS };
+}
+
+function bezier(a: Vec3, c: Vec3, b: Vec3, steps: number): Vec3[] {
+  const out: Vec3[] = [];
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const u = 1 - t;
+    out.push([
+      u * u * a[0] + 2 * u * t * c[0] + t * t * b[0],
+      u * u * a[1] + 2 * u * t * c[1] + t * t * b[1],
+      u * u * a[2] + 2 * u * t * c[2] + t * t * b[2]
+    ]);
+  }
+  return out;
+}
+
+/** Points a marble's centre passes through, in world units. */
+export function marblePath(scene: Scene, marble: Marble): Vec3[] {
+  const points: Vec3[] = [];
+  const lift = MARBLE_RADIUS;
+  marble.run.steps.forEach((step, i) => {
+    const tile = scene.tiles[step.tile];
+    if (!tile) return;
+    const [cx, cz] = cellCentre(tile.cell);
+    const floor = grooveHeight(scene, tile) + lift;
+    const centre: Vec3 = [cx, floor, cz];
+    const at = (side: number) =>
+      exitPoint(tile.cell, side, (exitHeight(scene, tile, side) ?? floor - lift) + lift);
+
+    let from: Vec3;
+    if (step.entered !== null) {
+      from = at(step.entered);
+    } else {
+      from = centre;
+      const previous = points[points.length - 1];
+      if (i > 0 && previous) points.push([cx, previous[1], cz]);
+    }
+    points.push(from);
+    if (step.left === null) {
+      points.push(...bezier(from, [(from[0] + cx) / 2, floor, (from[2] + cz) / 2], centre, 6));
+      return;
+    }
+    const to = at(step.left);
+    const mid: Vec3 = [cx, (from[1] + to[1]) / 2, cz];
+    const opposite = step.entered !== null && (step.entered + 3) % 6 === step.left;
+    points.push(...(opposite ? [mid, to] : bezier(from, mid, to, 12)));
+  });
+  return points;
+}

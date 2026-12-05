@@ -1,6 +1,8 @@
 <script lang="ts">
   import { jsonLdScript } from '$lib/jsonld';
   import { page } from '$app/state';
+  import CourseView from '$lib/components/CourseView.svelte';
+  import CoursePlan from '$lib/components/CoursePlan.svelte';
   let { data } = $props();
   const jsonLd = $derived({
     '@context': 'https://schema.org',
@@ -18,7 +20,8 @@
   <p class="text-base-content/60 font-mono text-sm">Course {data.code}</p>
   <h1 class="text-2xl font-bold">{data.title}</h1>
   <p class="text-base-content/70 mt-1 text-sm">
-    Format: {data.version}{#if data.created} · Created: {data.created}{/if}
+    Format: {data.version}{#if data.created}
+      · Created: {data.created}{/if}
   </p>
   <p class="mt-3 flex flex-wrap gap-4 text-sm">
     <a
@@ -31,6 +34,16 @@
     <a class="link" href={`/api/course/${data.code}/dump`}>Full dump</a>
     <a class="link" href={`/api/course/${data.code}/raw`}>Raw bytes</a>
   </p>
+
+  {#if data.scene}
+    <section class="mt-6" aria-label="Course model">
+      <CourseView data={data.scene} />
+    </section>
+    <section class="mt-8">
+      <h2 class="text-xl font-semibold">Plan</h2>
+      <div class="mt-3"><CoursePlan data={data.scene} /></div>
+    </section>
+  {/if}
 
   <h2 class="mt-8 text-xl font-semibold">Bill of materials</h2>
   {#if data.sections.length === 0}

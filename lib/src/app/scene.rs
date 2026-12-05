@@ -8,6 +8,7 @@
 //! ground plane.
 
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 use crate::app::bom::{CountContext, hex_direction, straight_length, walk, wall_side_direction};
 use crate::app::course::{Course, HexVector};
@@ -15,10 +16,10 @@ use crate::app::layer::{LayerKind, TileKind};
 use crate::app::placement::{PlacedTile, StraightRailLength};
 use crate::app::rail::{RailConstructionData, RailConstructionExitIdentifier, RailKind};
 use crate::app::wall::{WallConstructionData, WallSide};
-use crate::generate::catalogue::Catalogue;
+use crate::generate::catalogue::{Catalogue, Exit, Port, TileSpec};
 
 /// Bumped whenever a field changes meaning, so clients can refuse old data.
-pub const SCENE_VERSION: u32 = 2;
+pub const SCENE_VERSION: u32 = 3;
 pub const CELL_RADIUS: f32 = 2.5;
 pub const EXIT_DISTANCE: f32 = 2.1;
 pub const SMALL_STACKER_HEIGHT: f32 = 0.36;
@@ -38,6 +39,11 @@ pub struct Scene {
     pub walls: Vec<SceneWall>,
     pub rails: Vec<SceneRail>,
     pub connectors: Vec<SceneConnector>,
+    /// Exits of every tile kind in `tiles`, in the tile's own frame.
+    pub exits: BTreeMap<String, Vec<Exit>>,
+    /// Pairs of sides joined by a groove, for every tile kind in `tiles`, in
+    /// the tile's own frame. Kinds without known paths have none.
+    pub grooves: BTreeMap<String, Vec<[u8; 2]>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -119,6 +125,8 @@ impl Scene {
             walls: Vec::new(),
             rails: Vec::new(),
             connectors: Vec::new(),
+            exits: BTreeMap::new(),
+            grooves: BTreeMap::new(),
         };
         let layer = |id: i32, kind: &LayerKind, cell: &HexVector| {
             let height = context.retainer_heights.get(&id);
@@ -176,6 +184,20 @@ impl Scene {
         if !course_stores_exit_heights(course) {
             scene.place_unstored_exits();
         }
+        let catalogue = Catalogue::shared();
+        for tile in &scene.tiles {
+            let name = format!("{:?}", tile.kind);
+            if scene.exits.contains_key(&name) {
+                continue;
+            }
+            let spec = catalogue.get(&tile.kind);
+            scene
+                .grooves
+                .insert(name.clone(), spec.map(grooves).unwrap_or_default());
+            scene
+                .exits
+                .insert(name, spec.map(|s| s.exits.clone()).unwrap_or_default());
+        }
         scene
     }
 
@@ -207,6 +229,20 @@ impl Scene {
             }
         }
     }
+}
+
+fn grooves(spec: &TileSpec) -> Vec<[u8; 2]> {
+    let mut pairs: Vec<[u8; 2]> = spec
+        .transitions
+        .iter()
+        .filter_map(|t| match (t.from, t.to) {
+            (Port::Side(a), Port::Side(b)) if a != b => Some([a.min(b), a.max(b)]),
+            _ => None,
+        })
+        .collect();
+    pairs.sort_unstable();
+    pairs.dedup();
+    pairs
 }
 
 fn course_stores_exit_heights(course: &Course) -> bool {

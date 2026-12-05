@@ -1,0 +1,98 @@
+// Shape of `GET /api/course/{code}/scene`. Cells are axial `[x, y]`, heights
+// are counts of small stackers unless a field says world units.
+
+export const SCENE_VERSION = 3;
+
+export interface SceneExit {
+  side: number;
+  /** Above the tile's underside, in world units. */
+  height: number;
+  railable: boolean;
+  skytrax_rails: boolean;
+}
+
+export interface SceneTile {
+  kind: string;
+  cell: [number, number];
+  level: number;
+  stackers: number;
+  rotation: number;
+  retainer: number | null;
+  holder: number;
+}
+
+export interface SceneLayer {
+  id: number;
+  kind: string;
+  cell: [number, number];
+  lower: number;
+  upper: number;
+}
+
+export interface ScenePillar {
+  cell: [number, number];
+  lower: number;
+  upper: number;
+}
+
+export interface SceneBalcony {
+  id: number;
+  cell: [number, number];
+  wall_cell: [number, number];
+  column: number;
+  row: number;
+  east: boolean;
+  level: number;
+}
+
+export interface SceneWall {
+  from: [number, number];
+  to: [number, number];
+  base: number;
+  balconies: SceneBalcony[];
+}
+
+export interface SceneRailEnd {
+  cell: [number, number];
+  side: number;
+  /** World units: x, height, z. */
+  point: [number, number, number] | null;
+}
+
+export interface SceneRail {
+  kind: string;
+  length: 'Short' | 'Medium' | 'Long' | null;
+  ends: [SceneRailEnd, SceneRailEnd];
+}
+
+export interface Scene {
+  version: number;
+  layers: SceneLayer[];
+  tiles: SceneTile[];
+  pillars: ScenePillar[];
+  walls: SceneWall[];
+  rails: SceneRail[];
+  connectors: { x: number; y: number; height: number }[];
+  exits: Record<string, SceneExit[]>;
+  grooves: Record<string, [number, number][]>;
+}
+
+export interface MarbleStep {
+  tile: number;
+  entered: number | null;
+  left: number | null;
+}
+
+export type Outcome = 'Finished' | 'Lost' | 'Blocked' | 'Dropped' | 'Unmodelled' | 'Looped';
+
+export interface Marble {
+  start: number;
+  run: { outcome: Outcome; steps: MarbleStep[] };
+}
+
+export interface SceneResponse {
+  code: string;
+  title: string;
+  scene: Scene;
+  marbles: Marble[];
+}

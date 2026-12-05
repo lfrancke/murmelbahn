@@ -1,4 +1,5 @@
 import { env } from '$env/dynamic/private';
+import type { SceneResponse } from '$lib/scene/types';
 
 const BASE = env.INTERNAL_API ?? 'http://localhost:8080';
 
@@ -51,6 +52,10 @@ async function getJson<T>(path: string, fetcher: typeof fetch): Promise<T | null
 
 export function fetchSavedCourse(code: string, fetcher: typeof fetch) {
   return getJson<SavedCourse>(`/api/course/${encodeURIComponent(code)}/dump`, fetcher);
+}
+
+export function fetchScene(code: string, fetcher: typeof fetch) {
+  return getJson<SceneResponse>(`/api/course/${encodeURIComponent(code)}/scene`, fetcher);
 }
 
 export function fetchBom(code: string, fetcher: typeof fetch) {

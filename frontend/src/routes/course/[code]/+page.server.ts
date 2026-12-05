@@ -1,11 +1,16 @@
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { fetchSavedCourse, fetchBom } from '$lib/api';
+import { fetchSavedCourse, fetchBom, fetchScene } from '$lib/api';
 import { bomSections } from '$lib/bom';
 
 export const load: PageServerLoad = async ({ params, fetch }) => {
   const code = params.code.toUpperCase();
-  const [saved, bom] = await Promise.all([fetchSavedCourse(code, fetch), fetchBom(code, fetch)]);
+  const [saved, bom, scene] = await Promise.all([
+    fetchSavedCourse(code, fetch),
+    fetchBom(code, fetch),
+    // The page still works without the 3D model if the scene fails.
+    fetchScene(code, fetch).catch(() => null)
+  ]);
   if (!saved || !bom) throw error(404, `Course ${code} could not be found.`);
 
   // SkyTrax and other new-app courses arrive with a zeroed metadata header: no
@@ -23,6 +28,7 @@ export const load: PageServerLoad = async ({ params, fetch }) => {
     version: saved.header.version,
     created,
     sections,
+    scene,
     seo: { title, description: `Bill of materials for the GraviTrax course ${title} (${code}).` }
   };
 };
