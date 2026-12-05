@@ -14,7 +14,11 @@ export const handle: Handle = async ({ event, resolve }) => {
       method === 'GET' || method === 'HEAD' ? undefined : await event.request.arrayBuffer();
     const upstream = await fetch(target, {
       method,
-      headers: { 'content-type': event.request.headers.get('content-type') ?? 'application/json' },
+      headers: {
+        'content-type': event.request.headers.get('content-type') ?? 'application/json',
+        // The backend rate-limits per client, so it needs the real address.
+        'x-forwarded-for': event.getClientAddress()
+      },
       body
     });
     return new Response(upstream.body, {

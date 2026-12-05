@@ -3,6 +3,7 @@
   const path = $derived(page.url.pathname);
   const links = [
     { href: '/build', label: 'What can I build?' },
+    { href: '/generate', label: 'Generate' },
     { href: '/pieces', label: 'Pieces' },
     { href: '/sets', label: 'Sets' },
     { href: '/stats', label: 'Statistics' },
