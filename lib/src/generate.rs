@@ -546,6 +546,36 @@ mod tests {
         assert_scene_consistent(course);
     }
 
+    /// A required drop stands on a clear layer over a catch on the plate;
+    /// the marble falls through the layer into the catch and goes on.
+    #[test]
+    fn a_drop_hands_the_marble_to_a_catch_below() {
+        generates_with(&["starter_xxl"], TileKind::Drop);
+        let stock = stock_of(&["starter_xxl"]);
+        let course =
+            generate(&stock, &[TileKind::Drop], 3, 3000, 12).expect("a course with a drop");
+        let drop = course
+            .plan
+            .tiles
+            .iter()
+            .find(|t| t.kind == TileKind::Drop)
+            .unwrap();
+        assert!(drop.layer.is_some());
+        assert!(course.plan.tiles.iter().any(|t| t.kind == TileKind::Catch
+            && t.cell == drop.cell
+            && t.height == drop.height - 7));
+        let board = Board::from_course(&course.course.course);
+        let runs = routes(&board, Catalogue::shared());
+        let through = runs.iter().any(|(_, r)| {
+            r.steps.windows(2).any(|w| {
+                board.tiles[w[0].tile].kind == TileKind::Drop
+                    && board.tiles[w[1].tile].kind == TileKind::Catch
+            })
+        });
+        assert!(through, "a marble falls from the drop into the catch");
+        assert_scene_consistent(&course);
+    }
+
     #[test]
     fn a_cascade_lifts_the_marble_on() {
         generates_with(&["starter_xxl", "action_cascade"], TileKind::Cascade);

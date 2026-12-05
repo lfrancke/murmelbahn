@@ -50,7 +50,7 @@ fn main() {
         generation.courses.len(),
         generation.rejected
     );
-    for kind in ["Cascade", "Cannon", "Splash"] {
+    for kind in ["Cascade", "Cannon", "Splash", "Drop"] {
         let with = generation
             .courses
             .iter()

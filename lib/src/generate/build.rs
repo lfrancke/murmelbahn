@@ -103,7 +103,16 @@ const START_TILES: [TileKind; 2] = [TileKind::Starter, TileKind::DomeStarter];
 /// Action pieces the builder places with their own rules: the cascade lifts
 /// the marble, the cannon shoots a waiting marble on, the splash releases
 /// three marbles. See [`Builder::place_action`].
-const ACTION_TILES: [TileKind; 3] = [TileKind::Cascade, TileKind::Cannon, TileKind::Splash];
+const ACTION_TILES: [TileKind; 4] = [
+    TileKind::Cascade,
+    TileKind::Cannon,
+    TileKind::Splash,
+    TileKind::Drop,
+];
+
+/// Small stackers a catch stands below the drop above it, as most saved
+/// courses build it.
+const DROP_TO_CATCH: i32 = 7;
 
 /// Small stackers a cascade lifts the marble: it releases it 3.55 above its
 /// underside, and a neighbour 9 small stackers higher takes it at groove
@@ -219,6 +228,10 @@ pub struct PlannedLayer {
 pub struct PlannedRail {
     pub from: (Cell, u8),
     pub to: (Cell, u8),
+    /// Tiles at the two ends, as indices into [`Plan::tiles`]; a cell can
+    /// hold two tiles (a drop over a catch).
+    pub from_tile: usize,
+    pub to_tile: usize,
     pub length: String,
 }
 
@@ -263,6 +276,8 @@ impl Rng {
 }
 
 struct Open {
+    /// Index of the tile the marble leaves.
+    tile: usize,
     cell: Cell,
     side: u8,
     height: i32,
@@ -289,6 +304,9 @@ struct Builder<'a> {
     target_tiles: usize,
     /// Required pieces not placed yet, one entry per piece.
     required: Vec<TileKind>,
+    /// Tile a marble entered in the last action placement (the drop of a
+    /// drop over a catch, otherwise the placed piece).
+    entered_tile: usize,
 }
 
 impl Builder<'_> {
@@ -522,6 +540,9 @@ impl Builder<'_> {
     ) -> Option<Vec<Open>> {
         let mut rotations: Vec<i32> = (0..6).collect();
         self.rng.shuffle(&mut rotations);
+        if *kind == TileKind::Drop {
+            return self.place_drop(cell, entry, height, through_rail);
+        }
         let (rotation, height, outs, adjacent_only): (i32, i32, Vec<(u8, i32)>, bool) = match kind {
             // In through local side 0 at groove height, out through side 3
             // after the lift.
@@ -585,9 +606,12 @@ impl Builder<'_> {
             layer: self.layer_of(cell),
         });
         self.placed(kind);
+        let tile = self.tiles.len() - 1;
+        self.entered_tile = tile;
         Some(
             outs.into_iter()
                 .map(|(side, height)| Open {
+                    tile,
                     cell,
                     side,
                     height,
@@ -596,6 +620,75 @@ impl Builder<'_> {
                 })
                 .collect(),
         )
+    }
+
+    /// Places a drop straight on a clear layer at `cell` and a catch on the
+    /// plate below it, so the marble falls through the layer into the catch
+    /// and leaves it through local side 0 to a cell outside the layer.
+    fn place_drop(
+        &mut self,
+        cell: Cell,
+        entry: u8,
+        height: i32,
+        through_rail: bool,
+    ) -> Option<Vec<Open>> {
+        // Clear layers let a marble fall through; stackers under the drop
+        // would not, so it stands right on the layer.
+        if self.layer_of(cell).is_none() || height != self.surface(cell) || through_rail {
+            return None;
+        }
+        let catch_height = height - DROP_TO_CATCH;
+        if catch_height < 0 {
+            return None;
+        }
+        let drop_rotation = (0..6).find(|r| local_side(entry, *r) == 0)?;
+        let mut outs: Vec<i32> = (0..6).collect();
+        self.rng.shuffle(&mut outs);
+        // The catch hands the marble to a free cell outside the layer, not
+        // through the side the marble came in by.
+        let catch_rotation = outs.into_iter().find(|r| {
+            let side = world_side(0, *r);
+            let (dx, dy) = SIDE_OFFSETS[side as usize];
+            let next = (cell.0 + dx, cell.1 + dy);
+            side != entry && self.free(next) && self.layer_of(next).is_none()
+        })?;
+        if !self.take_tile(&TileKind::Drop, 0, None) {
+            return None;
+        }
+        if !self.take_tile(&TileKind::Catch, catch_height, None) {
+            for e in Element::elements_for_tilekind(&TileKind::Drop) {
+                self.give_back(&e, 1);
+            }
+            return None;
+        }
+        self.taken.insert(cell);
+        self.tiles.push(PlannedTile {
+            cell,
+            kind: TileKind::Drop,
+            rotation: drop_rotation,
+            height,
+            tower: None,
+            layer: self.layer_of(cell),
+        });
+        self.entered_tile = self.tiles.len() - 1;
+        self.tiles.push(PlannedTile {
+            cell,
+            kind: TileKind::Catch,
+            rotation: catch_rotation,
+            height: catch_height,
+            tower: None,
+            layer: None,
+        });
+        self.placed(&TileKind::Drop);
+        self.placed(&TileKind::Catch);
+        Some(vec![Open {
+            tile: self.tiles.len() - 1,
+            cell,
+            side: world_side(0, catch_rotation),
+            height: catch_height,
+            level_run: 0,
+            adjacent_only: false,
+        }])
     }
 
     fn try_extend(&mut self, open: &Open) -> Option<Vec<Open>> {
@@ -702,6 +795,8 @@ impl Builder<'_> {
                                 self.rails.push(PlannedRail {
                                     from: (open.cell, open.side),
                                     to: (target, entry),
+                                    from_tile: open.tile,
+                                    to_tile: self.entered_tile,
                                     length: format!("{rail:?}"),
                                 });
                             }
@@ -717,6 +812,7 @@ impl Builder<'_> {
                 }
                 match self.place(target, &kind, entry, height) {
                     Some(sides) => {
+                        let tile = self.tiles.len() - 1;
                         if let Some(rail) = rail {
                             for c in &between {
                                 self.taken.insert(*c);
@@ -724,6 +820,8 @@ impl Builder<'_> {
                             self.rails.push(PlannedRail {
                                 from: (open.cell, open.side),
                                 to: (target, entry),
+                                from_tile: open.tile,
+                                to_tile: tile,
                                 length: format!("{rail:?}"),
                             });
                         }
@@ -732,6 +830,7 @@ impl Builder<'_> {
                             sides
                                 .into_iter()
                                 .map(|side| Open {
+                                    tile,
                                     cell: target,
                                     side,
                                     height,
@@ -784,6 +883,7 @@ pub(crate) fn build_one(
         layer_cells: HashMap::new(),
         target_tiles,
         required: required.to_vec(),
+        entered_tile: 0,
     };
     let plates = stock
         .get(&Element::BaseLayer)
@@ -873,6 +973,7 @@ pub(crate) fn build_one(
     });
 
     let mut open = vec![Open {
+        tile: 0,
         cell: start_cell,
         side: world_side(local_out, rotation),
         height: start_height,
@@ -985,7 +1086,6 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
             }
         }
     };
-    let mut by_cell: HashMap<Cell, (usize, &PlannedTile)> = HashMap::new();
     let node = |kind: &TileKind, height: i32, rotation: i32, retainer_id: Option<i32>| {
         TileTowerConstructionData {
             kind: kind.clone(),
@@ -1004,7 +1104,6 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
             surface,
         } = holder_of(tile);
         let stack = tile.height - surface;
-        by_cell.insert(tile.cell, (i, tile));
         let tree_node_data = match &tile.tower {
             // The tower holds the tile in its top cell (child index 0).
             Some(tower) => TileTowerTreeNodeData {
@@ -1072,8 +1171,8 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
             });
         }
     }
-    let exit = |(cell, side): (Cell, u8)| {
-        let (i, tile) = by_cell[&cell];
+    let exit = |i: usize, side: u8| {
+        let tile = &plan.tiles[i];
         let Holder { layer, local, .. } = holder_of(tile);
         let holder_id = match layer {
             HolderLayer::Clear(l) => FIRST_CLEAR_LAYER_ID + l as i32,
@@ -1100,8 +1199,8 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
         .rails
         .iter()
         .map(|r| RailConstructionData {
-            exit_1_identifier: exit(r.from),
-            exit_2_identifier: exit(r.to),
+            exit_1_identifier: exit(r.from_tile, r.from.1),
+            exit_2_identifier: exit(r.to_tile, r.to.1),
             rail_kind: RailKind::Straight,
             materialized: None,
         })
