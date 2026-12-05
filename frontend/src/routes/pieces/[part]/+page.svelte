@@ -7,12 +7,12 @@
 </script>
 
 <header class="head">
-  <p class="kicker"><a href="/pieces">{m.pieces.kicker}</a></p>
-  <h1>{localPieceName(data.label ?? '', page.data.lang)}</h1>
-  <p class="lead">{m.pieces.usedIn(data.courses.length)}</p>
+  <p class="back"><a href="/pieces">← {m.pieces.title}</a></p>
+  <h1 class="page-title">{localPieceName(data.label ?? '', page.data.lang)}</h1>
+  <p class="page-lead">{m.pieces.usedIn(data.courses.length)}</p>
 </header>
 
-<ol class="course-list sheet">
+<ol class="course-list">
   {#each data.courses as c (c.code)}
     <li>
       <a href={`/course/${c.code}`}>{c.title || c.code}</a>
@@ -23,43 +23,36 @@
 </ol>
 
 <style>
-  .head {
-    max-width: 44rem;
+  .back {
+    margin: 0 0 0.6rem;
+    font-size: 0.95rem;
   }
-  .kicker a {
-    color: inherit;
-  }
-  h1 {
-    margin: 0.2rem 0 0.4rem;
-    font-size: clamp(2rem, 5vw, 3.2rem);
-    line-height: 1;
-  }
-  .lead {
-    margin: 0;
-    color: var(--color-ink-soft);
+  .back a {
+    color: var(--color-ink);
   }
   .course-list {
     list-style: none;
-    margin: 1.5rem 0 0;
-    padding: 0.25rem 1rem;
+    margin: 2rem 0 0;
+    padding: 0;
+    border-top: 2px solid var(--color-rule);
+    columns: 22rem;
+    column-gap: 2.5rem;
   }
   .course-list li {
+    break-inside: avoid;
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 0 1rem;
     padding: 0.6rem 0;
     border-bottom: 1px solid var(--color-line);
   }
-  .course-list li:last-child {
-    border-bottom: 0;
-  }
   .course-list a {
     color: var(--color-ink);
-    font-weight: 600;
+    font-weight: 650;
   }
   .count {
-    font: 700 1.1rem var(--font-display);
-    color: var(--color-accent-strong);
+    font: 800 1.1rem var(--font-display);
+    font-stretch: 112%;
   }
   .course-list small {
     grid-column: 1 / -1;

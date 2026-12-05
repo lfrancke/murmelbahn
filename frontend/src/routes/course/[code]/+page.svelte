@@ -10,6 +10,13 @@
   import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
   const m = $derived(t(page.data.lang));
+  const pieceCount = $derived(
+    data.sections.reduce(
+      (sum: number, s: { rows: { count: number }[] }) =>
+        sum + s.rows.reduce((a, r) => a + r.count, 0),
+      0
+    )
+  );
   const jsonLd = $derived({
     '@context': 'https://schema.org',
     '@type': 'CreativeWork',
@@ -24,20 +31,37 @@
 
 <article>
   <header class="course-head">
-    <p class="kicker">{m.course.kicker} <span class="code">{data.code}</span></p>
     <h1>{data.title}</h1>
-    <p class="meta">
-      {data.version}{#if data.created}
-        · {m.course.saved} {data.created}{/if}
-    </p>
+    <dl class="spec">
+      <div>
+        <dt>{m.course.code}</dt>
+        <dd class="article-no">{data.code}</dd>
+      </div>
+      <div>
+        <dt>{m.course.edition}</dt>
+        <dd>{data.version}</dd>
+      </div>
+      {#if pieceCount > 0}
+        <div>
+          <dt>{m.course.pieces}</dt>
+          <dd>{pieceCount}</dd>
+        </div>
+      {/if}
+      {#if data.created}
+        <div>
+          <dt>{m.course.saved}</dt>
+          <dd>{data.created}</dd>
+        </div>
+      {/if}
+    </dl>
     <div class="actions">
       <a
-        class="primary"
+        class="pill primary"
         href={`https://gravitrax.link.ravensburger.com/code/${data.code}`}
         rel="noopener">{m.course.openApp}</a
       >
-      <a href="#build">{m.course.buildIt}</a>
-      <a href="#parts">{m.course.parts}</a>
+      <a class="pill" href="#build">{m.course.buildIt}</a>
+      <a class="pill" href="#parts">{m.course.parts}</a>
     </div>
     <CanIBuild code={data.code} />
   </header>
@@ -46,18 +70,18 @@
     <section class="model bleed mt-6" aria-label={m.course.model}>
       <CourseView data={data.scene} />
     </section>
-    <section class="mt-10" id="build">
-      <h2 class="text-2xl font-semibold">{m.course.buildTitle}</h2>
-      <div class="mt-3"><BuildSteps data={data.scene} /></div>
+    <section class="part" id="build">
+      <h2>{m.course.buildTitle}</h2>
+      <BuildSteps data={data.scene} />
     </section>
-    <section class="mt-10">
-      <h2 class="text-xl font-semibold">{m.course.plan}</h2>
-      <div class="mt-3"><CoursePlan data={data.scene} /></div>
+    <section class="part">
+      <h2>{m.course.plan}</h2>
+      <CoursePlan data={data.scene} />
     </section>
   {/if}
 
-  <section class="mt-10" id="parts">
-    <h2 class="text-2xl font-semibold">{m.course.parts}</h2>
+  <section class="part" id="parts">
+    <h2>{m.course.parts}</h2>
     {#if data.sections.length === 0}
       <p>{m.course.noParts}</p>
     {:else}
@@ -90,88 +114,99 @@
 </article>
 
 <style>
-  .model :global(.course-view) {
-    border-radius: 0;
-  }
   .course-head {
     display: grid;
-    gap: 0.5rem;
-    margin-bottom: 1.25rem;
-  }
-  .kicker {
-    margin: 0;
-    color: var(--color-accent-strong);
-    font: 600 0.85rem var(--font-display);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-  .code {
-    letter-spacing: 0.16em;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+    padding-top: 0.9rem;
+    border-top: 3px solid var(--color-rule);
   }
   h1 {
     margin: 0;
-    font-size: clamp(2.2rem, 5vw, 3.6rem);
-    line-height: 1;
+    font-size: clamp(2.4rem, 5.5vw, 4.4rem);
+    line-height: 0.98;
   }
-  .meta {
+  .spec {
+    display: flex;
+    flex-wrap: wrap;
     margin: 0;
+    border-block: 1px solid var(--color-line);
+  }
+  .spec div {
+    padding: 0.55rem 1.5rem 0.6rem 0;
+    margin-right: 1.5rem;
+    border-right: 1px solid var(--color-line);
+  }
+  .spec div:last-child {
+    border-right: 0;
+  }
+  .spec dt {
+    font-size: 0.8rem;
     color: var(--color-ink-soft);
+  }
+  .spec dd {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 650;
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
-    margin: 0.4rem 0;
   }
-  .actions a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 0 1.1rem;
-    border-radius: 999px;
-    border: 1px solid var(--color-line);
-    color: var(--color-ink);
-    font: 600 0.95rem var(--font-display);
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-    text-decoration: none;
+  .part {
+    margin-top: clamp(2.5rem, 5vw, 4rem);
   }
-  .actions a.primary {
-    background: var(--color-accent-strong);
-    border-color: var(--color-accent-strong);
-    color: #fff;
+  .part > h2 {
+    margin: 0 0 1rem;
+    padding-top: 0.8rem;
+    border-top: 3px solid var(--color-rule);
+    font-size: clamp(1.6rem, 3vw, 2.2rem);
   }
   .parts-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-    gap: 1rem;
-    margin-top: 0.75rem;
+    gap: 0 2rem;
   }
   .parts-card {
-    background: var(--color-card);
-    border: 1px solid var(--color-line);
-    border-radius: 0.9rem;
-    padding: 0.9rem 1.1rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--color-rule);
   }
   .parts-card h3 {
     margin: 0 0 0.5rem;
-    font-size: 1.2rem;
+    font-size: 1.1rem;
   }
   .parts-card ul {
     list-style: none;
-    margin: 0;
+    margin: 0 0 1.5rem;
     padding: 0;
-    display: grid;
-    gap: 0.25rem;
+  }
+  .parts-card li {
+    display: flex;
+    align-items: baseline;
+    padding: 0.3rem 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .parts-card li a {
+    color: var(--color-ink);
+    text-decoration: none;
+  }
+  .parts-card li a:hover {
+    text-decoration: underline;
   }
   .n {
     display: inline-block;
-    min-width: 2.6rem;
-    font-weight: 600;
-    color: var(--color-accent-strong);
+    min-width: 3rem;
+    font-weight: 750;
+  }
+  .n::after {
+    content: '×';
+    margin-left: 0.1em;
+    font-weight: 400;
+    color: var(--color-ink-soft);
   }
   .downloads {
-    margin-top: 1rem;
+    margin-top: 0.5rem;
     color: var(--color-ink-soft);
     font-size: 0.9rem;
   }

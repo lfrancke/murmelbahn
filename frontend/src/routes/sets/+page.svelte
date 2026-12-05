@@ -10,9 +10,9 @@
 </script>
 
 <header>
-  <h1 class="text-4xl font-bold">{m.sets.title}</h1>
-  <p class="text-base-content/70 mt-1">{m.sets.lead}</p>
-  <nav class="mt-4 flex flex-wrap gap-2" aria-label={m.sets.families}>
+  <h1 class="page-title">{m.sets.title}</h1>
+  <p class="page-lead">{m.sets.lead}</p>
+  <nav class="families" aria-label={m.sets.families}>
     {#each groups as g (g.category)}
       <a class="family" href={`#${g.category.toLowerCase().replaceAll(' ', '-')}`}
         >{m.sets.categories[g.category] ?? g.category}</a
@@ -22,18 +22,17 @@
 </header>
 
 {#each groups as g (g.category)}
-  <section class="mt-8" id={g.category.toLowerCase().replaceAll(' ', '-')}>
-    <h2 class="text-2xl font-semibold">{m.sets.categories[g.category] ?? g.category}</h2>
+  <section class="family-section" id={g.category.toLowerCase().replaceAll(' ', '-')}>
+    <h2>{m.sets.categories[g.category] ?? g.category}</h2>
     {#each g.sets as set (set.id)}
-      <details class="collapse-arrow bg-base-200 collapse mt-2">
-        <summary class="collapse-title font-medium"
-          >{set.name}
-          <span class="text-base-content/60 text-sm"
-            >{m.common.pieces(set.pieces.reduce((n, p) => n + p.count, 0))}</span
+      <details class="set">
+        <summary
+          ><span class="name">{set.name}</span>
+          <span class="n">{m.common.pieces(set.pieces.reduce((n, p) => n + p.count, 0))}</span
           ></summary
         >
-        <div class="collapse-content">
-          <table class="table w-full max-w-md">
+        <div class="set-contents">
+          <table>
             <thead><tr><th>{m.sets.piece}</th><th>{m.sets.count}</th></tr></thead>
             <tbody>
               {#each set.pieces as piece (piece.label)}
@@ -55,12 +54,85 @@
 {/each}
 
 <style>
+  .families {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.4rem;
+    margin-top: 1.25rem;
+  }
   .family {
-    padding: 0.4rem 0.9rem;
-    border-radius: 999px;
-    border: 1px solid var(--color-line);
     min-height: 44px;
     display: inline-flex;
     align-items: center;
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+  .family-section {
+    margin-top: clamp(2.5rem, 5vw, 3.5rem);
+  }
+  h2 {
+    margin: 0;
+    padding-top: 0.7rem;
+    border-top: 2px solid var(--color-rule);
+    font-size: 1.6rem;
+  }
+  .set {
+    border-bottom: 1px solid var(--color-line);
+  }
+  .set summary {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    min-height: 48px;
+    padding: 0.75rem 0;
+    cursor: pointer;
+    list-style: none;
+  }
+  .set summary::-webkit-details-marker {
+    display: none;
+  }
+  .set summary::before {
+    content: '+';
+    width: 1rem;
+    font-weight: 700;
+    color: var(--color-accent-strong);
+  }
+  .set[open] summary::before {
+    content: '−';
+  }
+  .set .name {
+    font-weight: 650;
+  }
+  .set .n {
+    margin-left: auto;
+    color: var(--color-ink-soft);
+    font-size: 0.9rem;
+  }
+  .set-contents {
+    padding: 0 0 1rem 2rem;
+  }
+  table {
+    width: 100%;
+    max-width: 30rem;
+    border-collapse: collapse;
+  }
+  th {
+    text-align: left;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--color-ink-soft);
+    border-bottom: 1px solid var(--color-rule);
+    padding: 0.3rem 0;
+  }
+  th:last-child,
+  td:last-child {
+    text-align: right;
+  }
+  td {
+    padding: 0.3rem 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+  td a {
+    color: var(--color-ink);
   }
 </style>

@@ -145,9 +145,8 @@
 </script>
 
 <header class="intro">
-  <p class="kicker">{m.courses.kicker}</p>
-  <h1>{m.courses.title}</h1>
-  <p class="lead">{m.courses.lead(data.total)}</p>
+  <h1 class="page-title">{m.courses.title}</h1>
+  <p class="page-lead">{m.courses.lead(data.total)}</p>
 </header>
 
 <div class="layout">
@@ -314,25 +313,23 @@
         {#each list as c (c.code)}
           {@const sim = simulationLabel(c, lang)}
           {@const missing = short(c)}
-          <li class="card sheet">
+          <li class="card">
+            {#if c.title}<span class="code article-no">{c.code}</span>{/if}
             <a class="title" href={`/course/${c.code}`}>{c.title || c.code}</a>
-            <p class="meta">
-              <span class="code">{c.code}</span>
-              {` · ${metaLine(c)}`}
-            </p>
-            <p class="badges">
+            <p class="meta">{metaLine(c)}</p>
+            <p class="marks">
+              {#if missing === 0}
+                <span class="mark circled">{m.courses.buildableBadge}</span>
+              {:else if missing !== null && missing <= ALMOST}
+                <span class="mark short">{m.courses.short(missing)}</span>
+              {/if}
               {#if sim}
-                <span class="badge" class:ok={sim.ok} class:plain={!sim.ok && !c.finishing}
+                <span class="mark" class:ok={sim.ok} class:plain={!sim.ok && !c.finishing}
                   >{sim.text}</span
                 >
               {/if}
-              {#if missing === 0}
-                <span class="badge ok">{m.courses.buildableBadge}</span>
-              {:else if missing !== null && missing <= ALMOST}
-                <span class="badge">{m.courses.short(missing)}</span>
-              {/if}
-              {#if c.power}<span class="badge plain">Power</span>{/if}
-              {#if c.skytrax}<span class="badge plain">SkyTrax</span>{/if}
+              {#if c.power}<span class="mark tag">Power</span>{/if}
+              {#if c.skytrax}<span class="mark tag">SkyTrax</span>{/if}
             </p>
           </li>
         {/each}
@@ -359,28 +356,16 @@
 </div>
 
 <style>
-  .intro {
-    max-width: 44rem;
-  }
-  h1 {
-    margin: 0.2rem 0 0.4rem;
-    font-size: clamp(2rem, 5vw, 3.2rem);
-    line-height: 1;
-  }
-  .lead {
-    margin: 0;
-    color: var(--color-ink-soft);
-  }
   .layout {
     display: grid;
-    grid-template-columns: 18rem minmax(0, 1fr);
-    gap: 1.5rem;
-    margin-top: 1.5rem;
+    grid-template-columns: 17rem minmax(0, 1fr);
+    gap: clamp(1.5rem, 3vw, 3rem);
+    margin-top: 2.5rem;
     align-items: start;
   }
   .filters {
     min-width: 0;
-    padding: 0.4rem 1.1rem;
+    padding-top: 0.3rem;
     position: sticky;
     top: 1rem;
   }
@@ -401,11 +386,9 @@
     font-size: 1.2rem;
   }
   .active {
-    font-size: 0.78rem;
-    padding: 0.1rem 0.5rem;
-    border-radius: 999px;
-    background: #fbefe2;
-    color: #7a3a0c;
+    font-size: 0.85rem;
+    font-weight: 650;
+    color: var(--color-accent-strong);
   }
   .field {
     display: grid;
@@ -419,9 +402,9 @@
     min-width: 0;
     box-sizing: border-box;
     min-height: 44px;
-    padding: 0 0.8rem;
-    border: 1px solid var(--color-line);
-    border-radius: 0.6rem;
+    padding: 0 0.7rem;
+    border: 1.5px solid var(--color-line);
+    border-radius: 2px;
     background: var(--color-card);
     color: var(--color-ink);
     font: inherit;
@@ -469,28 +452,38 @@
     flex-wrap: wrap;
   }
   .count {
-    margin: 0 0 0.75rem;
-    font-size: 1.4rem;
+    margin: 0 0 0.25rem;
+    padding-top: 0.7rem;
+    border-top: 2px solid var(--color-rule);
+    font-size: 1.3rem;
   }
   .cards {
     list-style: none;
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
-    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+    column-gap: 2rem;
   }
   .card {
-    padding: 0.85rem 1rem;
+    padding: 0.9rem 0 1.1rem;
+    border-bottom: 1px solid var(--color-line);
     display: grid;
-    gap: 0.25rem;
+    gap: 0.2rem;
     align-content: start;
+  }
+  .card .code {
+    font-size: 0.82rem;
+    color: var(--color-ink-soft);
   }
   .title {
     color: var(--color-ink);
-    font-weight: 600;
-    font-size: 1.05rem;
+    font: 750 1.2rem var(--font-display);
+    font-stretch: 110%;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
     text-decoration: none;
+    overflow-wrap: anywhere;
   }
   .title:hover {
     text-decoration: underline;
@@ -500,32 +493,50 @@
     color: var(--color-ink-soft);
     font-size: 0.9rem;
   }
-  .code {
-    letter-spacing: 0.08em;
-  }
-  .badges {
-    margin: 0.25rem 0 0;
+  .marks {
+    margin: 0.4rem 0 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem;
+    align-items: center;
+    gap: 0.35rem 0.9rem;
+    font-size: 0.85rem;
   }
-  .badge {
-    font-size: 0.78rem;
-    padding: 0.15rem 0.55rem;
-    border-radius: 999px;
-    background: #fbefe2;
-    color: #7a3a0c;
-  }
-  .badge.ok {
-    background: #e3f1e7;
-    color: #1f5a37;
-  }
-  .badge.plain {
-    background: var(--color-paper);
+  .mark {
     color: var(--color-ink-soft);
   }
+  .mark.ok {
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+  .mark.ok::before,
+  .mark.short::before {
+    content: '';
+    display: inline-block;
+    width: 0.55rem;
+    height: 0.55rem;
+    margin-right: 0.35rem;
+    border-radius: 50%;
+    background: var(--color-accent);
+  }
+  .mark.short {
+    color: var(--color-ink);
+  }
+  .mark.short::before {
+    background: var(--color-brass);
+  }
+  .mark.circled {
+    margin: 0.15rem 0.5rem 0.15rem 0.45rem;
+    color: var(--color-ink);
+    font-weight: 700;
+  }
+  .mark.tag {
+    padding: 0 0.35rem;
+    border: 1px solid var(--color-line);
+    border-radius: 2px;
+    font-size: 0.78rem;
+  }
   .empty {
-    padding: 1.25rem;
+    padding: 1.25rem 0;
     display: grid;
     gap: 0.75rem;
     justify-items: start;

@@ -15,21 +15,20 @@
 </script>
 
 <header class="head">
-  <p class="kicker">{m.pieces.kicker}</p>
-  <h1>{m.pieces.title}</h1>
-  <p class="lead">{m.pieces.lead(data.total)}</p>
+  <h1 class="page-title">{m.pieces.title}</h1>
+  <p class="page-lead">{m.pieces.lead(data.total)}</p>
   <label class="search">
     <span class="sr-only">{m.pieces.find}</span>
     <input type="search" placeholder={m.pieces.placeholder} bind:value={filter} />
   </label>
 </header>
 
-<ul class="grid">
+<ul class="register">
   {#each shown as p (p.slug)}
     <li>
-      <a class="sheet piece" href={`/pieces/${p.slug}`}>
-        <strong>{name(p.label)}</strong>
-        <small>{m.common.courses(p.courses)}</small>
+      <a class="piece" href={`/pieces/${p.slug}`}>
+        <span class="name">{name(p.label)}</span>
+        <span class="n">{m.common.courses(p.courses)}</span>
       </a>
     </li>
   {:else}
@@ -38,48 +37,63 @@
 </ul>
 
 <style>
-  .head {
-    max-width: 44rem;
-  }
-  h1 {
-    margin: 0.2rem 0 0.4rem;
-    font-size: clamp(2rem, 5vw, 3.2rem);
-    line-height: 1;
-  }
-  .lead {
-    margin: 0;
-    color: var(--color-ink-soft);
-  }
   .search input {
     width: 100%;
-    margin-top: 1rem;
-    min-height: 44px;
-    padding: 0 1rem;
-    border-radius: 999px;
-    border: 1px solid var(--color-line);
-    background: var(--color-card);
+    max-width: 32rem;
+    margin-top: 1.5rem;
+    min-height: 48px;
+    padding: 0 0.25rem;
+    border: 0;
+    border-bottom: 3px solid var(--color-rule);
+    border-radius: 0;
+    background: transparent;
     color: var(--color-ink);
+    font-size: 1.15rem;
   }
-  .grid {
+  .search input:focus-visible {
+    outline: none;
+    border-bottom-color: var(--color-accent);
+  }
+  .register {
     list-style: none;
-    padding: 0;
-    margin: 1.5rem 0 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-    gap: 0.6rem;
+    padding: 0.4rem 0 0;
+    margin: 2rem 0 0;
+    border-top: 2px solid var(--color-rule);
+    columns: 17rem;
+    column-gap: 2.5rem;
+  }
+  .register li {
+    break-inside: avoid;
   }
   .piece {
-    display: grid;
-    padding: 0.75rem 1rem;
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
     min-height: 44px;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid var(--color-line);
     color: var(--color-ink);
     text-decoration: none;
   }
-  .piece:hover {
-    border-color: var(--color-accent-strong);
+  .piece .name {
+    font-weight: 600;
   }
-  .piece small {
+  .piece::after {
+    content: '';
+    order: 1;
+    flex: 1;
+    border-bottom: 1px dotted #a8a9a4;
+    transform: translateY(-0.25em);
+  }
+  .piece .n {
+    order: 2;
     color: var(--color-ink-soft);
+    font-size: 0.9rem;
+    white-space: nowrap;
+  }
+  .piece:hover .name {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
   }
   .empty {
     color: var(--color-ink-soft);

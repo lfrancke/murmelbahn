@@ -4,8 +4,8 @@
   const m = $derived(t(page.data.lang).about);
 </script>
 
-<h1 class="text-2xl font-bold">{m.title}</h1>
-<ul class="mt-3 list-disc space-y-2 pl-6">
+<h1 class="page-title">{m.title}</h1>
+<ul class="about">
   <li>
     {m.builtBy} <a class="link" href="https://github.com/lfrancke" rel="noopener">Lars Francke</a>.
     {m.notAffiliated}
@@ -31,5 +31,23 @@
       rel="noopener">GraviSheet</a
     >{m.gravisheet.startsWith('an ') ? ` ${m.gravisheet}` : `, ${m.gravisheet}`}
   </li>
-  <li>{m.contact}: <span class="font-mono">murmelbahn (at) lars-francke.de</span></li>
+  <li>{m.contact}: <span>murmelbahn (at) lars-francke.de</span></li>
 </ul>
+
+<style>
+  .about {
+    max-width: 44rem;
+    margin: 1.75rem 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 1.08rem;
+    line-height: 1.55;
+  }
+  .about li {
+    padding: 0.8rem 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .about a {
+    color: var(--color-ink);
+  }
+</style>

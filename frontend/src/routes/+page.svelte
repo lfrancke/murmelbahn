@@ -31,183 +31,225 @@
 
 <section class="home-hero">
   <div class="pitch">
-    <p class="kicker">{m.home.kicker}</p>
     <h1>{m.home.title}</h1>
     <p class="lead">{m.home.lead}</p>
     <form action="/lookup" method="get" role="search" class="lookup">
-      <label for="code" class="sr-only">{m.home.codeLabel}</label>
-      <input
-        id="code"
-        name="code"
-        placeholder={m.home.codePlaceholder}
-        maxlength="12"
-        autocapitalize="characters"
-        autocomplete="off"
-        spellcheck="false"
-      />
-      <button type="submit">{m.home.show}</button>
+      <label for="code">{m.home.codeLabel}</label>
+      <div class="field">
+        <input
+          id="code"
+          name="code"
+          placeholder="W9M3TKXB26"
+          maxlength="12"
+          autocapitalize="characters"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button type="submit" class="pill primary">{m.home.show}</button>
+      </div>
     </form>
     {#if data.courseCount}
-      <p class="count"><strong>{data.courseCount}</strong> {m.home.saved}</p>
+      <p class="count">
+        <a href="/courses">{m.home.savedLink(data.courseCount)}</a>
+      </p>
     {/if}
   </div>
   {#if data.scene}
-    <div class="stage">
+    <figure class="stage">
       <CourseView data={data.scene} hero />
-      <p class="caption">
-        <a href={`/course/${data.scene.code}`}>{data.scene.title || data.scene.code}</a>,
-        {m.home.caption}
-      </p>
-    </div>
+      <figcaption>
+        <a href={`/course/${data.scene.code}`}>{data.scene.title || data.scene.code}</a>
+        <span class="article-no">{data.scene.code}</span>
+        <span class="note">{m.home.caption}</span>
+      </figcaption>
+    </figure>
   {/if}
 </section>
 
-<section class="paths" aria-label={m.home.pathsLabel}>
-  <a href="/build" class="path">
-    <span class="path-number">1</span>
-    <h2>{m.home.path1Title}</h2>
-    <p>{m.home.path1Text}</p>
-  </a>
-  <a href={data.scene ? `/course/${data.scene.code}#build` : '/build'} class="path">
-    <span class="path-number">2</span>
-    <h2>{m.home.path2Title}</h2>
-    <p>{m.home.path2Text}</p>
-  </a>
-  <a href="/courses" class="path">
-    <span class="path-number">3</span>
-    <h2>{m.home.path3Title}</h2>
-    <p>{m.home.path3Text}</p>
-  </a>
-</section>
+<nav class="toc" aria-label={m.home.pathsLabel}>
+  <h2>{m.home.pathsLabel}</h2>
+  <ol>
+    <li>
+      <a href="/build">
+        <span class="what">{m.home.path1Title}</span>
+        <span class="why">{m.home.path1Text}</span>
+        <span class="where">{m.nav.build}</span>
+      </a>
+    </li>
+    <li>
+      <a href={data.scene ? `/course/${data.scene.code}#build` : '/build'}>
+        <span class="what">{m.home.path2Title}</span>
+        <span class="why">{m.home.path2Text}</span>
+        <span class="where">{data.scene?.title || m.nav.courses}</span>
+      </a>
+    </li>
+    <li>
+      <a href="/courses">
+        <span class="what">{m.home.path3Title}</span>
+        <span class="why">{m.home.path3Text}</span>
+        <span class="where">{m.nav.courses}</span>
+      </a>
+    </li>
+    <li>
+      <a href="/pieces">
+        <span class="what">{m.home.path4Title}</span>
+        <span class="why">{m.home.path4Text}</span>
+        <span class="where">{m.nav.pieces}</span>
+      </a>
+    </li>
+  </ol>
+</nav>
 
 <style>
   .home-hero {
     display: grid;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr);
-    gap: 1rem;
-    align-items: center;
-    margin: -2rem calc(50% - 50vw) 0;
-    padding: 1rem max(clamp(1rem, 4vw, 3rem), calc(50vw - 44rem)) 0;
-  }
-  .kicker {
-    margin: 0;
-    color: var(--color-accent-strong);
-    font: 600 0.85rem var(--font-display);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.25fr);
+    gap: clamp(1.5rem, 4vw, 4rem);
+    align-items: start;
+    padding-top: 0.9rem;
+    border-top: 3px solid var(--color-rule);
   }
   h1 {
-    margin: 0.4rem 0 0.75rem;
-    font-size: clamp(2.6rem, 6vw, 4.6rem);
+    margin: 0;
+    font-size: clamp(2.5rem, 4.3vw, 4.1rem);
+    font-stretch: 122%;
     line-height: 0.95;
+    letter-spacing: -0.03em;
   }
   .lead {
+    margin: 1.25rem 0 0;
     color: var(--color-ink-soft);
-    font-size: 1.1rem;
-    max-width: 32rem;
+    font-size: 1.15rem;
+    line-height: 1.5;
+    max-width: 34rem;
   }
   .lookup {
+    margin-top: 2rem;
+    max-width: 32rem;
+  }
+  .lookup label {
+    display: block;
+    font-weight: 650;
+    font-size: 0.95rem;
+    margin-bottom: 0.4rem;
+  }
+  .field {
     display: flex;
-    gap: 0.5rem;
-    margin-top: 1.5rem;
-    max-width: 30rem;
+    align-items: stretch;
+    border-bottom: 3px solid var(--color-rule);
   }
   .lookup input {
     flex: 1;
     min-width: 0;
-    min-height: 52px;
-    padding: 0 1.1rem;
-    border-radius: 999px;
-    border: 2px solid var(--color-line);
-    background: var(--color-card);
-    border: 1px solid var(--color-line);
+    min-height: 56px;
+    padding: 0 0.25rem;
+    border: 0;
+    background: transparent;
     color: var(--color-ink);
-    font: 600 1.3rem var(--font-display);
-    letter-spacing: 0.18em;
+    font: 600 clamp(1.25rem, 4.2vw, 1.7rem) var(--font-display);
+    letter-spacing: 0.1em;
     text-transform: uppercase;
+    font-variant-numeric: slashed-zero;
   }
   .lookup input::placeholder {
-    letter-spacing: 0.04em;
-    text-transform: none;
-    color: var(--color-line);
+    color: #b9bab5;
+  }
+  .lookup input:focus-visible {
+    outline: none;
+  }
+  .field:focus-within {
+    border-bottom-color: var(--color-accent);
   }
   .lookup button {
-    min-height: 52px;
-    padding: 0 1.3rem;
-    border-radius: 999px;
-    border: 0;
-    background: var(--color-accent-strong);
-    color: #fff;
-    font: 700 1.05rem var(--font-display);
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    cursor: pointer;
+    align-self: center;
+    margin-bottom: 6px;
   }
   .count {
-    margin-top: 1.25rem;
-    color: var(--color-ink-soft);
+    margin: 1.25rem 0 0;
+    font-size: 1rem;
   }
-  .count strong {
-    color: var(--color-accent);
-    font: 700 1.6rem var(--font-display);
-    margin-right: 0.25rem;
+  .count a {
+    color: var(--color-ink);
   }
   .stage {
     min-width: 0;
-  }
-  .caption {
     margin: 0;
-    text-align: right;
-    font-size: 0.85rem;
+  }
+  .stage :global(.course-view) {
+    border-radius: 2px;
+  }
+  figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 0.8rem;
+    margin-top: 0.6rem;
+    font-size: 0.9rem;
     color: var(--color-ink-soft);
   }
-  .caption a {
+  figcaption a {
     color: var(--color-ink);
+    font-weight: 700;
   }
-  .paths {
+  figcaption .note {
+    flex-basis: 100%;
+  }
+  .toc {
+    margin-top: clamp(3rem, 6vw, 5rem);
+    padding-top: 0.9rem;
+    border-top: 3px solid var(--color-rule);
+  }
+  .toc h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.5rem;
+  }
+  ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    counter-reset: entry;
+  }
+  li a {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1rem;
-    margin-top: 2rem;
-  }
-  .path {
-    display: block;
-    padding: 1.1rem 1.2rem;
-    border-radius: 0.9rem;
-    background: var(--color-card);
-    border: 1px solid var(--color-line);
+    grid-template-columns: 17rem minmax(0, 1fr) 13rem;
+    gap: 0.25rem 2rem;
+    align-items: baseline;
+    padding: 1.1rem 0;
+    border-bottom: 1px solid var(--color-line);
     color: var(--color-ink);
     text-decoration: none;
   }
-  .path:hover {
-    background: var(--color-paper);
+  li a:hover .what {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
   }
-  .path-number {
-    display: inline-grid;
-    place-items: center;
-    width: 2rem;
-    height: 2rem;
-    border-radius: 50%;
-    background: var(--color-brass);
-    color: #1c1f22;
-    font: 700 1.1rem var(--font-display);
+  .what {
+    font: 750 1.35rem var(--font-display);
+    font-stretch: 112%;
+    letter-spacing: -0.01em;
   }
-  .path h2 {
-    margin: 0.6rem 0 0.3rem;
-    font-size: 1.45rem;
-  }
-  .path p {
-    margin: 0;
+  .why {
     color: var(--color-ink-soft);
+    max-width: 40rem;
   }
-  @media (max-width: 860px) {
+  .where {
+    font-weight: 650;
+    text-align: right;
+  }
+  .where::after {
+    content: ' →';
+    color: var(--color-accent-strong);
+  }
+  @media (max-width: 900px) {
     .home-hero {
-      grid-template-columns: 1fr;
-      margin: 0;
-      padding: 0;
+      grid-template-columns: minmax(0, 1fr);
     }
-    .paths {
-      grid-template-columns: 1fr;
+    li a {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .why {
+      grid-column: 1 / -1;
+      grid-row: 2;
     }
   }
 </style>

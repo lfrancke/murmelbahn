@@ -9,14 +9,9 @@
 </script>
 
 <header>
-  <p class="kicker">{m.stats.kicker}</p>
-  <h1>{m.stats.title}</h1>
+  <h1 class="page-title">{m.stats.title}</h1>
+  <p class="page-lead">{m.stats.summary(data.total, data.median)}</p>
 </header>
-
-<div class="numbers">
-  <p><strong>{data.total}</strong> {m.stats.saved}</p>
-  <p><strong>{data.median}</strong> {m.stats.typical}</p>
-</div>
 
 <section aria-labelledby="popular">
   <h2 id="popular">{m.stats.popular}</h2>
@@ -46,75 +41,82 @@
 </section>
 
 <style>
-  .kicker {
-    margin: 0;
-    color: var(--color-accent-strong);
-    font: 600 0.85rem var(--font-display);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-  h1 {
-    margin: 0.2rem 0 1rem;
-    font-size: clamp(2rem, 5vw, 3rem);
-    line-height: 1.05;
+  section {
+    margin-top: clamp(2.5rem, 5vw, 3.5rem);
   }
   h2 {
     font-size: 1.5rem;
-    margin: 2rem 0 0.75rem;
-  }
-  .numbers {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2rem;
-  }
-  .numbers p {
-    margin: 0;
-    color: var(--color-ink-soft);
-  }
-  .numbers strong {
-    display: block;
-    font: 700 3.5rem/1 var(--font-display);
-    color: var(--color-accent);
+    margin: 0 0 0.5rem;
+    padding-top: 0.7rem;
+    border-top: 2px solid var(--color-rule);
   }
   .bars {
     list-style: none;
     padding: 0;
     margin: 0;
-    display: grid;
-    gap: 0.35rem;
   }
   .bars li {
     display: grid;
-    grid-template-columns: minmax(8rem, 14rem) 1fr;
-    grid-template-areas: 'label bar' 'label value';
-    column-gap: 0.75rem;
+    grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) minmax(10rem, auto);
+    grid-template-areas: 'label bar value';
+    column-gap: 1rem;
     align-items: center;
+    padding: 0.3rem 0;
+    border-bottom: 1px solid var(--color-line);
   }
   .bar-label {
     grid-area: label;
+    color: var(--color-ink);
+    text-decoration: none;
+  }
+  .bar-label:hover {
+    text-decoration: underline;
   }
   .bar {
     grid-area: bar;
-    height: 0.6rem;
-    border-radius: 999px;
+    height: 0.9rem;
     background: var(--color-accent);
   }
   .value {
     grid-area: value;
     color: var(--color-ink-soft);
     font-size: 0.85rem;
+    text-align: right;
   }
   .biggest {
-    padding-left: 1.25rem;
+    padding-left: 0;
+    margin: 0;
+    list-style: none;
+    counter-reset: big;
+    columns: 20rem;
+    column-gap: 2.5rem;
+  }
+  .biggest li {
+    counter-increment: big;
+    break-inside: avoid;
     display: grid;
-    gap: 0.4rem;
+    grid-template-columns: 2.2rem 1fr;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .biggest li::before {
+    content: counter(big);
+    grid-row: span 2;
+    font-weight: 800;
+    font-stretch: 115%;
   }
   .biggest a {
-    font-weight: 600;
+    font-weight: 650;
     color: var(--color-ink);
   }
   .biggest small {
     display: block;
     color: var(--color-ink-soft);
+  }
+  @media (max-width: 640px) {
+    .bars li {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: 'label value' 'bar bar';
+    }
   }
 </style>

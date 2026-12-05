@@ -134,9 +134,8 @@
 </script>
 
 <header class="head">
-  <p class="kicker">{m.generate.kicker}</p>
-  <h1>{m.generate.title}</h1>
-  <p class="lead">{m.generate.lead}</p>
+  <h1 class="page-title">{m.generate.title}</h1>
+  <p class="page-lead">{m.generate.lead}</p>
 </header>
 
 <form class="sheet form" method="get" onsubmit={generate}>
@@ -226,7 +225,9 @@
       {#if current && view}
         <div class="course-head">
           <div>
-            <p class="kicker">{m.generate.generated} <span class="code">{current.code}</span></p>
+            <p class="generated">
+              {m.generate.generated} <span class="article-no">{current.code}</span>
+            </p>
             <p class="meta">{m.generate.labelNote}</p>
           </div>
           <div class="course-actions">
@@ -262,23 +263,10 @@
 {/if}
 
 <style>
-  .head {
-    max-width: 46rem;
-  }
-  h1 {
-    margin: 0.2rem 0 0.5rem;
-    font-size: clamp(2.2rem, 5vw, 3.6rem);
-    line-height: 1;
-  }
-  .lead {
-    color: var(--color-ink-soft);
-    margin: 0;
-  }
   .form {
-    margin-top: 1.5rem;
-    padding: 1.2rem 1.4rem;
+    margin-top: 2.5rem;
     display: grid;
-    gap: 1.2rem;
+    gap: 1.75rem;
   }
   fieldset {
     border: 0;
@@ -286,8 +274,9 @@
     margin: 0;
   }
   legend {
-    font: 700 1.15rem var(--font-display);
-    margin-bottom: 0.5rem;
+    font: 750 1.2rem var(--font-display);
+    font-stretch: 112%;
+    margin-bottom: 0.6rem;
   }
   legend small {
     font: 400 0.9rem var(--font-sans);
@@ -300,15 +289,19 @@
   }
   .size {
     display: grid;
-    min-width: 9rem;
-    padding: 0.6rem 0.9rem;
-    border: 1px solid var(--color-line);
-    border-radius: 0.8rem;
+    min-width: 10rem;
+    padding: 0.7rem 0.95rem;
+    border: 1.5px solid var(--color-line);
+    border-radius: 2px;
+    background: var(--color-card);
     cursor: pointer;
   }
+  .size:hover {
+    border-color: var(--color-rule);
+  }
   .size.on {
-    border-color: var(--color-accent-strong);
-    box-shadow: inset 0 0 0 1px var(--color-accent-strong);
+    border-color: var(--color-rule);
+    background: var(--color-brass-soft);
   }
   .size input {
     position: absolute;
@@ -317,7 +310,7 @@
     height: 1px;
   }
   .size:focus-within {
-    outline: 3px solid var(--color-accent-strong);
+    outline: 3px solid var(--color-accent);
     outline-offset: 2px;
   }
   .size small {
@@ -331,11 +324,14 @@
   .chip {
     min-height: 44px;
     padding: 0 0.9rem;
-    border-radius: 999px;
-    border: 1px solid var(--color-line);
+    border-radius: 2px;
+    border: 1.5px solid var(--color-line);
     background: var(--color-card);
     color: var(--color-ink);
     cursor: pointer;
+  }
+  .chip:hover {
+    border-color: var(--color-rule);
   }
   .chip[aria-pressed='true'] {
     background: var(--color-ink);
@@ -356,16 +352,15 @@
     margin: 0;
   }
   .error {
-    margin-top: 1rem;
-    padding: 0.9rem 1.1rem;
-    border-color: #e3b4ae;
+    margin-top: 1.5rem;
+    border-top-color: #b3261e;
     color: #8a1f17;
   }
-  .results {
-    margin-top: 2rem;
+  .sheet.notice {
+    margin-top: 1.5rem;
   }
-  .results > .notice {
-    padding: 0.9rem 1.1rem;
+  .results {
+    margin-top: 2.5rem;
   }
   .tab-row {
     display: flex;
@@ -380,8 +375,10 @@
     gap: 1rem;
     margin: 1.2rem 0 0.8rem;
   }
-  .code {
-    letter-spacing: 0.16em;
+  .generated {
+    margin: 0;
+    font: 750 1.3rem var(--font-display);
+    font-stretch: 112%;
   }
   .meta {
     margin: 0.2rem 0 0;
@@ -393,26 +390,28 @@
     gap: 0.5rem;
   }
   .block {
-    margin-top: 2rem;
+    margin-top: clamp(2.5rem, 5vw, 4rem);
   }
   .block h2 {
-    font-size: 1.6rem;
-    margin: 0 0 0.75rem;
+    font-size: clamp(1.6rem, 3vw, 2.2rem);
+    margin: 0 0 1rem;
+    padding-top: 0.8rem;
+    border-top: 3px solid var(--color-rule);
   }
   .parts {
     list-style: none;
     margin: 0;
-    padding: 1rem 1.2rem;
     columns: 16rem;
+    column-gap: 2rem;
   }
   .parts li {
     break-inside: avoid;
-    padding: 0.15rem 0;
+    padding: 0.3rem 0;
+    border-bottom: 1px solid var(--color-line);
   }
   .n {
     display: inline-block;
-    min-width: 2.4rem;
-    font-weight: 600;
-    color: var(--color-accent-strong);
+    min-width: 2.6rem;
+    font-weight: 750;
   }
 </style>

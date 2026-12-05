@@ -36,26 +36,28 @@ const en = {
     previous: 'Previous'
   },
   home: {
-    kicker: 'Murmelbahn · GraviTrax courses',
     title: 'Every saved course, on your table.',
     lead: 'Type in a course code from the GraviTrax app. You get the course in 3D with the marble rolling, every piece you need, and building instructions step by step.',
     codeLabel: 'Course code',
-    codePlaceholder: 'Course code',
     show: 'Show course',
-    saved: 'courses saved so far',
-    caption: 'built from the saved course. Drag to move it.',
-    pathsLabel: 'What you can do',
+    savedLink: (n: number) => `Browse all ${n} saved courses`,
+    caption: 'Built from the saved course. Drag to move it.',
+    pathsLabel: 'What you can do here',
     path1Title: 'Count your boxes',
     path1Text: 'See which saved courses you can build now, and which are a few pieces short.',
     path2Title: 'Build it step by step',
     path2Text: 'Plates first, then each piece in order, with the stackers it stands on.',
     path3Title: 'Browse the courses',
     path3Text:
-      'Filter every saved course by size, plates and pieces, and find the ones your boxes build.'
+      'Filter every saved course by size, plates and pieces, and find the ones your boxes build.',
+    path4Title: 'Find a piece',
+    path4Text: 'Pick a piece, say a Scoop or a Cannon, and see every course that uses it.'
   },
   course: {
-    kicker: 'Course',
-    saved: 'saved',
+    code: 'Course code',
+    edition: 'Made with',
+    pieces: 'Pieces',
+    saved: 'Saved',
     openApp: 'Open in the GraviTrax app',
     buildIt: 'Build it',
     parts: 'Parts',
@@ -231,7 +233,6 @@ const en = {
     yourBoxes: 'Your boxes'
   },
   pieces: {
-    kicker: 'Pieces',
     title: 'Find courses by piece',
     lead: (n: number) =>
       `Pick a piece to see every saved course that uses it, out of ${n} courses.`,
@@ -248,10 +249,9 @@ const en = {
     pageTitle: (name: string) => `Courses with the ${name}`
   },
   stats: {
-    kicker: 'Statistics',
     title: 'What the saved courses are made of',
-    saved: 'saved courses',
-    typical: 'pieces in a typical course',
+    summary: (total: number, median: number) =>
+      `${total} saved courses. A typical course has ${median} pieces.`,
     popular: 'Pieces in the most courses',
     biggest: 'Biggest courses',
     unavailable: 'The course statistics are not available right now.',
@@ -320,7 +320,6 @@ const en = {
       'Tell us which GraviTrax boxes you own and see every saved course you can build, and which ones are only a few pieces away.'
   },
   generate: {
-    kicker: 'Generate',
     title: 'A new course from your boxes',
     lead: 'Pick a size and the pieces you want in it. Every suggestion is checked in our simulation: the parts are in your boxes, no rail runs through a piece, and every marble reaches the finish.',
     noscript:
@@ -367,7 +366,6 @@ const en = {
       'Generate a new GraviTrax course from the boxes you own, checked in our simulation, with building instructions.'
   },
   courses: {
-    kicker: 'Courses',
     title: 'Every saved course',
     lead: (n: number) =>
       `${n} courses. Narrow them down by size, plates and pieces, or show only the ones your boxes can build.`,
@@ -458,14 +456,12 @@ const de: Messages = {
     previous: 'Zurück'
   },
   home: {
-    kicker: 'Murmelbahn · GraviTrax-Bahnen',
     title: 'Jede gespeicherte Bahn, auf deinem Tisch.',
     lead: 'Gib den Code einer Bahn aus der GraviTrax-App ein. Du siehst die Bahn in 3D mit rollender Kugel, alle Teile, die du brauchst, und eine Bauanleitung Schritt für Schritt.',
     codeLabel: 'Bahn-Code',
-    codePlaceholder: 'Bahn-Code',
     show: 'Bahn zeigen',
-    saved: 'Bahnen bisher gespeichert',
-    caption: 'nachgebaut aus der gespeicherten Bahn. Zum Verschieben ziehen.',
+    savedLink: (n: number) => `Alle ${n} gespeicherten Bahnen ansehen`,
+    caption: 'Nachgebaut aus der gespeicherten Bahn. Zum Verschieben ziehen.',
     pathsLabel: 'Was du hier tun kannst',
     path1Title: 'Zähl deine Kästen',
     path1Text:
@@ -475,11 +471,15 @@ const de: Messages = {
       'Erst die Grundplatten, dann jedes Teil der Reihe nach, mit den Höhensteinen darunter.',
     path3Title: 'Bahnen stöbern',
     path3Text:
-      'Filtere alle gespeicherten Bahnen nach Größe, Grundplatten und Bauteilen und finde die, die deine Kästen bauen.'
+      'Filtere alle gespeicherten Bahnen nach Größe, Grundplatten und Bauteilen und finde die, die deine Kästen bauen.',
+    path4Title: 'Ein Teil suchen',
+    path4Text: 'Wähle ein Teil und sieh jede gespeicherte Bahn, die es benutzt.'
   },
   course: {
-    kicker: 'Bahn',
-    saved: 'gespeichert am',
+    code: 'Bahn-Code',
+    edition: 'Gebaut mit',
+    pieces: 'Teile',
+    saved: 'Gespeichert',
     openApp: 'In der GraviTrax-App öffnen',
     buildIt: 'Bauen',
     parts: 'Teile',
@@ -651,7 +651,6 @@ const de: Messages = {
     yourBoxes: 'Deine Kästen'
   },
   pieces: {
-    kicker: 'Bauteile',
     title: 'Bahnen nach Bauteil finden',
     lead: (n) =>
       `Wähl ein Bauteil und sieh alle gespeicherten Bahnen, die es verwenden, von ${n} Bahnen.`,
@@ -669,10 +668,9 @@ const de: Messages = {
     pageTitle: (name) => `Bahnen mit dem Baustein „${name}“`
   },
   stats: {
-    kicker: 'Statistik',
     title: 'Woraus die gespeicherten Bahnen bestehen',
-    saved: 'gespeicherte Bahnen',
-    typical: 'Teile in einer typischen Bahn',
+    summary: (total: number, median: number) =>
+      `${total} gespeicherte Bahnen. Eine typische Bahn hat ${median} Teile.`,
     popular: 'Bauteile in den meisten Bahnen',
     biggest: 'Die größten Bahnen',
     unavailable: 'Die Statistik ist gerade nicht verfügbar.',
@@ -741,7 +739,6 @@ const de: Messages = {
       'Sag uns, welche GraviTrax-Kästen du hast, und sieh jede gespeicherte Bahn, die du bauen kannst, und welche nur wenige Teile entfernt sind.'
   },
   generate: {
-    kicker: 'Erzeugen',
     title: 'Eine neue Bahn aus deinen Kästen',
     lead: 'Wähl eine Größe und die Teile, die drin sein sollen. Jeder Vorschlag ist in unserer Simulation geprüft: Die Teile sind in deinen Kästen, keine Schiene läuft durch ein Bauteil, und jede Kugel erreicht das Ziel.',
     noscript:
@@ -788,7 +785,6 @@ const de: Messages = {
       'Erzeuge eine neue GraviTrax-Bahn aus deinen Kästen, in unserer Simulation geprüft, mit Bauanleitung.'
   },
   courses: {
-    kicker: 'Bahnen',
     title: 'Alle gespeicherten Bahnen',
     lead: (n) =>
       `${n} Bahnen. Grenze sie nach Größe, Grundplatten und Bauteilen ein, oder zeig nur die, die deine Kästen bauen.`,

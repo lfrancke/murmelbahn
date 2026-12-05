@@ -112,9 +112,8 @@
 </script>
 
 <header class="intro">
-  <p class="kicker">{m.build.kicker}</p>
-  <h1>{m.build.title}</h1>
-  <p class="lead">{m.build.lead}</p>
+  <h1 class="page-title">{m.build.title}</h1>
+  <p class="page-lead">{m.build.lead}</p>
 </header>
 
 <div class="layout">
@@ -217,7 +216,7 @@
       </div>
     {:else}
       <div class="big-number">
-        <strong>{result.buildable.length}</strong>
+        <strong class="circled">{result.buildable.length}</strong>
         <span>{m.build.canBuild(index.courses.length)}</span>
       </div>
       <div class="tab-row" role="tablist" aria-label={m.build.lists}>
@@ -296,30 +295,11 @@
 </div>
 
 <style>
-  .intro {
-    max-width: 44rem;
-  }
-  .kicker {
-    margin: 0;
-    color: var(--color-accent-strong);
-    font: 600 0.85rem var(--font-display);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-  h1 {
-    margin: 0.2rem 0 0.4rem;
-    font-size: clamp(2rem, 5vw, 3.2rem);
-    line-height: 1;
-  }
-  .lead {
-    color: var(--color-ink-soft);
-    margin: 0;
-  }
   .layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-    gap: 1.5rem;
-    margin-top: 1.75rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: clamp(1.5rem, 4vw, 4rem);
+    margin-top: 2.5rem;
     align-items: start;
   }
   h2 {
@@ -328,10 +308,8 @@
   }
   .boxes,
   .results {
-    background: var(--color-card);
-    border: 1px solid var(--color-line);
-    border-radius: 0.9rem;
-    padding: 1rem 1.1rem;
+    padding-top: 0.7rem;
+    border-top: 2px solid var(--color-rule);
   }
   .results {
     position: sticky;
@@ -351,11 +329,10 @@
   .add-part select {
     width: 100%;
     margin-top: 0.75rem;
-    padding: 0.6rem 0.9rem;
-    border-radius: 999px;
-    border: 1px solid var(--color-line);
+    padding: 0.6rem 0.75rem;
+    border-radius: 2px;
+    border: 1.5px solid var(--color-line);
     background: var(--color-card);
-    border: 1px solid var(--color-line);
     color: var(--color-ink);
     min-height: 44px;
   }
@@ -376,16 +353,16 @@
   }
   .set-list li.group {
     display: block;
-    border: 0;
-    padding: 1rem 0.4rem 0.25rem;
-    color: var(--color-accent-strong);
-    font: 600 0.8rem var(--font-display);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    border-bottom: 1px solid var(--color-rule);
+    padding: 1.2rem 0 0.3rem;
+    font: 750 1rem var(--font-display);
+    font-stretch: 110%;
+  }
+  .set-list li.owned {
+    background: var(--color-brass-soft);
   }
   .set-list li.owned .set-name span {
-    color: var(--color-accent-strong);
-    font-weight: 600;
+    font-weight: 700;
   }
   .set-name {
     display: grid;
@@ -403,9 +380,9 @@
   .stepper button {
     width: 44px;
     height: 44px;
-    border-radius: 50%;
-    border: 1px solid var(--color-line);
-    background: transparent;
+    border-radius: 2px;
+    border: 1.5px solid var(--color-rule);
+    background: var(--color-card);
     color: var(--color-ink);
     font-size: 1.3rem;
     cursor: pointer;
@@ -453,13 +430,11 @@
   .import,
   .add-part button,
   .tab-row button {
-    font: 600 0.95rem var(--font-display);
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
+    font: 650 0.95rem var(--font-sans);
     min-height: 44px;
     padding: 0 1rem;
-    border-radius: 999px;
-    border: 1px solid var(--color-line);
+    border-radius: 2px;
+    border: 1.5px solid var(--color-rule);
     background: transparent;
     color: var(--color-ink);
     cursor: pointer;
@@ -473,7 +448,7 @@
     opacity: 0;
   }
   .import:focus-within {
-    outline: 3px solid var(--color-brass);
+    outline: 3px solid var(--color-accent);
   }
   .quiet {
     border-color: transparent !important;
@@ -483,28 +458,32 @@
     color: #b3261e;
   }
   .big-number {
-    display: flex;
-    align-items: baseline;
-    gap: 0.75rem;
-    flex-wrap: wrap;
+    margin: 0.3rem 0 0;
+    font: 800 clamp(1.6rem, 3vw, 2.3rem) / 1.2 var(--font-display);
+    font-stretch: 112%;
+    letter-spacing: -0.015em;
   }
   .big-number strong {
-    font: 700 clamp(3rem, 8vw, 4.5rem) / 1 var(--font-display);
-    color: var(--color-accent);
-  }
-  .big-number span {
-    color: var(--color-ink-soft);
-    max-width: 18rem;
+    margin: 0 0.6rem 0 0.35rem;
+    font-weight: 850;
   }
   .tab-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
-    margin: 1rem 0 0.5rem;
+    gap: 0 1.5rem;
+    margin: 1.25rem 0 0.25rem;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .tab-row button {
+    border: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+    padding: 0;
+    margin-bottom: -1px;
   }
   .tab-row button[aria-selected='true'] {
-    background: var(--color-ink);
-    color: var(--color-paper);
+    border-bottom-color: var(--color-accent);
+    font-weight: 750;
   }
   .tab-row button span {
     margin-left: 0.4rem;
@@ -532,7 +511,7 @@
     font-size: 0.85rem;
   }
   .missing {
-    color: var(--color-accent-strong);
+    color: var(--color-ink);
     font-size: 0.9rem;
   }
   .notice {
