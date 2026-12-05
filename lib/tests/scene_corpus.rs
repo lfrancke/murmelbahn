@@ -5,6 +5,7 @@
 //! tile, so up to 0.1% may miss. The fixtures are local-only, so the test
 //! skips when they are absent.
 
+use murmelbahn_lib::app::BillOfMaterials;
 use murmelbahn_lib::app::course::SavedCourse;
 use murmelbahn_lib::app::scene::{SMALL_STACKER_HEIGHT, Scene};
 use murmelbahn_lib::generate::catalogue::Catalogue;
@@ -24,6 +25,7 @@ fn rail_ends_sit_on_tile_exits_at_their_height() {
     let (mut ends, mut courses, mut files, mut no_point, mut unknown_kinds) = (0, 0, 0, 0, 0);
     let mut misses: Vec<String> = Vec::new();
     let mut overlaps: Vec<String> = Vec::new();
+    let mut unplaced: Vec<String> = Vec::new();
     let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).collect();
     paths.sort();
     for path in paths {
@@ -34,6 +36,26 @@ fn rail_ends_sit_on_tile_exits_at_their_height() {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         courses += 1;
         let scene = Scene::from_course(&course.course);
+
+        // Every tile the bill of materials counts is placed exactly once.
+        // Stackers are left out: the BOM counts the pieces in each column.
+        let mut placed: HashMap<String, i32> = HashMap::new();
+        for t in &scene.tiles {
+            *placed.entry(format!("{:?}", t.kind)).or_default() += 1;
+        }
+        let bom = BillOfMaterials::from(SavedCourse::from_path(&path).unwrap().course);
+        for (kind, count) in &bom.tiles {
+            let name = format!("{kind:?}");
+            if name.contains("Stacker") {
+                continue;
+            }
+            if placed.get(&name).copied().unwrap_or(0) != *count {
+                unplaced.push(format!(
+                    "{name} {count} counted, {} placed",
+                    placed.get(&name).copied().unwrap_or(0)
+                ));
+            }
+        }
 
         let mut seen: HashMap<([i32; 2], i32), String> = HashMap::new();
         for tile in &scene.tiles {
@@ -105,6 +127,7 @@ fn rail_ends_sit_on_tile_exits_at_their_height() {
     );
     assert_eq!(no_point, 0, "rail ends without a position");
     assert!(overlaps.is_empty());
+    assert!(unplaced.is_empty(), "{}", unplaced.join("\n"));
     assert!(
         misses.len() * 1000 <= ends,
         "too many rail ends off a tile exit"

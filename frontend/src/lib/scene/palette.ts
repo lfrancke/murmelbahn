@@ -2,13 +2,16 @@ import type { Family } from './geometry';
 
 export const COLOURS = {
   felt: 0x1d3a2c,
-  plate: 0x4f5b61,
-  plateSlot: 0x5f6d74,
+  plate: 0x384146,
+  plateSlot: 0x2a3135,
   ivory: 0xf3ede0,
-  groove: 0x9a8f7c,
+  groove: 0x1f2326,
+  lip: 0xd8dde0,
+  tile: 0x3d4347,
+  clip: 0x5a6670,
   stacker: 0xe4ebee,
   glass: 0xbfe2f1,
-  rail: 0xa9bcc9,
+  rail: 0xcfe3ee,
   wall: 0x7d8f99,
   balcony: 0x8a969c,
   marble: 0xe8572a
@@ -17,7 +20,7 @@ export const COLOURS = {
 export const FAMILY_COLOURS: Record<Family, number> = {
   start: 0xe8572a,
   finish: 0xf0b33c,
-  track: 0xd9cfbd,
+  track: 0x8e979c,
   tunnel: 0x6b7f8c,
   switch: 0x2f9e8f,
   mechanism: 0x4a78c9,

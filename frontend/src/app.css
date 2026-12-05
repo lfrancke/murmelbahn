@@ -1,2 +1,98 @@
 @import 'tailwindcss';
-@plugin 'daisyui';
+@import '@fontsource/barlow/400.css';
+@import '@fontsource/barlow/500.css';
+@import '@fontsource/barlow/600.css';
+@import '@fontsource/barlow-condensed/600.css';
+@import '@fontsource/barlow-condensed/700.css';
+
+@plugin 'daisyui' {
+  themes: felt --default;
+}
+
+@plugin 'daisyui/theme' {
+  name: 'felt';
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: #1d3a2c;
+  --color-base-200: #234536;
+  --color-base-300: #2e5444;
+  --color-base-content: #f3ede0;
+  --color-primary: #c23e17;
+  --color-primary-content: #ffffff;
+  --color-secondary: #f0b33c;
+  --color-secondary-content: #1d2a22;
+  --color-accent: #e8572a;
+  --color-accent-content: #1b1b1b;
+  --color-neutral: #142a20;
+  --color-neutral-content: #f3ede0;
+  --color-info: #5fb3e3;
+  --color-info-content: #10202a;
+  --color-success: #8bd16b;
+  --color-success-content: #142a20;
+  --color-warning: #f0b33c;
+  --color-warning-content: #1d2a22;
+  --color-error: #ff7b6b;
+  --color-error-content: #2a1210;
+  --radius-selector: 999px;
+  --radius-field: 999px;
+  --radius-box: 0.9rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+@theme {
+  --font-sans: 'Barlow', system-ui, sans-serif;
+  --font-display: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
+  --color-felt: #1d3a2c;
+  --color-felt-deep: #142a20;
+  --color-felt-light: #2e5444;
+  --color-ivory: #f3ede0;
+  --color-marble: #e8572a;
+  --color-brass: #f0b33c;
+  --color-muted: #b6c2b9;
+}
+
+:root {
+  --felt: #1d3a2c;
+}
+
+html {
+  background: var(--color-felt);
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--color-ivory);
+  background:
+    radial-gradient(ellipse at 50% -10%, rgb(255 255 255 / 0.07), transparent 60%),
+    var(--color-felt);
+  min-height: 100vh;
+}
+
+h1,
+h2,
+h3,
+.display {
+  font-family: var(--font-display);
+  letter-spacing: 0.01em;
+}
+
+a {
+  text-underline-offset: 0.18em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-brass);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

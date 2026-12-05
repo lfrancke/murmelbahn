@@ -84,7 +84,17 @@
     return `${minX.toFixed(1)} ${minZ.toFixed(1)} ${(Math.max(...xs) + pad - minX).toFixed(1)} ${(Math.max(...zs) + pad - minZ).toFixed(1)}`;
   });
 
-  const tileFill = (fam: Family) => css(fam === 'track' ? COLOURS.ivory : FAMILY_COLOURS[fam]);
+  const tileFill = (fam: Family) => css(FAMILY_COLOURS[fam]);
+  const rails = $derived(
+    scene.rails.map((r) => {
+      const [a, b] = [r.ends[0].point, r.ends[1].point];
+      const label = r.length ? r.length[0] : '';
+      return a && b
+        ? { label, x: (a[0] + b[0]) / 2, y: -(a[2] + b[2]) / 2 }
+        : { label: '', x: 0, y: 0 };
+    })
+  );
+  const present = $derived(new Set(tiles.map((t) => t.fam)));
   const legend: [Family, string][] = [
     ['start', 'Start'],
     ['track', 'Track'],
@@ -98,7 +108,11 @@
 
 <figure class="plan">
   <svg {viewBox} role="img" aria-labelledby="plan-title">
-    <title id="plan-title">Top view of the course with the marble route</title>
+    <title id="plan-title">Top view of the course</title>
+    <desc
+      >{tiles.length} pieces on {plates.length} plates and layers, {scene.rails.length} rails. Each tile
+      shows its height in small stackers.</desc
+    >
     {#each plates as p, i (i)}
       {#each p.cells as [x, z], j (j)}
         <polygon
@@ -129,14 +143,23 @@
           <title>{t.kind}, {t.level} small stackers up</title>
           <polygon
             points={hex(t.x, t.z, CELL_RADIUS * 0.9)}
-            fill={tileFill(t.fam)}
-            stroke="#1d2a22"
-            stroke-width="0.15"
+            fill={css(COLOURS.tile)}
+            stroke={tileFill(t.fam)}
+            stroke-width="0.32"
           />
           {#each t.grooves as d, j (j)}
+            <path {d} fill="none" stroke={css(COLOURS.lip)} stroke-width="0.75" />
             <path {d} fill="none" stroke={css(COLOURS.groove)} stroke-width="0.5" />
           {/each}
+          {#if t.level > 0}
+            <text x={t.x} y={-t.z + 0.55} class="level">{t.level}</text>
+          {/if}
         </g>
+      {/if}
+    {/each}
+    {#each rails as r, i (i)}
+      {#if r.label}
+        <text x={r.x} y={r.y + 0.45} class="rail">{r.label}</text>
       {/if}
     {/each}
     {#each routes as r, i (i)}
@@ -152,10 +175,13 @@
   </svg>
   <figcaption>
     <ul class="legend">
-      {#each legend as [fam, label] (fam)}
+      {#each legend.filter(([fam]) => present.has(fam)) as [fam, label] (fam)}
         <li><span style:background={tileFill(fam)}></span>{label}</li>
       {/each}
-      <li><span class="route"></span>Marble route</li>
+      {#if routes.some((r) => r.points.length > 0)}
+        <li><span class="route"></span>Marble route</li>
+      {/if}
+      <li class="note">Numbers: height in small stackers. S, M, L: rail length.</li>
     </ul>
   </figcaption>
 </figure>
@@ -193,6 +219,29 @@
     height: 0.9rem;
     border-radius: 0.2rem;
     border: 1px solid #0e1a13;
+  }
+  .level {
+    font:
+      600 1.3px 'Barlow Condensed',
+      sans-serif;
+    fill: #f3ede0;
+    text-anchor: middle;
+    paint-order: stroke;
+    stroke: #1f2326;
+    stroke-width: 0.35px;
+  }
+  .rail {
+    font:
+      700 1.1px 'Barlow Condensed',
+      sans-serif;
+    fill: #142a20;
+    text-anchor: middle;
+    paint-order: stroke;
+    stroke: #cfe3ee;
+    stroke-width: 0.4px;
+  }
+  .legend .note {
+    color: #b6c2b9;
   }
   .legend .route {
     height: 0.25rem;

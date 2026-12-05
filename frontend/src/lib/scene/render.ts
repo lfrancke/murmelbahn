@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   CELL_RADIUS,
   MARBLE_RADIUS,
@@ -17,14 +18,34 @@ import {
 } from './geometry';
 import type { Scene, SceneResponse, SceneTile } from './types';
 import { COLOURS, FAMILY_COLOURS, MARBLE_COLOURS } from './palette';
+import { pieceLabel } from './names';
 
-const TILE_RADIUS = CELL_RADIUS * 0.95;
+const TILE_RADIUS = CELL_RADIUS * 0.94;
 const MARBLE_SPEED = 10;
+const GROOVE_WIDTH = 0.62;
 
 function hexPrism(radius: number, height: number): THREE.BufferGeometry {
   const g = new THREE.CylinderGeometry(radius, radius, height, 6, 1);
   g.rotateY(Math.PI / 6);
   g.translate(0, height / 2, 0);
+  return g;
+}
+
+function hexShape(radius: number): THREE.Shape {
+  return new THREE.Shape(
+    Array.from({ length: 6 }, (_, i) => {
+      const a = (Math.PI / 3) * i;
+      return new THREE.Vector2(radius * Math.cos(a), radius * Math.sin(a));
+    })
+  );
+}
+
+/** Flat hexagonal ring lying on the ground plane, `height` thick. */
+function hexRing(outer: number, inner: number, height: number): THREE.BufferGeometry {
+  const shape = hexShape(outer);
+  shape.holes.push(new THREE.Path(hexShape(inner).getPoints()));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+  g.rotateX(-Math.PI / 2);
   return g;
 }
 
@@ -43,7 +64,7 @@ function halfHexPrism(radius: number, height: number): THREE.BufferGeometry {
   return g;
 }
 
-function ribbon(points: Vec3[], width: number): THREE.BufferGeometry {
+function ribbon(points: Vec3[], width: number, offset = 0): THREE.BufferGeometry {
   const positions: number[] = [];
   const indices: number[] = [];
   points.forEach((p, i) => {
@@ -54,11 +75,13 @@ function ribbon(points: Vec3[], width: number): THREE.BufferGeometry {
     const l = Math.hypot(dx, dz) || 1;
     dx /= l;
     dz /= l;
-    positions.push(p[0] - dz * width * 0.5, p[1], p[2] + dx * width * 0.5);
-    positions.push(p[0] + dz * width * 0.5, p[1], p[2] - dx * width * 0.5);
+    const lo = offset - width / 2;
+    const hi = offset + width / 2;
+    positions.push(p[0] - dz * lo, p[1], p[2] + dx * lo);
+    positions.push(p[0] - dz * hi, p[1], p[2] + dx * hi);
     if (i > 0) {
       const k = i * 2;
-      indices.push(k - 2, k - 1, k, k - 1, k + 1, k);
+      indices.push(k - 2, k, k - 1, k - 1, k, k + 1);
     }
   });
   const g = new THREE.BufferGeometry();
@@ -82,6 +105,10 @@ function curvePoints(a: Vec3, c: Vec3, b: Vec3, steps = 14): Vec3[] {
   return out;
 }
 
+function lighten(colour: number, amount: number): number {
+  return new THREE.Color(colour).lerp(new THREE.Color(0xffffff), amount).getHex();
+}
+
 class Materials {
   private cache = new Map<string, THREE.Material>();
 
@@ -92,7 +119,7 @@ class Materials {
       m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.55, ...opts });
       this.cache.set(key, m);
     }
-    return m;
+    return m as THREE.MeshStandardMaterial;
   }
 
   dispose() {
@@ -100,100 +127,161 @@ class Materials {
   }
 }
 
+/**
+ * Collects geometry per material and merges it into one mesh each, so a
+ * course with hundreds of tiles costs a handful of draw calls.
+ */
+class Batch {
+  private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  private lines: THREE.BufferGeometry[] = [];
+  private noShadow = new Set<THREE.Material>();
+
+  add(geo: THREE.BufferGeometry, mat: THREE.Material, at?: THREE.Matrix4, castShadow = true) {
+    let g = geo.index ? geo.toNonIndexed() : geo.clone();
+    g.deleteAttribute('uv');
+    if (!g.getAttribute('normal')) g.computeVertexNormals();
+    if (at) g = g.applyMatrix4(at);
+    if (!castShadow) this.noShadow.add(mat);
+    const list = this.parts.get(mat) ?? [];
+    list.push(g);
+    this.parts.set(mat, list);
+  }
+
+  edges(geo: THREE.BufferGeometry, at: THREE.Matrix4) {
+    this.lines.push(new THREE.EdgesGeometry(geo, 30).applyMatrix4(at));
+  }
+
+  flush(group: THREE.Group, edgeMat: THREE.LineBasicMaterial) {
+    for (const [mat, list] of this.parts) {
+      const merged = mergeGeometries(list);
+      list.forEach((g) => g.dispose());
+      if (!merged) continue;
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.castShadow = !this.noShadow.has(mat);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    if (this.lines.length) {
+      const merged = mergeGeometries(this.lines);
+      this.lines.forEach((g) => g.dispose());
+      if (merged) group.add(new THREE.LineSegments(merged, edgeMat));
+    }
+  }
+}
+
+const at = (x: number, y: number, z: number) => new THREE.Matrix4().makeTranslation(x, y, z);
+
+export interface Built {
+  group: THREE.Group;
+  /** One invisible instance per tile, for picking; instance id = tile id. */
+  pick: THREE.InstancedMesh;
+}
+
 /** Builds the static course model, in the save format's coordinates. */
-export function buildCourse(scene: Scene, mats: Materials): THREE.Group {
+export function buildCourse(scene: Scene, mats: Materials): Built {
   const group = new THREE.Group();
+  const batch = new Batch();
   const edgeMat = new THREE.LineBasicMaterial({
-    color: 0x15201a,
+    color: 0x0b120e,
     transparent: true,
-    opacity: 0.35
+    opacity: 0.45
   });
 
-  // Layers
+  // Base plates are one dark sheet with recessed slots. Plates nothing stands
+  // on are faded so a small course on many plates still reads.
   const plateCells = new Set(
     scene.layers.filter((l) => l.kind === 'BaseLayerPiece').map((l) => `${l.cell[0]},${l.cell[1]}`)
   );
-  const slab: THREE.Matrix4[] = [];
-  const halfSlab: THREE.Matrix4[] = [];
-  const glass: THREE.Matrix4[] = [];
+  const used = new Set(scene.tiles.map((t) => t.holder));
+  const plateMat = mats.standard(COLOURS.plate, { roughness: 0.85 });
+  const slotMat = mats.standard(COLOURS.plateSlot, { roughness: 0.9 });
+  const fadedPlate = mats.standard(COLOURS.plate, {
+    roughness: 0.85,
+    transparent: true,
+    opacity: 0.35
+  });
+  const glassMat = mats.standard(COLOURS.glass, {
+    transparent: true,
+    opacity: 0.32,
+    roughness: 0.08
+  });
+  const glassEdge = mats.standard(COLOURS.glass, {
+    roughness: 0.2,
+    transparent: true,
+    opacity: 0.7
+  });
+  const sheet = hexPrism(CELL_RADIUS * 1.001, SMALL_STACKER);
+  const slot = hexRing(CELL_RADIUS * 0.84, CELL_RADIUS * 0.78, 0.02);
+  const half = halfHexPrism(CELL_RADIUS * 1.001, SMALL_STACKER);
   for (const layer of scene.layers) {
-    const { cells, half } = layerCells(layer.kind, layer.cell, plateCells);
+    const { cells, half: halves } = layerCells(layer.kind, layer.cell, plateCells);
     const y = levelHeight(layer.lower);
-    const place = (c: [number, number]) => {
-      const [x, z] = cellCentre([layer.cell[0] + c[0], layer.cell[1] + c[1]]);
-      return new THREE.Matrix4().makeTranslation(x, y, z);
-    };
+    const pos = (c: [number, number]) => cellCentre([layer.cell[0] + c[0], layer.cell[1] + c[1]]);
     if (layer.kind === 'BaseLayerPiece' || layer.kind === 'BaseLayer') {
-      cells.forEach((c) => slab.push(place(c)));
-      half.forEach((c) => halfSlab.push(place(c)));
+      const empty = !used.has(layer.id);
+      for (const c of cells) {
+        const [x, z] = pos(c);
+        batch.add(sheet, empty ? fadedPlate : plateMat, at(x, y, z), false);
+        if (!empty) batch.add(slot, slotMat, at(x, y + SMALL_STACKER, z), false);
+      }
+      for (const c of halves) {
+        const [x, z] = pos(c);
+        batch.add(half, empty ? fadedPlate : plateMat, at(x, y, z), false);
+      }
     } else {
-      cells.forEach((c) => glass.push(place(c)));
+      for (const c of cells) {
+        const [x, z] = pos(c);
+        batch.add(hexPrism(CELL_RADIUS * 0.985, SMALL_STACKER), glassMat, at(x, y, z), false);
+        batch.add(
+          hexRing(CELL_RADIUS * 0.985, CELL_RADIUS * 0.93, 0.03),
+          glassEdge,
+          at(x, y + SMALL_STACKER, z),
+          false
+        );
+      }
     }
   }
-  const instanced = (geo: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[]) => {
-    if (list.length === 0) return;
-    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
-    list.forEach((m, i) => mesh.setMatrixAt(i, m));
-    mesh.receiveShadow = true;
-    mesh.castShadow = true;
-    group.add(mesh);
-    return mesh;
-  };
-  instanced(
-    hexPrism(CELL_RADIUS * 0.985, SMALL_STACKER),
-    mats.standard(COLOURS.plate, { roughness: 0.8 }),
-    slab
-  );
-  instanced(
-    hexPrism(CELL_RADIUS * 0.8, SMALL_STACKER + 0.015),
-    mats.standard(COLOURS.plateSlot, { roughness: 0.85 }),
-    slab
-  );
-  instanced(
-    halfHexPrism(CELL_RADIUS * 0.985, SMALL_STACKER),
-    mats.standard(COLOURS.plate, { roughness: 0.8 }),
-    halfSlab
-  );
-  const glassMesh = instanced(
-    hexPrism(CELL_RADIUS * 0.985, SMALL_STACKER),
-    mats.standard(COLOURS.glass, {
-      transparent: true,
-      opacity: 0.38,
-      roughness: 0.1,
-      metalness: 0
-    }),
-    glass
-  );
-  if (glassMesh) glassMesh.castShadow = false;
 
-  // Stacker columns: under tiles and as pillars.
-  const large: THREE.Matrix4[] = [];
-  const small: THREE.Matrix4[] = [];
+  // Stacker columns under tiles and as pillars.
+  const stackerMat = mats.standard(COLOURS.stacker, {
+    roughness: 0.35,
+    transparent: true,
+    opacity: 0.85
+  });
+  const large = hexPrism(1.15, 2 * SMALL_STACKER - 0.04);
+  const small = hexPrism(1.15, SMALL_STACKER - 0.04);
   const column = (cell: [number, number], from: number, to: number) => {
     const [x, z] = cellCentre(cell);
     let h = from;
     if ((to - from) % 2 === 1) {
-      small.push(new THREE.Matrix4().makeTranslation(x, levelHeight(h), z));
+      batch.add(small, stackerMat, at(x, levelHeight(h), z));
       h += 1;
     }
-    for (; h + 2 <= to; h += 2)
-      large.push(new THREE.Matrix4().makeTranslation(x, levelHeight(h), z));
+    for (; h + 2 <= to; h += 2) batch.add(large, stackerMat, at(x, levelHeight(h), z));
   };
   for (const t of scene.tiles) if (t.stackers > 0) column(t.cell, t.level - t.stackers, t.level);
   for (const p of scene.pillars) if (p.upper > p.lower) column(p.cell, p.lower, p.upper);
-  const stackerMat = mats.standard(COLOURS.stacker, {
-    roughness: 0.3,
-    transparent: true,
-    opacity: 0.82
-  });
-  instanced(hexPrism(1.15, 2 * SMALL_STACKER - 0.03), stackerMat, large);
-  instanced(hexPrism(1.15, SMALL_STACKER - 0.03), stackerMat, small);
 
   // Tiles
-  const bodyEdges = new THREE.EdgesGeometry(hexPrism(TILE_RADIUS, 1), 30);
-  for (const tile of scene.tiles) group.add(buildTile(scene, tile, mats, edgeMat, bodyEdges));
+  const pick = new THREE.InstancedMesh(
+    hexPrism(TILE_RADIUS, 1),
+    new THREE.MeshBasicMaterial({ visible: false }),
+    Math.max(1, scene.tiles.length)
+  );
+  scene.tiles.forEach((tile, i) => {
+    const height = addTile(scene, tile, mats, batch);
+    const [x, z] = cellCentre(tile.cell);
+    pick.setMatrixAt(
+      i,
+      at(x, levelHeight(tile.level), z).multiply(new THREE.Matrix4().makeScale(1, height, 1))
+    );
+  });
+  pick.count = scene.tiles.length;
+  pick.computeBoundingSphere();
+  group.add(pick);
 
   // Walls and balconies
+  const wallMat = mats.standard(COLOURS.wall, { transparent: true, opacity: 0.55, roughness: 0.3 });
   for (const wall of scene.walls) {
     const [ax, az] = cellCentre(wall.from);
     const [bx, bz] = cellCentre(wall.to);
@@ -201,45 +289,33 @@ export function buildCourse(scene: Scene, mats: Materials): THREE.Group {
     const bottom = levelHeight(wall.base);
     const height = rows * 2 * SMALL_STACKER + SMALL_STACKER;
     const length = Math.hypot(bx - ax, bz - az);
-    const geo = new THREE.BoxGeometry(length, height, 0.35);
-    const mesh = new THREE.Mesh(
-      geo,
-      mats.standard(COLOURS.wall, { transparent: true, opacity: 0.75, roughness: 0.4 })
+    const geo = new THREE.BoxGeometry(length, height, 0.3);
+    const m = at((ax + bx) / 2, bottom + height / 2, (az + bz) / 2).multiply(
+      new THREE.Matrix4().makeRotationY(-Math.atan2(bz - az, bx - ax))
     );
-    mesh.position.set((ax + bx) / 2, bottom + height / 2, (az + bz) / 2);
-    mesh.rotation.y = -Math.atan2(bz - az, bx - ax);
-    mesh.castShadow = true;
-    group.add(mesh);
+    batch.add(geo, wallMat, m, false);
+    batch.edges(geo, m);
     for (const b of wall.balconies) {
       const [x, z] = cellCentre(b.cell);
-      const m = new THREE.Mesh(
-        hexPrism(TILE_RADIUS, SMALL_STACKER),
-        mats.standard(COLOURS.balcony)
-      );
-      m.position.set(x, levelHeight(b.level - 1), z);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      group.add(m);
+      const slab = hexPrism(TILE_RADIUS, SMALL_STACKER);
+      const mm = at(x, levelHeight(b.level - 1), z);
+      batch.add(slab, mats.standard(COLOURS.balcony), mm);
+      batch.edges(slab, mm);
     }
   }
 
   // Rails
   for (const rail of scene.rails) {
     const [a, b] = rail.ends.map((e) => e.point);
-    if (!a || !b) continue;
-    group.add(buildRail(rail.kind, a, b, mats));
+    if (a && b) addRail(rail.kind, a, b, mats, batch);
   }
-  return group;
+
+  batch.flush(group, edgeMat);
+  return { group, pick };
 }
 
-function buildTile(
-  scene: Scene,
-  tile: SceneTile,
-  mats: Materials,
-  edgeMat: THREE.LineBasicMaterial,
-  bodyEdges: THREE.EdgesGeometry
-): THREE.Group {
-  const g = new THREE.Group();
+/** Adds a tile and returns its height above its underside, in world units. */
+function addTile(scene: Scene, tile: SceneTile, mats: Materials, batch: Batch): number {
   const [cx, cz] = cellCentre(tile.cell);
   const base = levelHeight(tile.level);
   const fam = family(tile.kind);
@@ -248,91 +324,153 @@ function buildTile(
 
   if (isTower(tile.kind)) {
     const h = TOWER_STACKERS * SMALL_STACKER;
-    const m = new THREE.Mesh(
-      hexPrism(TILE_RADIUS * 0.9, h),
-      mats.standard(COLOURS.stacker, { transparent: true, opacity: 0.55, roughness: 0.25 })
-    );
-    m.position.set(cx, base, cz);
-    m.castShadow = true;
-    g.add(m);
-    const e = new THREE.LineSegments(
-      new THREE.EdgesGeometry(hexPrism(TILE_RADIUS * 0.9, h), 30),
-      edgeMat
-    );
-    e.position.copy(m.position);
-    g.add(e);
-    return g;
+    const geo = hexPrism(TILE_RADIUS * 0.9, h);
+    const mat = mats.standard(COLOURS.stacker, {
+      transparent: true,
+      opacity: 0.5,
+      roughness: 0.25
+    });
+    batch.add(geo, mat, at(cx, base, cz));
+    batch.edges(geo, at(cx, base, cz));
+    return h;
   }
 
   const low = exits.length ? Math.min(...exits.map((e) => e.height)) : 0.27;
   const high = exits.length ? Math.max(...exits.map((e) => e.height)) : 0.27;
-  const top = Math.max(0.3, low + 0.06);
-  const body = new THREE.Mesh(
-    hexPrism(TILE_RADIUS, top),
-    mats.standard(colour, { roughness: 0.45 })
-  );
-  body.position.set(cx, base, cz);
-  body.castShadow = true;
-  body.receiveShadow = true;
-  g.add(body);
-  const edges = new THREE.LineSegments(bodyEdges, edgeMat);
-  edges.scale.set(1, top, 1);
-  edges.position.copy(body.position);
-  g.add(edges);
-
+  const top = Math.max(0.32, low + 0.1);
+  const body = hexPrism(TILE_RADIUS, top);
+  const bodyColour = fam === 'holder' ? COLOURS.balcony : COLOURS.tile;
+  batch.add(body, mats.standard(bodyColour, { roughness: 0.6 }), at(cx, base, cz));
+  batch.edges(body, at(cx, base, cz));
   if (fam !== 'holder') {
-    const tint = new THREE.Color(colour).lerp(new THREE.Color(COLOURS.ivory), 0.55).getHex();
-    const cap = new THREE.Mesh(
-      hexPrism(TILE_RADIUS * 0.9, 0.02),
-      mats.standard(fam === 'track' ? COLOURS.ivory : tint, { roughness: 0.5 })
+    batch.add(
+      hexRing(TILE_RADIUS, TILE_RADIUS * 0.86, 0.025),
+      mats.standard(colour, { roughness: 0.45 }),
+      at(cx, base + top, cz)
     );
-    cap.position.set(cx, base + top, cz);
-    cap.receiveShadow = true;
-    g.add(cap);
   }
 
-  // Tall mechanisms get a core up to their highest exit.
-  if (high > 1) {
-    const core = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.8, 1.05, high + 0.25 - top, 18),
-      mats.standard(new THREE.Color(colour).lerp(new THREE.Color(COLOURS.ivory), 0.3).getHex(), {
-        roughness: 0.35
-      })
-    );
-    core.position.set(cx, base + top + (high + 0.25 - top) / 2, cz);
-    core.castShadow = true;
-    g.add(core);
-  }
-
-  // Grooves: paired sides as curves, remaining exits as spokes to a cup.
-  const y = base + top + 0.03;
-  const grooveMat = mats.standard(COLOURS.groove, { roughness: 0.7, side: THREE.DoubleSide });
+  // Grooves: a dark channel between paired sides with a light lip on both
+  // edges, or spokes from each unpaired exit into a cup.
+  const y = base + top + 0.012;
+  const grooveMat = mats.standard(COLOURS.groove, { roughness: 0.8, side: THREE.DoubleSide });
+  const lipMat = mats.standard(COLOURS.lip, { roughness: 0.4, side: THREE.DoubleSide });
+  const groove = (pts: Vec3[]) => {
+    batch.add(ribbon(pts, GROOVE_WIDTH), grooveMat, undefined, false);
+    const lip = pts.map((p) => [p[0], p[1] + 0.004, p[2]] as Vec3);
+    batch.add(ribbon(lip, 0.07, GROOVE_WIDTH / 2), lipMat, undefined, false);
+    batch.add(ribbon(lip, 0.07, -GROOVE_WIDTH / 2), lipMat, undefined, false);
+  };
   const paired = new Set<number>();
   for (const [a, b] of scene.grooves[tile.kind] ?? []) {
     paired.add(a);
     paired.add(b);
-    const wa = worldSide(a, tile.rotation);
-    const wb = worldSide(b, tile.rotation);
-    const pts = curvePoints(exitPoint(tile.cell, wa, y), [cx, y, cz], exitPoint(tile.cell, wb, y));
-    g.add(new THREE.Mesh(ribbon(pts, 0.55), grooveMat));
+    const pa = exitPoint(tile.cell, worldSide(a, tile.rotation), y);
+    const pb = exitPoint(tile.cell, worldSide(b, tile.rotation), y);
+    groove(curvePoints(pa, [cx, y, cz], pb));
   }
   const spokes = [...new Set(exits.map((e) => e.side))].filter((s) => !paired.has(s));
-  for (const s of spokes) {
-    const p = exitPoint(tile.cell, worldSide(s, tile.rotation), y);
-    g.add(new THREE.Mesh(ribbon([p, [cx, y, cz]], 0.55), grooveMat));
+  for (const s of spokes)
+    groove([exitPoint(tile.cell, worldSide(s, tile.rotation), y), [cx, y, cz]]);
+  if (spokes.length > 0) {
+    const cup = new THREE.CircleGeometry(0.62, 24);
+    cup.rotateX(-Math.PI / 2);
+    batch.add(cup, grooveMat, at(cx, y + 0.003, cz), false);
   }
-  if (spokes.length > 0 || exits.length === 0) {
-    const cup = new THREE.Mesh(new THREE.CircleGeometry(0.6, 24), grooveMat);
-    cup.rotation.x = -Math.PI / 2;
-    cup.position.set(cx, y + 0.002, cz);
-    g.add(cup);
-  }
-  return g;
+
+  const feature = addMechanism(tile.kind, fam, cx, cz, base, top, high, colour, mats, batch);
+  return Math.max(top, feature - base);
 }
 
-function buildRail(kind: string, a: Vec3, b: Vec3, mats: Materials): THREE.Group {
-  const g = new THREE.Group();
-  const flex = kind.startsWith('FlexTube');
+/**
+ * A simple, distinct silhouette for each action piece. Returns the world
+ * height of its top.
+ */
+function addMechanism(
+  kind: string,
+  fam: string,
+  x: number,
+  z: number,
+  base: number,
+  top: number,
+  high: number,
+  colour: number,
+  mats: Materials,
+  batch: Batch
+): number {
+  const mat = mats.standard(lighten(colour, 0.25), { roughness: 0.35 });
+  const dark = mats.standard(COLOURS.tile, { roughness: 0.5 });
+  const put = (geo: THREE.BufferGeometry, m: THREE.Material, dy = 0) =>
+    batch.add(geo, m, at(x, y + dy, z));
+  const y = base + top;
+
+  if (/Cannon/.test(kind)) {
+    const vertical = kind.startsWith('Vertical');
+    const tube = new THREE.CylinderGeometry(0.55, 0.62, vertical ? 2.4 : 1.2, 18, 1, true);
+    if (!vertical) tube.rotateZ(Math.PI / 2);
+    put(tube, mat, vertical ? 1.2 : 0.6);
+    return y + (vertical ? 2.4 : 1.2);
+  }
+  if (kind === 'Volcano') {
+    put(new THREE.CylinderGeometry(0.45, 1.5, 1.4, 20, 1, true), mat, 0.7);
+    return y + 1.4;
+  }
+  if (/^(LiftSmall|LiftLarge|Elevator)/.test(kind)) {
+    const h = kind === 'LiftLarge' ? 6 : 3.6;
+    put(new THREE.BoxGeometry(0.9, h, 0.9), mat, h / 2);
+    put(new THREE.BoxGeometry(1.3, 0.3, 1.3), dark, h);
+    return y + h + 0.3;
+  }
+  if (kind === 'Spinner') {
+    put(new THREE.CylinderGeometry(1.6, 1.6, 0.18, 32), mat, 0.6);
+    put(new THREE.CylinderGeometry(0.25, 0.25, 0.6, 12), dark, 0.3);
+    return y + 0.8;
+  }
+  if (kind === 'Splash' || /^Goal|KstFinish/.test(kind)) {
+    put(new THREE.CylinderGeometry(1.5, 0.9, 0.5, 28, 1, true), mat, 0.25);
+    return y + 0.5;
+  }
+  if (/^(Catch|Drop|Cascade|ThreeEntranceFunnel|Funnel|KstMultiCatch|KstGtDrop)/.test(kind)) {
+    put(new THREE.CylinderGeometry(1.25, 0.45, 0.9, 24, 1, true), mat, 0.45);
+    return y + 0.9;
+  }
+  if (/Spiral|Helix|ScrewSmall|ScrewMedium|ScrewLarge/.test(kind)) {
+    const turns = /Large|300|Helix/.test(kind) ? 2.5 : 1.6;
+    const rise = Math.max(base + high - y, 1.6);
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 64; i++) {
+      const t = i / 64;
+      const a = t * turns * Math.PI * 2;
+      pts.push(new THREE.Vector3(Math.cos(a) * 1.25, rise * (1 - t), Math.sin(a) * 1.25));
+    }
+    put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 96, 0.17, 8), mat);
+    put(new THREE.CylinderGeometry(0.3, 0.3, rise, 10), dark, rise / 2);
+    return y + rise;
+  }
+  if (/^(Turntable|Mixer|Carousel)/.test(kind)) {
+    const h = Math.max(base + high + 0.1 - y, 0.6);
+    put(new THREE.CylinderGeometry(1.0, 1.2, h, 24), mat, h / 2);
+    put(new THREE.TorusGeometry(1.25, 0.1, 8, 32).rotateX(Math.PI / 2), dark, h);
+    return y + h;
+  }
+  if (kind === 'Hammer' || kind === 'Lever' || kind === 'Flip' || kind === 'Jumper') {
+    put(new THREE.BoxGeometry(2.4, 0.22, 0.5), mat, 0.5);
+    put(new THREE.BoxGeometry(0.4, 0.5, 0.4), dark, 0.25);
+    return y + 0.6;
+  }
+  if (/Starter/.test(kind)) {
+    put(new THREE.BoxGeometry(1.6, 1.1, 1.6), mat, 0.55);
+    return y + 1.1;
+  }
+  if (fam === 'mechanism' || high > 1) {
+    const h = Math.max(base + high + 0.15 - y, 0.7);
+    put(new THREE.CylinderGeometry(0.85, 1.0, h, 6), mat, h / 2);
+    return y + h;
+  }
+  return y;
+}
+
+function addRail(kind: string, a: Vec3, b: Vec3, mats: Materials, batch: Batch) {
   const mid: Vec3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
   let control = mid;
   if (kind !== 'Straight' && kind !== 'Narrow' && kind !== 'Slow') {
@@ -350,17 +488,16 @@ function buildRail(kind: string, a: Vec3, b: Vec3, mats: Materials): THREE.Group
     new THREE.Vector3(...control),
     new THREE.Vector3(...b)
   );
-  if (flex) {
-    const tube = new THREE.Mesh(
+  if (kind.startsWith('FlexTube')) {
+    batch.add(
       new THREE.TubeGeometry(curve, 24, 0.55, 12),
       mats.standard(COLOURS.glass, { transparent: true, opacity: 0.4, roughness: 0.1 })
     );
-    tube.castShadow = true;
-    g.add(tube);
-    return g;
+    return;
   }
+  // Two rods the marble rides between, with a clip at each end.
   const pts = curve.getPoints(20);
-  const offset = (sign: number) =>
+  const side = (sign: number) =>
     pts.map((p, i) => {
       const q = pts[Math.min(pts.length - 1, i + 1)];
       const r = pts[Math.max(0, i - 1)];
@@ -368,30 +505,51 @@ function buildRail(kind: string, a: Vec3, b: Vec3, mats: Materials): THREE.Group
       const dz = q.z - r.z;
       const l = Math.hypot(dx, dz) || 1;
       return new THREE.Vector3(
-        p.x - (dz / l) * 0.42 * sign,
-        p.y + 0.05,
-        p.z + (dx / l) * 0.42 * sign
+        p.x - (dz / l) * 0.34 * sign,
+        p.y - 0.05,
+        p.z + (dx / l) * 0.34 * sign
       );
     });
-  const railMat = mats.standard(COLOURS.rail, { roughness: 0.3, metalness: 0.4 });
+  const rodMat = mats.standard(COLOURS.rail, { roughness: 0.25, metalness: 0.55 });
   for (const sign of [1, -1]) {
-    const tube = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(offset(sign)), 20, 0.08, 6),
-      railMat
-    );
-    tube.castShadow = true;
-    g.add(tube);
+    batch.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(side(sign)), 20, 0.09, 6), rodMat);
   }
-  const base = new THREE.Mesh(
-    ribbon(
-      pts.map((p) => [p.x, p.y - 0.08, p.z] as Vec3),
-      0.84
-    ),
-    mats.standard(COLOURS.rail, { roughness: 0.5, side: THREE.DoubleSide })
-  );
-  base.castShadow = true;
-  g.add(base);
-  return g;
+  const clipMat = mats.standard(COLOURS.clip, { roughness: 0.5 });
+  for (const end of [pts[1], pts[pts.length - 2]]) {
+    batch.add(new THREE.BoxGeometry(0.95, 0.14, 0.32), clipMat, at(end.x, end.y - 0.08, end.z));
+  }
+}
+
+interface Track {
+  mesh: THREE.Mesh;
+  points: THREE.Vector3[];
+  lengths: number[];
+  total: number;
+}
+
+export interface HoverInfo {
+  tile: number;
+  name: string;
+  level: number;
+  x: number;
+  y: number;
+}
+
+export interface CourseView {
+  play(): void;
+  pause(): void;
+  readonly playing: boolean;
+  resetCamera(): void;
+  dispose(): void;
+}
+
+export function webglAvailable(): boolean {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch {
+    return false;
+  }
 }
 
 /** Box around the pieces, leaving out empty plates, in mirrored world space. */
@@ -416,41 +574,21 @@ function focusBox(scene: Scene): THREE.Box3 {
   return box.expandByScalar(1);
 }
 
-interface Track {
-  mesh: THREE.Mesh;
-  points: THREE.Vector3[];
-  lengths: number[];
-  total: number;
-}
-
-export interface CourseView {
-  play(): void;
-  pause(): void;
-  readonly playing: boolean;
-  resetCamera(): void;
-  dispose(): void;
-}
-
-export function webglAvailable(): boolean {
-  try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
-
 export function createCourseView(
   container: HTMLElement,
   data: SceneResponse,
-  options: { autoplay: boolean; onPlayingChange?: (playing: boolean) => void }
+  options: {
+    autoplay: boolean;
+    onPlayingChange?: (playing: boolean) => void;
+    onHover?: (info: HoverInfo | null) => void;
+  }
 ): CourseView {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.1;
   container.appendChild(renderer.domElement);
 
   const scene3 = new THREE.Scene();
@@ -461,8 +599,8 @@ export function createCourseView(
   const world = new THREE.Group();
   world.scale.z = -1;
   scene3.add(world);
-  const course = buildCourse(data.scene, mats);
-  world.add(course);
+  const built = buildCourse(data.scene, mats);
+  world.add(built.group);
 
   const box = focusBox(data.scene);
   const size = box.getSize(new THREE.Vector3());
@@ -470,48 +608,52 @@ export function createCourseView(
   const radius = Math.max(size.x, size.z, size.y, 10) * 0.5;
 
   const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(radius * 12, radius * 12),
+    new THREE.PlaneGeometry(radius * 16, radius * 16),
     mats.standard(COLOURS.felt, { roughness: 1 })
   );
   floor.rotation.x = -Math.PI / 2;
-  floor.position.set(centre.x, box.min.y - 0.01, centre.z);
+  floor.position.set(centre.x, -SMALL_STACKER - 0.01, centre.z);
   floor.receiveShadow = true;
   scene3.add(floor);
 
-  scene3.add(new THREE.HemisphereLight(0xfff4e2, 0x1d3a2c, 1.3));
-  const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
-  sun.position.set(centre.x - radius * 0.8, centre.y + radius * 1.6, centre.z + radius * 0.9);
+  scene3.add(new THREE.HemisphereLight(0xfff6e8, 0x2a4a3a, 1.9));
+  const sun = new THREE.DirectionalLight(0xfff1dc, 2.0);
+  sun.position.set(centre.x - radius * 0.8, centre.y + radius * 1.8, centre.z + radius * 0.7);
   sun.target.position.copy(centre);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.intensity = 0.55;
+  sun.shadow.radius = 4;
   const sc = sun.shadow.camera;
-  sc.left = sc.bottom = -radius * 1.4;
-  sc.right = sc.top = radius * 1.4;
+  sc.left = sc.bottom = -radius * 1.5;
+  sc.right = sc.top = radius * 1.5;
   sc.near = 1;
   sc.far = radius * 6;
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.03;
   scene3.add(sun, sun.target);
 
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.5, radius * 20);
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.5, radius * 24);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI * 0.47;
   controls.minDistance = 6;
   controls.maxDistance = radius * 6;
+  controls.listenToKeyEvents(renderer.domElement);
+  renderer.domElement.tabIndex = 0;
 
   const resetCamera = () => {
     // Distance at which the bounding sphere fits the narrower field of view.
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     const vfov = THREE.MathUtils.degToRad(camera.fov);
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
-    const d = (sphere.radius * 0.75) / Math.sin(Math.min(vfov, hfov) / 2);
+    const d = (sphere.radius * 0.66) / Math.sin(Math.min(vfov, hfov) / 2);
     const dir = new THREE.Vector3(0.38, 0.72, 0.58).normalize();
     camera.position.copy(sphere.center).addScaledVector(dir, d);
     controls.target.copy(centre);
     controls.update();
+    requestRender();
   };
-  resetCamera();
 
   // Marbles and their routes
   const tracks: Track[] = [];
@@ -524,10 +666,10 @@ export function createCourseView(
       new THREE.TubeGeometry(
         new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.1),
         points.length * 3,
-        0.16,
+        0.11,
         8
       ),
-      new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.8 })
+      new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.75 })
     );
     world.add(route);
     const mesh = new THREE.Mesh(
@@ -552,8 +694,7 @@ export function createCourseView(
   let distance = 0;
   let restartAt = 0;
   let last = performance.now();
-  let needsRender = true;
-  controls.addEventListener('change', () => (needsRender = true));
+  let frame = 0;
 
   const place = () => {
     for (const t of tracks) {
@@ -565,24 +706,13 @@ export function createCourseView(
     }
   };
 
-  const resize = () => {
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / Math.max(h, 1);
-    camera.updateProjectionMatrix();
-    needsRender = true;
-  };
-  const observer = new ResizeObserver(resize);
-  observer.observe(container);
-  resize();
-  resetCamera();
-
-  let frame = 0;
-  const loop = (now: number) => {
-    frame = requestAnimationFrame(loop);
+  // Frames are drawn only while something moves: the marble, or the camera
+  // while it settles after a drag.
+  const tick = (now: number) => {
+    frame = 0;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    let again = false;
     if (playing && tracks.length) {
       const longest = Math.max(...tracks.map((t) => t.total));
       if (restartAt) {
@@ -595,18 +725,75 @@ export function createCourseView(
         if (distance >= longest) restartAt = now + 1200;
       }
       place();
-      needsRender = true;
+      again = true;
     }
-    if (controls.update() || needsRender) {
-      renderer.render(scene3, camera);
-      needsRender = false;
-    }
+    if (controls.update()) again = true;
+    renderer.render(scene3, camera);
+    if (again) requestRender();
   };
-  frame = requestAnimationFrame(loop);
+  function requestRender() {
+    if (!frame) {
+      last = Math.min(last, performance.now());
+      frame = requestAnimationFrame(tick);
+    }
+  }
+  controls.addEventListener('change', requestRender);
+
+  const resize = () => {
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / Math.max(h, 1);
+    camera.updateProjectionMatrix();
+    requestRender();
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(container);
+  resize();
+  resetCamera();
+
+  // Hover and tap show the piece under the pointer.
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let down: { x: number; y: number } | null = null;
+  const pickAt = (clientX: number, clientY: number) => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObject(built.pick, false)[0];
+    if (hit?.instanceId === undefined) return options.onHover?.(null);
+    const tile = data.scene.tiles[hit.instanceId];
+    options.onHover?.({
+      tile: hit.instanceId,
+      name: pieceLabel(tile.kind),
+      level: tile.level,
+      x: clientX - rect.left,
+      y: clientY - rect.top
+    });
+  };
+  const onMove = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.buttons === 0) pickAt(e.clientX, e.clientY);
+  };
+  const onDown = (e: PointerEvent) => (down = { x: e.clientX, y: e.clientY });
+  const onUp = (e: PointerEvent) => {
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6)
+      pickAt(e.clientX, e.clientY);
+    down = null;
+  };
+  const onLeave = () => options.onHover?.(null);
+  const el = renderer.domElement;
+  el.addEventListener('pointermove', onMove);
+  el.addEventListener('pointerdown', onDown);
+  el.addEventListener('pointerup', onUp);
+  el.addEventListener('pointerleave', onLeave);
 
   const setPlaying = (value: boolean) => {
     playing = value && tracks.length > 0;
     options.onPlayingChange?.(playing);
+    requestRender();
   };
   if (options.autoplay) {
     distance = Math.max(0, ...tracks.map((t) => t.total)) * 0.35;
@@ -622,15 +809,19 @@ export function createCourseView(
     },
     resetCamera,
     dispose() {
-      cancelAnimationFrame(frame);
+      if (frame) cancelAnimationFrame(frame);
       observer.disconnect();
       controls.dispose();
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointerleave', onLeave);
       scene3.traverse((o) => {
         if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
       });
       mats.dispose();
       renderer.dispose();
-      renderer.domElement.remove();
+      el.remove();
     }
   };
 }

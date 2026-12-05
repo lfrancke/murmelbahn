@@ -91,3 +91,11 @@ describe('geometry', () => {
     expect(path[0][1]).toBeGreaterThan(path[path.length - 1][1]);
   });
 });
+
+describe('pieceLabel', () => {
+  it('spells out kinds', async () => {
+    const { pieceLabel } = await import('./names');
+    expect(pieceLabel('CurveTunnel')).toBe('Curve tunnel');
+    expect(pieceLabel('KstMultiCatchDrop')).toBe('SkyTrax multi catch drop');
+  });
+});
