@@ -1062,11 +1062,8 @@ export function createCourseView(
     options.onPlayingChange?.(playing);
     requestRender();
   };
-  if (options.autoplay) {
-    distance = Math.max(0, ...tracks.map((t) => t.total)) * 0.35;
-    place();
-    setPlaying(true);
-  }
+  place();
+  if (options.autoplay) setPlaying(true);
 
   return {
     setStep,
