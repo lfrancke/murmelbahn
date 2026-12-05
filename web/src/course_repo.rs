@@ -70,6 +70,14 @@ impl CourseRepo {
 
         match course {
             None => {
+                // A course page asks for the same code several times at once.
+                // Holding the download slot from here and looking again makes
+                // the later requests find the first one's result instead of
+                // spending more tokens and downloading the course again.
+                let mut slot = self.last_download.lock().await;
+                if let Some(course) = self.course_from_db(course_code).await? {
+                    return Ok(Some(course));
+                }
                 let now = Instant::now();
                 if self.guard.is_known_miss(course_code.as_str(), now) {
                     counter!("murmelbahn.course.downloads.known_miss").increment(1);
@@ -82,7 +90,9 @@ impl CourseRepo {
                 info!("{} not found in cache, downloading", course_code);
                 counter!("murmelbahn.course.cache.miss").increment(1);
 
-                let course = self.download_and_cache_course(course_code).await?;
+                let course = self
+                    .download_and_cache_course(course_code, &mut slot)
+                    .await?;
                 if course.is_none() {
                     self.guard
                         .remember_miss(course_code.as_str(), Instant::now());
@@ -112,20 +122,19 @@ impl CourseRepo {
     }
 
     /// Downloads a course from the Ravensburger API and stores it. Returns
-    /// `None` when Ravensburger does not know the code. Requests are spaced
-    /// at least [`DOWNLOAD_INTERVAL`] apart.
-    pub async fn download_and_cache_course(
+    /// `None` when Ravensburger does not know the code. `last` is the held
+    /// download slot, so requests are spaced at least [`DOWNLOAD_INTERVAL`]
+    /// apart.
+    async fn download_and_cache_course(
         &self,
         course_code: &CourseCode,
+        last: &mut Option<Instant>,
     ) -> Result<Option<Vec<u8>>, Error> {
-        {
-            let mut last = self.last_download.lock().await;
-            if let Some(previous) = *last {
-                let wait = DOWNLOAD_INTERVAL.saturating_sub(previous.elapsed());
-                tokio::time::sleep(wait).await;
-            }
-            *last = Some(Instant::now());
+        if let Some(previous) = *last {
+            let wait = DOWNLOAD_INTERVAL.saturating_sub(previous.elapsed());
+            tokio::time::sleep(wait).await;
         }
+        *last = Some(Instant::now());
 
         let response = match murmelbahn_lib::app::download::download_course(course_code).await {
             Ok(Some(response)) => response,

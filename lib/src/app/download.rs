@@ -51,8 +51,17 @@ impl CourseDownloadResponse {
 /// Will return errors on any return code that is not 200 or 404.
 /// Will return `Ok(None)` for a 404 return code.
 pub async fn download_course(code: &CourseCode) -> Result<Option<CourseDownloadResponse>, Error> {
+    // Without a timeout a stalled connection keeps the caller waiting forever,
+    // and the web server serialises its downloads behind it.
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    let client = CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .expect("a client with only a timeout set builds")
+    });
     let url = format!("https://gravitrax.link.ravensburger.com/api/download/{code}");
-    let response = reqwest::get(url).await.context(DownloadSnafu {
+    let response = client.get(url).send().await.context(DownloadSnafu {
         course_code: code.to_string(),
     })?;
 
