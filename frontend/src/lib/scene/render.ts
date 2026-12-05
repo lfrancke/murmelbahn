@@ -53,6 +53,30 @@ function hexRing(outer: number, inner: number, height: number): THREE.BufferGeom
   return g;
 }
 
+/**
+ * Flat hexagonal ring facing up, `lift` above the origin: twelve triangles
+ * where an extruded ring with a hole needs about fifty. Used for thin rims
+ * whose sides nobody sees.
+ */
+function flatRing(outer: number, inner: number, lift: number): THREE.BufferGeometry {
+  const corner = (r: number, i: number) => {
+    const a = (Math.PI / 3) * i;
+    return [r * Math.cos(a), lift, -r * Math.sin(a)];
+  };
+  const positions: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    const o0 = corner(outer, i);
+    const o1 = corner(outer, i + 1);
+    const i0 = corner(inner, i);
+    const i1 = corner(inner, i + 1);
+    positions.push(...o0, ...o1, ...i1, ...o0, ...i1, ...i0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 function halfHexPrism(radius: number, height: number): THREE.BufferGeometry {
   const s = Math.sqrt(3) / 2;
   const shape = new THREE.Shape([
@@ -95,7 +119,7 @@ function ribbon(points: Vec3[], width: number, offset = 0): THREE.BufferGeometry
   return g;
 }
 
-function curvePoints(a: Vec3, c: Vec3, b: Vec3, steps = 14): Vec3[] {
+function curvePoints(a: Vec3, c: Vec3, b: Vec3, steps = 10): Vec3[] {
   const out: Vec3[] = [];
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
@@ -135,9 +159,16 @@ class Materials {
  * Collects geometry per material and merges it into one mesh each, so a
  * course with hundreds of tiles costs a handful of draw calls.
  */
+const seamMat = new THREE.LineBasicMaterial({
+  color: 0x9aa3a8,
+  transparent: true,
+  opacity: 0.55
+});
+
 class Batch {
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
   private lines: THREE.BufferGeometry[] = [];
+  private seamLines: THREE.BufferGeometry[] = [];
   private noShadow = new Set<THREE.Material>();
 
   add(geo: THREE.BufferGeometry, mat: THREE.Material, at?: THREE.Matrix4, castShadow = true) {
@@ -149,6 +180,22 @@ class Batch {
     const list = this.parts.get(mat) ?? [];
     list.push(g);
     this.parts.set(mat, list);
+  }
+
+  /** Hexagon outlines of radius `r` around (x, z) at each height in `ys`. */
+  seams(x: number, z: number, r: number, ys: number[]) {
+    const positions: number[] = [];
+    for (const y of ys) {
+      for (let i = 0; i < 6; i++) {
+        const a0 = (Math.PI / 3) * i;
+        const a1 = a0 + Math.PI / 3;
+        positions.push(x + r * Math.cos(a0), y, z - r * Math.sin(a0));
+        positions.push(x + r * Math.cos(a1), y, z - r * Math.sin(a1));
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    this.seamLines.push(g);
   }
 
   edges(geo: THREE.BufferGeometry, at: THREE.Matrix4) {
@@ -169,6 +216,11 @@ class Batch {
       const merged = mergeGeometries(this.lines);
       this.lines.forEach((g) => g.dispose());
       if (merged) group.add(new THREE.LineSegments(merged, edgeMat));
+    }
+    if (this.seamLines.length) {
+      const merged = mergeGeometries(this.seamLines);
+      this.seamLines.forEach((g) => g.dispose());
+      if (merged) group.add(new THREE.LineSegments(merged, seamMat));
     }
   }
 }
@@ -224,7 +276,7 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
     opacity: 0.7
   });
   const sheet = hexPrism(CELL_RADIUS * 1.001, SMALL_STACKER);
-  const slot = hexRing(CELL_RADIUS * 0.84, CELL_RADIUS * 0.78, 0.02);
+  const slot = flatRing(CELL_RADIUS * 0.84, CELL_RADIUS * 0.78, 0.02);
   const half = halfHexPrism(CELL_RADIUS * 1.001, SMALL_STACKER);
   for (const [li, layer] of scene.layers.entries()) {
     if (only && !only.layers.has(li)) continue;
@@ -247,7 +299,7 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
         const [x, z] = pos(c);
         batch.add(hexPrism(CELL_RADIUS * 0.985, SMALL_STACKER), glassMat, at(x, y, z), false);
         batch.add(
-          hexRing(CELL_RADIUS * 0.985, CELL_RADIUS * 0.93, 0.03),
+          flatRing(CELL_RADIUS * 0.985, CELL_RADIUS * 0.93, 0.03),
           glassEdge,
           at(x, y + SMALL_STACKER, z),
           false
@@ -262,16 +314,16 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
     transparent: true,
     opacity: 0.85
   });
-  const large = hexPrism(1.15, 2 * SMALL_STACKER - 0.04);
-  const small = hexPrism(1.15, SMALL_STACKER - 0.04);
+  // One prism per column, with a line where two stackers meet: big courses
+  // have ten thousand stackers, and a prism each cost most of the triangles.
   const column = (cell: [number, number], from: number, to: number) => {
     const [x, z] = cellCentre(cell);
-    let h = from;
-    if ((to - from) % 2 === 1) {
-      batch.add(small, stackerMat, at(x, levelHeight(h), z));
-      h += 1;
-    }
-    for (; h + 2 <= to; h += 2) batch.add(large, stackerMat, at(x, levelHeight(h), z));
+    const height = levelHeight(to - from) - 0.04;
+    batch.add(hexPrism(1.15, height), stackerMat, at(x, levelHeight(from), z));
+    const seams: number[] = [];
+    let h = from + ((to - from) % 2 === 1 ? 1 : 2);
+    for (; h < to; h += 2) seams.push(levelHeight(h));
+    if (seams.length) batch.seams(x, z, 1.16, seams);
   };
   scene.tiles.forEach((t, i) => {
     if (t.stackers > 0 && (!only || only.tiles.has(i)))
@@ -395,7 +447,7 @@ function addTile(scene: Scene, tile: SceneTile, mats: Materials, batch: Batch): 
   batch.edges(body, at(cx, base, cz));
   if (fam !== 'holder') {
     batch.add(
-      hexRing(TILE_RADIUS, TILE_RADIUS * 0.86, 0.025),
+      flatRing(TILE_RADIUS, TILE_RADIUS * 0.86, 0.025),
       mats.standard(colour, { roughness: 0.45 }),
       at(cx, base + top, cz)
     );
@@ -537,10 +589,10 @@ function addMechanism(
   // the inside of the far wall shows.
   const shell = mats.standard(lighten(colour, 0.25), { roughness: 0.35, side: THREE.DoubleSide });
   const rim = (radius: number, dy: number) =>
-    put(new THREE.TorusGeometry(radius, 0.07, 8, 32).rotateX(Math.PI / 2), mat, dy);
+    put(new THREE.TorusGeometry(radius, 0.07, 5, 24).rotateX(Math.PI / 2), mat, dy);
   /** An open vessel standing on the tile, `closed` adding a floor. */
   const vessel = (rTop: number, rBottom: number, h: number, closed: boolean) => {
-    put(new THREE.CylinderGeometry(rTop, rBottom, h, 28, 1, true), shell, h / 2);
+    put(new THREE.CylinderGeometry(rTop, rBottom, h, 20, 1, true), shell, h / 2);
     rim(rTop, h);
     if (closed) put(new THREE.CircleGeometry(rBottom, 28).rotateX(-Math.PI / 2), shell, 0.01);
   };
@@ -548,10 +600,10 @@ function addMechanism(
   if (/Cannon/.test(kind)) {
     const vertical = kind.startsWith('Vertical');
     const length = vertical ? 2.4 : 1.2;
-    const tube = new THREE.CylinderGeometry(0.55, 0.62, length, 18, 1, true);
+    const tube = new THREE.CylinderGeometry(0.55, 0.62, length, 12, 1, true);
     const ends = [
-      new THREE.TorusGeometry(0.55, 0.07, 8, 24),
-      new THREE.TorusGeometry(0.62, 0.07, 8, 24)
+      new THREE.TorusGeometry(0.55, 0.07, 5, 16),
+      new THREE.TorusGeometry(0.62, 0.07, 5, 16)
     ];
     if (vertical) {
       ends[0].rotateX(Math.PI / 2).translate(0, length / 2, 0);
@@ -610,7 +662,7 @@ function addMechanism(
       const a = t * turns * Math.PI * 2;
       pts.push(new THREE.Vector3(Math.cos(a) * 1.25, rise * (1 - t), Math.sin(a) * 1.25));
     }
-    put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 96, 0.17, 8), mat);
+    put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.17, 6), mat);
     put(new THREE.CylinderGeometry(0.3, 0.3, rise, 10), dark, rise / 2);
     return y + rise;
   }
@@ -657,7 +709,7 @@ function addRail(kind: string, a: Vec3, b: Vec3, mats: Materials, batch: Batch) 
   );
   if (kind.startsWith('FlexTube')) {
     batch.add(
-      new THREE.TubeGeometry(curve, 24, 0.55, 12),
+      new THREE.TubeGeometry(curve, 16, 0.55, 10),
       mats.standard(COLOURS.glass, { transparent: true, opacity: 0.4, roughness: 0.1 })
     );
     return;
@@ -679,7 +731,12 @@ function addRail(kind: string, a: Vec3, b: Vec3, mats: Materials, batch: Batch) 
     });
   const rodMat = mats.standard(COLOURS.rail, { roughness: 0.25, metalness: 0.55 });
   for (const sign of [1, -1]) {
-    batch.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(side(sign)), 20, 0.09, 6), rodMat);
+    // A straight rail's rods are straight, one segment each.
+    const segments = control === mid ? 1 : 12;
+    batch.add(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(side(sign)), segments, 0.09, 5),
+      rodMat
+    );
   }
   const clipMat = mats.standard(COLOURS.clip, { roughness: 0.5 });
   for (const end of [pts[1], pts[pts.length - 2]]) {
