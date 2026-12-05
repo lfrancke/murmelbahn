@@ -68,7 +68,9 @@ pub struct Launch {
 
 /// A marble entering through `from` leaves through `to`, `height` world units
 /// above the tile's underside. A lift that works `once` stays spent after its
-/// first marble, and later marbles come to rest in it.
+/// first marble, and later marbles come to rest in it. A lift with a `ground`
+/// height that finds nothing to hand the marble to at the top throws it on
+/// through `to` at that height instead.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Lift {
     pub from: u8,
@@ -76,6 +78,8 @@ pub struct Lift {
     pub height: f32,
     #[serde(default)]
     pub once: bool,
+    #[serde(default)]
+    pub ground: Option<f32>,
 }
 
 /// A bridge folded up on the piece: a marble entering through `from` rolls
@@ -269,8 +273,7 @@ impl Physics {
         lift: 1.2,
         release: 1.2,
         landing_keep: 0.5,
-        // The app loses W9BMEOC56C on the climb from trampoline 229 to 220. 0.55 clears it.
-        trampoline_keep: 0.5,
+        trampoline_keep: 0.96,
     };
 }
 
