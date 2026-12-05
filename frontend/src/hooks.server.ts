@@ -1,6 +1,7 @@
-import type { Handle, RequestEvent } from '@sveltejs/kit';
+import type { Handle, HandleFetch, RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { LANG_COOKIE, pickLang } from '$lib/i18n/lang';
+import { withClientAddress } from '$lib/forward';
 
 const BASE = env.INTERNAL_API ?? 'http://localhost:8080';
 
@@ -67,3 +68,8 @@ export const handle: Handle = async ({ event, resolve }) => {
     transformPageChunk: ({ html }) => html.replace('%lang%', event.locals.lang)
   });
 };
+
+// Page loads call the backend directly, past `handle`, so without this every
+// visitor would share the backend's "unknown" rate-limit bucket.
+export const handleFetch: HandleFetch = ({ event, request, fetch }) =>
+  fetch(withClientAddress(request, BASE, clientAddress(event)));
