@@ -1,7 +1,7 @@
 import type { Inventory } from './inventory';
 import type { Marble, Scene } from './scene/types';
 
-export type Size = 'small' | 'medium' | 'large';
+export type Size = 'small' | 'medium' | 'large' | 'xl';
 
 /** Everything that decides a generated course; a permalink carries exactly this. */
 export interface GenerateParams {
@@ -11,6 +11,8 @@ export interface GenerateParams {
   required: string[];
   seed?: number;
   size?: Size;
+  /** Generator engine, 5 or 6; absent means the server's default. */
+  engine?: number;
 }
 
 export interface Suggestion {
@@ -24,6 +26,7 @@ export interface Suggestion {
 
 export interface GenerateResult {
   version: number;
+  engine?: number;
   /** Set when the link was made with an older generator version. */
   requested_version?: number;
   code: string;
@@ -96,7 +99,8 @@ export function decodeParams(value: string): GenerateParams | null {
       inventory: { sets: p.inventory.sets ?? {}, corrections: p.inventory.corrections ?? {} },
       required: Array.isArray(p.required) ? p.required.map(String) : [],
       seed: typeof p.seed === 'number' ? p.seed : undefined,
-      size: p.size === 'small' || p.size === 'large' ? p.size : 'medium'
+      size: p.size === 'small' || p.size === 'large' || p.size === 'xl' ? p.size : 'medium',
+      ...(p.engine === 5 || p.engine === 6 ? { engine: p.engine } : {})
     };
   } catch {
     return null;

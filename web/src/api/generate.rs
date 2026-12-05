@@ -14,7 +14,7 @@ use murmelbahn_lib::app::scene::Scene;
 use murmelbahn_lib::generate::build::placeable_kinds;
 use murmelbahn_lib::generate::catalogue::Catalogue;
 use murmelbahn_lib::generate::flow::{Board, Run, routes};
-use murmelbahn_lib::generate::{GenerateError, Generation, generate_all_until};
+use murmelbahn_lib::generate::{GenerateError, Generation, generate_all_until, v6};
 use murmelbahn_lib::physical::{BillOfMaterials, Element, Inventory, SetRepo};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -28,6 +28,10 @@ use tracing::warn;
 /// given set of parameters produces, so old permalinks are recognisable. The
 /// golden test below fails when the output changes without a bump.
 pub const GENERATOR_VERSION: u32 = 5;
+
+/// Like [`GENERATOR_VERSION`], for the v6 engine. Its own golden test below
+/// fails when its output changes without a bump.
+pub const V6_VERSION: u32 = 1;
 
 /// Most suggestions one request returns.
 const SUGGESTIONS: usize = 3;
@@ -56,6 +60,16 @@ pub fn enabled() -> bool {
     )
 }
 
+/// Engine requests get without an `engine` field: 5 unless GENERATOR_ENGINE
+/// says 6. A permalink always names its engine when it is not 5, so
+/// changing the default does not change what old links show.
+fn default_engine() -> u8 {
+    match std::env::var("GENERATOR_ENGINE").as_deref() {
+        Ok("6" | "v6") => 6,
+        _ => 5,
+    }
+}
+
 /// Whether responses carry the course in the app's save format. Off unless
 /// GENERATE_APP_FILE is set, since generated courses reach the app only
 /// through Ravensburger's share codes.
@@ -72,6 +86,9 @@ pub enum Size {
     Small,
     Medium,
     Large,
+    /// Only the v6 engine builds bigger courses for it; v5 treats it as
+    /// large.
+    Xl,
 }
 
 impl Size {
@@ -82,7 +99,17 @@ impl Size {
         match self {
             Size::Small => (8, 3000),
             Size::Medium => (12, 3000),
-            Size::Large => (18, 3000),
+            Size::Large | Size::Xl => (18, 3000),
+        }
+    }
+
+    /// Tiles the v6 engine aims for. Its extension budget follows from it.
+    fn v6_target(self) -> usize {
+        match self {
+            Size::Small => 15,
+            Size::Medium => 35,
+            Size::Large => 70,
+            Size::Xl => 140,
         }
     }
 }
@@ -109,6 +136,9 @@ pub struct GenerateParams {
     pub required: Vec<String>,
     pub seed: Option<u64>,
     pub size: Option<Size>,
+    /// Generator engine, 5 or 6; see [`default_engine`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine: Option<u8>,
 }
 
 /// Parameters with every default filled in, in a stable order.
@@ -120,6 +150,9 @@ struct Canonical<'a> {
     required: Vec<String>,
     seed: u64,
     size: Size,
+    /// Left out for v5, so v5 codes stay what they were.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    engine: Option<u8>,
 }
 
 #[derive(Serialize)]
@@ -145,6 +178,7 @@ struct Marble {
 #[derive(Serialize)]
 struct GenerateResponse {
     version: u32,
+    engine: u8,
     /// Version the request's link was made with, when it is older than the
     /// current one; the courses then differ from those the link once showed.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -314,6 +348,7 @@ struct Prepared {
     required: Vec<TileKind>,
     seed: u64,
     size: Size,
+    engine: u8,
     requested_version: Option<u32>,
 }
 
@@ -365,24 +400,36 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
         }
     };
     let size = params.size.unwrap_or(Size::Medium);
+    let engine = match params.engine {
+        None => default_engine(),
+        Some(e @ (5 | 6)) => e,
+        Some(_) => return Err(ApiError::bad("Engine must be 5 or 6")),
+    };
+    let version = if engine == 6 {
+        V6_VERSION
+    } else {
+        GENERATOR_VERSION
+    };
     let mut required_names: Vec<String> = params.required.clone();
     required_names.sort();
     let canonical = Canonical {
-        v: GENERATOR_VERSION,
+        v: version,
         sets: &inv.sets,
         corrections: &inv.corrections,
         required: required_names.clone(),
         seed,
         size,
+        engine: (engine != 5).then_some(engine),
     };
     let canonical_json = serde_json::to_string(&canonical).expect("parameters serialise");
     let permalink = URL_SAFE_NO_PAD.encode(
         serde_json::to_vec(&GenerateParams {
-            v: Some(GENERATOR_VERSION),
+            v: Some(version),
             inventory: inv.clone(),
             required: required_names,
             seed: Some(seed),
             size: Some(size),
+            engine: (engine != 5).then_some(engine),
         })
         .expect("parameters serialise"),
     );
@@ -404,7 +451,8 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
         required,
         seed,
         size,
-        requested_version: params.v.filter(|v| *v != GENERATOR_VERSION),
+        engine,
+        requested_version: params.v.filter(|v| *v != version),
     })
 }
 
@@ -439,6 +487,17 @@ fn generation_error(e: GenerateError) -> ApiError {
 
 /// Runs the generator for a prepared request.
 fn run(prepared: &Prepared, deadline: Option<Instant>) -> Result<Generation, GenerateError> {
+    if prepared.engine == 6 {
+        // The deadline is a safety net here: v6 returns its best courses
+        // so far when it hits.
+        return v6::generate(
+            &prepared.stock,
+            &prepared.required,
+            prepared.seed,
+            v6::Settings::for_target(prepared.size.v6_target()),
+            deadline,
+        );
+    }
     let (target, attempts) = prepared.size.plan();
     generate_all_until(
         &prepared.stock,
@@ -491,7 +550,12 @@ fn respond(
         ));
     }
     Ok(GenerateResponse {
-        version: GENERATOR_VERSION,
+        version: if prepared.engine == 6 {
+            V6_VERSION
+        } else {
+            GENERATOR_VERSION
+        },
+        engine: prepared.engine,
         requested_version: prepared.requested_version,
         code: prepared.code.clone(),
         params: prepared.permalink.clone(),
@@ -666,6 +730,7 @@ mod tests {
             required: required.iter().map(|s| s.to_string()).collect(),
             seed: Some(seed),
             size: Some(size),
+            engine: None,
         }
     }
 
@@ -688,6 +753,69 @@ mod tests {
         old.v = Some(GENERATOR_VERSION + 1);
         let prepared = prepare(&old, &sets()).expect("valid request");
         assert_eq!(prepared.requested_version, Some(GENERATOR_VERSION + 1));
+    }
+
+    #[test]
+    fn permalinks_carry_the_engine_when_it_is_not_v5() {
+        let mut p = params(&[("starter", 1)], &[], 5, Size::Small);
+        let v5 = prepare(&p, &sets()).expect("valid request");
+        p.engine = Some(6);
+        let v6 = prepare(&p, &sets()).expect("valid request");
+        let back = |link: &str| -> GenerateParams {
+            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(link).expect("base64url"))
+                .expect("parameters")
+        };
+        assert_eq!(back(&v5.permalink).engine, None);
+        assert_eq!(back(&v6.permalink).engine, Some(6));
+        assert_eq!(back(&v6.permalink).v, Some(V6_VERSION));
+        assert_ne!(v5.code, v6.code);
+        p.engine = Some(7);
+        assert!(prepare(&p, &sets()).is_err());
+    }
+
+    fn digest_of(prepared: &Prepared) -> String {
+        let mut hasher = Sha256::new();
+        if let Ok(generation) = run(prepared, None) {
+            for course in generation.courses.iter().take(SUGGESTIONS) {
+                hasher.update(&course.bytes);
+            }
+        }
+        hasher.finalize()[..8]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+
+    /// Like the v5 test below, for the v6 engine and [`V6_VERSION`].
+    #[test]
+    fn v6_output_matches_its_version() {
+        const GOLDEN: [(u32, &str); 3] = [
+            (1, "8d5e80e47ea582e0"),
+            (1, "382167b987d61eda"),
+            (1, "67ec154075d5fdca"),
+        ];
+        let mut cases = [
+            params(&[("starter", 1)], &[], 1, Size::Small),
+            params(&[("starter_xxl", 1)], &[], 2, Size::Medium),
+            params(&[("starter_xxl", 1)], &["Splash"], 3, Size::Small),
+        ];
+        let repo = sets();
+        let mut actual = Vec::new();
+        for case in &mut cases {
+            case.engine = Some(6);
+            actual.push(digest_of(&prepare(case, &repo).expect("valid request")));
+        }
+        let expected: Vec<String> = GOLDEN
+            .iter()
+            .map(|(v, h)| {
+                assert_eq!(*v, V6_VERSION, "bump the golden hashes with the version");
+                h.to_string()
+            })
+            .collect();
+        assert_eq!(
+            actual, expected,
+            "v6 output changed: bump V6_VERSION and update GOLDEN"
+        );
     }
 
     /// Courses the generator gives for fixed parameters. When this fails,
