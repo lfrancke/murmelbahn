@@ -13,6 +13,7 @@ use crate::app::course::{
 use crate::app::layer::{
     CellConstructionData, LayerKind, TileKind, TileTowerConstructionData, TileTowerTreeNodeData,
 };
+use crate::app::pillar::PillarConstructionData;
 use crate::app::placement::{SIDE_OFFSETS, StraightRailLength};
 use crate::app::rail::{RailConstructionData, RailConstructionExitIdentifier, RailKind};
 use crate::app::skytrax;
@@ -151,6 +152,9 @@ pub struct PlannedTile {
     /// Stacker tower the tile stands on, with `height - TOWER_HEIGHT` small
     /// stackers between the tower and the tile.
     pub tower: Option<TileKind>,
+    /// Clear layer (index into [`Plan::layers`]) the tile stands on instead
+    /// of a plate; its height then counts from the plate as well.
+    pub layer: Option<usize>,
 }
 
 /// A stacker tower is fourteen small stackers tall.
@@ -161,8 +165,55 @@ pub const TOWER_HEIGHT: i32 = 14;
 const TOWERS: [TileKind; 2] = [TileKind::StackerTowerClosed, TileKind::StackerTowerOpened];
 
 /// Retainer ids of towers in generated courses start here; ids below it
-/// belong to plates.
+/// belong to plates and clear layers.
 const FIRST_TOWER_ID: i32 = 1000;
+
+/// Layer ids of clear layers in generated courses start here, after the
+/// plates' ids.
+const FIRST_CLEAR_LAYER_ID: i32 = 300;
+
+/// Cells of a large clear layer around its centre, in the order the app
+/// numbers them.
+const LARGE_LAYER_CELLS: [Cell; 19] = [
+    (0, 0),
+    (-1, 0),
+    (-1, 1),
+    (0, 1),
+    (1, 0),
+    (1, -1),
+    (0, -1),
+    (0, -2),
+    (-1, -1),
+    (-2, 0),
+    (-2, 1),
+    (-2, 2),
+    (-1, 2),
+    (0, 2),
+    (1, 1),
+    (2, 0),
+    (2, -1),
+    (2, -2),
+    (1, -2),
+];
+
+/// The two ways the app props up a large clear layer: three pillars under
+/// alternating corners.
+const LARGE_LAYER_PILLARS: [[Cell; 3]; 2] =
+    [[(-2, 0), (0, 2), (2, -2)], [(-2, 2), (0, -2), (2, 0)]];
+
+/// Lowest and highest lower edge of a generated clear layer, in small
+/// stackers.
+const LAYER_HEIGHTS: (i32, i32) = (6, 12);
+
+/// A large clear layer on three pillars standing on the plates.
+#[derive(Clone, Debug, Serialize)]
+pub struct PlannedLayer {
+    pub center: Cell,
+    /// Lower edge, in small stackers; tiles stand on it one higher.
+    pub height: i32,
+    /// Plate cells the pillars stand on.
+    pub pillars: Vec<Cell>,
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct PlannedRail {
@@ -176,6 +227,7 @@ pub struct Plan {
     /// Required pieces the builder could not place.
     pub missing_required: Vec<TileKind>,
     pub plates: Vec<Cell>,
+    pub layers: Vec<PlannedLayer>,
     pub tiles: Vec<PlannedTile>,
     pub rails: Vec<PlannedRail>,
     /// Elements the course uses.
@@ -230,6 +282,10 @@ struct Builder<'a> {
     tiles: Vec<PlannedTile>,
     rails: Vec<PlannedRail>,
     plates: Vec<Cell>,
+    layers: Vec<PlannedLayer>,
+    /// Cells covered by a clear layer: the layer and the height tiles stand
+    /// on there. Nothing stands under a layer.
+    layer_cells: HashMap<Cell, (usize, i32)>,
     target_tiles: usize,
     /// Required pieces not placed yet, one entry per piece.
     required: Vec<TileKind>,
@@ -314,6 +370,70 @@ impl Builder<'_> {
         true
     }
 
+    /// Height tiles in `cell` stand on: a clear layer's top or the plate.
+    fn surface(&self, cell: Cell) -> i32 {
+        self.layer_cells.get(&cell).map_or(0, |(_, s)| *s)
+    }
+
+    fn layer_of(&self, cell: Cell) -> Option<usize> {
+        self.layer_cells.get(&cell).map(|(l, _)| *l)
+    }
+
+    /// Puts a large clear layer on three pillars over the plates, if the
+    /// stock has one and it fits over free cells. Tiles in its cells stand on
+    /// it from then on.
+    fn add_layer(&mut self) {
+        let stackers = self.stock.get(&Element::Stacker).copied().unwrap_or(0) * 2;
+        let (low, high) = LAYER_HEIGHTS;
+        let height = low + self.rng.below((high - low + 1) as usize) as i32;
+        // Three pillars of `height` small stackers each, and some left for
+        // the tiles.
+        if stackers < 3 * height + 2 * TOWER_HEIGHT
+            || self
+                .stock
+                .get(&Element::LargeClearLayer)
+                .copied()
+                .unwrap_or(0)
+                < 1
+        {
+            return;
+        }
+        let mut centres: Vec<Cell> = self.board.keys().copied().collect();
+        centres.sort_unstable();
+        self.rng.shuffle(&mut centres);
+        let pillars = LARGE_LAYER_PILLARS[self.rng.below(2)];
+        let Some(center) = centres.into_iter().find(|c| {
+            LARGE_LAYER_CELLS
+                .iter()
+                .all(|o| self.free((c.0 + o.0, c.1 + o.1)))
+        }) else {
+            return;
+        };
+        // Each pillar with an odd height needs one small stacker.
+        let smalls = self.stock.get(&Element::StackerSmall).copied().unwrap_or(0);
+        if smalls < 3 * (height % 2) {
+            return;
+        }
+        // The stock was checked above, so all three takes succeed.
+        let taken = self.take(&Element::LargeClearLayer, 1)
+            && self.take(&Element::Stacker, 3 * (height / 2))
+            && self.take(&Element::StackerSmall, 3 * (height % 2));
+        debug_assert!(taken, "stock was checked above");
+        let index = self.layers.len();
+        for o in LARGE_LAYER_CELLS {
+            self.layer_cells
+                .insert((center.0 + o.0, center.1 + o.1), (index, height + 1));
+        }
+        self.layers.push(PlannedLayer {
+            center,
+            height,
+            pillars: pillars
+                .iter()
+                .map(|o| (center.0 + o.0, center.1 + o.1))
+                .collect(),
+        });
+    }
+
     fn free(&self, cell: Cell) -> bool {
         self.board.contains_key(&cell) && !self.taken.contains(&cell)
     }
@@ -364,8 +484,12 @@ impl Builder<'_> {
             if !finishes && sides.len() != outs.len() {
                 continue;
             }
-            let tower = self.tower_for(height);
-            if !self.take_tile(kind, height, tower.as_ref()) {
+            let stack = height - self.surface(cell);
+            if stack < 0 {
+                return None;
+            }
+            let tower = self.tower_for(stack);
+            if !self.take_tile(kind, stack, tower.as_ref()) {
                 return None;
             }
             self.taken.insert(cell);
@@ -375,6 +499,7 @@ impl Builder<'_> {
                 rotation,
                 height,
                 tower,
+                layer: self.layer_of(cell),
             });
             self.placed(kind);
             return Some(sides);
@@ -442,8 +567,12 @@ impl Builder<'_> {
             }
             _ => return None,
         };
-        let tower = self.tower_for(height);
-        if !self.take_tile(kind, height, tower.as_ref()) {
+        let stack = height - self.surface(cell);
+        if stack < 0 {
+            return None;
+        }
+        let tower = self.tower_for(stack);
+        if !self.take_tile(kind, stack, tower.as_ref()) {
             return None;
         }
         self.taken.insert(cell);
@@ -453,6 +582,7 @@ impl Builder<'_> {
             rotation,
             height,
             tower,
+            layer: self.layer_of(cell),
         });
         self.placed(kind);
         Some(
@@ -506,6 +636,18 @@ impl Builder<'_> {
                 || between
                     .iter()
                     .any(|c| self.taken.contains(c) || !self.board.contains_key(c))
+            {
+                continue;
+            }
+            // A rail may only cross a clear layer between two tiles on it;
+            // anything else would cut through the layer.
+            let on_layer = |c: &Cell| self.layer_of(*c);
+            if between.iter().any(|c| on_layer(c).is_some())
+                && !(on_layer(&open.cell).is_some()
+                    && between
+                        .iter()
+                        .chain([&target])
+                        .all(|c| on_layer(c) == on_layer(&open.cell)))
             {
                 continue;
             }
@@ -638,6 +780,8 @@ pub(crate) fn build_one(
         tiles: Vec::new(),
         rails: Vec::new(),
         plates: Vec::new(),
+        layers: Vec::new(),
+        layer_cells: HashMap::new(),
         target_tiles,
         required: required.to_vec(),
     };
@@ -670,6 +814,11 @@ pub(crate) fn build_one(
         }
     }
 
+    // Every other course with a clear layer in stock gets one, and starts on
+    // it.
+    if b.rng.below(2) == 0 {
+        b.add_layer();
+    }
     let stackers = b.stock.get(&Element::Stacker).copied().unwrap_or(0) * 2;
     // A tower lets the start sit higher than the stackers alone allow.
     let tower_bonus = if b.tower_for(TOWER_HEIGHT).is_some() {
@@ -680,9 +829,19 @@ pub(crate) fn build_one(
     let start_height = (6 + b.rng.below((MAX_START_HEIGHT + tower_bonus) as usize - 5) as i32)
         .min(stackers / 2 + tower_bonus);
     // Sorted, so the same seed picks the same cell whatever the map's order.
-    let mut cells: Vec<Cell> = b.board.keys().copied().collect();
+    let mut cells: Vec<Cell> = match b.layers.first() {
+        Some(_) => b.layer_cells.keys().copied().collect(),
+        None => b.board.keys().copied().collect(),
+    };
     cells.sort_unstable();
     let start_cell = cells[b.rng.below(cells.len())];
+    // On a layer the start stands on it; the layer already gives the
+    // height, so only a short stack goes on top.
+    let start_height = if b.layers.is_empty() {
+        start_height
+    } else {
+        b.surface(start_cell) + b.rng.below(7) as i32
+    };
     let mut starters = b.available(&START_TILES);
     let pick = b
         .rng
@@ -697,8 +856,9 @@ pub(crate) fn build_one(
         return None;
     };
     let rotation = b.rng.below(6) as i32;
-    let tower = b.tower_for(start_height);
-    if !b.take_tile(&starter, start_height, tower.as_ref()) {
+    let start_stack = start_height - b.surface(start_cell);
+    let tower = b.tower_for(start_stack);
+    if !b.take_tile(&starter, start_stack, tower.as_ref()) {
         return None;
     }
     b.taken.insert(start_cell);
@@ -709,6 +869,7 @@ pub(crate) fn build_one(
         rotation,
         height: start_height,
         tower,
+        layer: b.layer_of(start_cell),
     });
 
     let mut open = vec![Open {
@@ -750,11 +911,29 @@ pub(crate) fn build_one(
     Some(Plan {
         missing_required: b.required,
         plates: b.plates,
+        layers: b.layers,
         tiles: b.tiles,
         rails: b.rails,
         elements: b.used.into_iter().filter(|(_, n)| *n > 0).collect(),
         score,
     })
+}
+
+/// Where a planned tile goes in the save format.
+struct Holder {
+    layer: HolderLayer,
+    /// Slot on the plate or cell number on the clear layer.
+    slot: usize,
+    local: HexVector,
+    /// Height tiles stand on there, in small stackers.
+    surface: i32,
+}
+
+enum HolderLayer {
+    /// Index into the plan's plates.
+    Plate(usize),
+    /// Index into the plan's clear layers.
+    Clear(usize),
 }
 
 /// The plan as a SkyTrax course the app can store.
@@ -775,6 +954,37 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
     };
     let mut cells: Vec<Vec<CellConstructionData>> =
         (0..plan.plates.len()).map(|_| Vec::new()).collect();
+    let mut layer_cells: Vec<Vec<CellConstructionData>> =
+        (0..plan.layers.len()).map(|_| Vec::new()).collect();
+    // A tile on a clear layer sits at its local cell around the centre, with
+    // the layer's cell number; a tile on a plate at its plate slot.
+    let holder_of = |tile: &PlannedTile| -> Holder {
+        match tile.layer {
+            Some(l) => {
+                let layer = &plan.layers[l];
+                let local = (tile.cell.0 - layer.center.0, tile.cell.1 - layer.center.1);
+                let slot = LARGE_LAYER_CELLS
+                    .iter()
+                    .position(|c| *c == local)
+                    .expect("tile inside its layer");
+                Holder {
+                    layer: HolderLayer::Clear(l),
+                    slot,
+                    local: HexVector::new(local.0, local.1),
+                    surface: layer.height + 1,
+                }
+            }
+            None => {
+                let (p, slot, local) = plate_of(tile.cell);
+                Holder {
+                    layer: HolderLayer::Plate(p),
+                    slot,
+                    local,
+                    surface: 0,
+                }
+            }
+        }
+    };
     let mut by_cell: HashMap<Cell, (usize, &PlannedTile)> = HashMap::new();
     let node = |kind: &TileKind, height: i32, rotation: i32, retainer_id: Option<i32>| {
         TileTowerConstructionData {
@@ -787,7 +997,13 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
         }
     };
     for (i, tile) in plan.tiles.iter().enumerate() {
-        let (p, slot, local) = plate_of(tile.cell);
+        let Holder {
+            layer,
+            slot,
+            local,
+            surface,
+        } = holder_of(tile);
+        let stack = tile.height - surface;
         by_cell.insert(tile.cell, (i, tile));
         let tree_node_data = match &tile.tower {
             // The tower holds the tile in its top cell (child index 0).
@@ -796,27 +1012,26 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
                 construction_data: node(tower, 0, 0, Some(FIRST_TOWER_ID + i as i32)),
                 children: vec![TileTowerTreeNodeData {
                     index: 0,
-                    construction_data: node(
-                        &tile.kind,
-                        tile.height - TOWER_HEIGHT,
-                        tile.rotation,
-                        None,
-                    ),
+                    construction_data: node(&tile.kind, stack - TOWER_HEIGHT, tile.rotation, None),
                     children: Vec::new(),
                 }],
             },
             None => TileTowerTreeNodeData {
                 index: slot as i32,
-                construction_data: node(&tile.kind, tile.height, tile.rotation, None),
+                construction_data: node(&tile.kind, stack, tile.rotation, None),
                 children: Vec::new(),
             },
         };
-        cells[p].push(CellConstructionData {
+        let cell = CellConstructionData {
             local_hex_position: local,
             tree_node_data,
-        });
+        };
+        match layer {
+            HolderLayer::Clear(l) => layer_cells[l].push(cell),
+            HolderLayer::Plate(p) => cells[p].push(cell),
+        }
     }
-    let layers = plan
+    let mut layers: Vec<skytrax::Layer> = plan
         .plates
         .iter()
         .zip(cells)
@@ -832,9 +1047,38 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
             }
         })
         .collect();
+    let mut pillars = Vec::new();
+    for (l, (layer, mut cells)) in plan.layers.iter().zip(layer_cells).enumerate() {
+        cells.sort_by_key(|c| c.tree_node_data.index);
+        let layer_id = FIRST_CLEAR_LAYER_ID + l as i32;
+        // A clear layer stores its lower edge, where its pillars end.
+        layers.push(skytrax::Layer {
+            layer_id,
+            layer_kind: LayerKind::LargeLayer,
+            position: HexVector::new(layer.center.0, layer.center.1),
+            small_stacker_height: layer.height,
+            cells,
+        });
+        for cell in &layer.pillars {
+            let (p, _, local) = plate_of(*cell);
+            pillars.push(PillarConstructionData {
+                lower_layer_id: FIRST_PLATE_ID + p as i32,
+                lower_cell_local_position: local,
+                upper_layer_id: layer_id,
+                upper_cell_local_position: HexVector::new(
+                    cell.0 - layer.center.0,
+                    cell.1 - layer.center.1,
+                ),
+            });
+        }
+    }
     let exit = |(cell, side): (Cell, u8)| {
-        let (p, _, local) = plate_of(cell);
         let (i, tile) = by_cell[&cell];
+        let Holder { layer, local, .. } = holder_of(tile);
+        let holder_id = match layer {
+            HolderLayer::Clear(l) => FIRST_CLEAR_LAYER_ID + l as i32,
+            HolderLayer::Plate(p) => FIRST_PLATE_ID + p as i32,
+        };
         let height = cat
             .get(&tile.kind)
             .and_then(|s| s.exit(local_side(side, tile.rotation)).map(|e| e.height))
@@ -843,7 +1087,7 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
         // at its own cell.
         let (retainer_id, local) = match tile.tower {
             Some(_) => (FIRST_TOWER_ID + i as i32, HexVector::new(0, 0)),
-            None => (FIRST_PLATE_ID + p as i32, local),
+            None => (holder_id, local),
         };
         RailConstructionExitIdentifier {
             retainer_id,
@@ -879,7 +1123,7 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
         generation: CourseElementGeneration::SkyTrax,
         layers,
         rails,
-        pillars: Vec::new(),
+        pillars,
         walls: Vec::new(),
         connectors: Vec::new(),
     };

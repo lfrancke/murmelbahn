@@ -72,6 +72,12 @@ fn main() {
         .max()
         .unwrap_or(0);
     eprintln!("  {towers} courses with a tower, highest tile {highest} small stackers up");
+    let layered = generation
+        .courses
+        .iter()
+        .filter(|c| !c.plan.layers.is_empty())
+        .count();
+    eprintln!("  {layered} courses with a clear layer");
 
     let mut index = Vec::new();
     for (n, course) in generation.courses.iter().take(count).enumerate() {

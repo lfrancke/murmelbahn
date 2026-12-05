@@ -497,6 +497,55 @@ mod tests {
         assert_scene_consistent(course);
     }
 
+    /// With a clear layer in stock, some courses start on one held by three
+    /// pillars; the course writes, reads back with the layer and pillars, and
+    /// keeps its rails on the tiles' exits.
+    #[test]
+    fn courses_start_on_clear_layers() {
+        let stock = stock_of(&["starter_xxl"]);
+        let generation = generate_all(&stock, &[], 7, 1500, 12).expect("generates");
+        let course = generation
+            .courses
+            .iter()
+            .find(|c| !c.plan.layers.is_empty())
+            .expect("a course with a clear layer");
+        let scene = Scene::from_course(&course.course.course);
+        let layer = &course.plan.layers[0];
+        assert!(
+            scene
+                .layers
+                .iter()
+                .any(|l| l.kind == crate::app::layer::LayerKind::LargeLayer
+                    && l.cell == [layer.center.0, layer.center.1]
+                    && l.upper == layer.height + 1)
+        );
+        assert_eq!(scene.pillars.len(), 3);
+        assert!(
+            scene
+                .pillars
+                .iter()
+                .all(|p| p.lower == 0 && p.upper == layer.height)
+        );
+        let on_layer: Vec<_> = course
+            .plan
+            .tiles
+            .iter()
+            .filter(|t| t.layer.is_some())
+            .collect();
+        assert!(!on_layer.is_empty());
+        for tile in on_layer {
+            assert!(
+                scene
+                    .tiles
+                    .iter()
+                    .any(|t| t.cell == [tile.cell.0, tile.cell.1]
+                        && t.kind == tile.kind
+                        && t.level == tile.height)
+            );
+        }
+        assert_scene_consistent(course);
+    }
+
     #[test]
     fn a_cascade_lifts_the_marble_on() {
         generates_with(&["starter_xxl", "action_cascade"], TileKind::Cascade);
