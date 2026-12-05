@@ -651,12 +651,14 @@ export function createCourseView(
   data: SceneResponse,
   options: {
     autoplay: boolean;
+    /** Draws no background or floor, only shadows, so the page shows through. */
+    transparent?: boolean;
     steps?: BuildStep[];
     onPlayingChange?: (playing: boolean) => void;
     onHover?: (info: HoverInfo | null) => void;
   }
 ): CourseView {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: !!options.transparent });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -665,7 +667,7 @@ export function createCourseView(
   container.appendChild(renderer.domElement);
 
   const scene3 = new THREE.Scene();
-  scene3.background = new THREE.Color(COLOURS.felt);
+  scene3.background = options.transparent ? null : new THREE.Color(COLOURS.felt);
   const mats = new Materials();
 
   // The app shows courses mirrored relative to the save format's axes.
@@ -682,7 +684,9 @@ export function createCourseView(
 
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(radius * 16, radius * 16),
-    mats.standard(COLOURS.felt, { roughness: 1 })
+    options.transparent
+      ? new THREE.ShadowMaterial({ opacity: 0.35 })
+      : mats.standard(COLOURS.felt, { roughness: 1 })
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(centre.x, -SMALL_STACKER - 0.01, centre.z);

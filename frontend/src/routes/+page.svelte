@@ -2,6 +2,8 @@
   import { jsonLdScript } from '$lib/jsonld';
   import { SITE_NAME, DEFAULT_DESCRIPTION, PUBLISHER } from '$lib/seo';
   import { page } from '$app/state';
+  import CourseView from '$lib/components/CourseView.svelte';
+  let { data } = $props();
   const origin = $derived(page.data.origin as string | undefined);
   const websiteJsonLd = $derived({
     '@context': 'https://schema.org',
@@ -25,37 +27,186 @@
   {@html jsonLdScript(orgJsonLd)}
 </svelte:head>
 
-<section class="prose max-w-none">
-  <p class="text-base-content/60 text-sm tracking-wide uppercase">GraviTrax course database</p>
-  <h1>Look up any course, and see what you can build.</h1>
-  <p class="lead">
-    Enter a course code from the GraviTrax app to inspect its construction and full bill of
-    materials, or tell us which sets you own and find every track you can build.
-  </p>
+<section class="home-hero">
+  <div class="pitch">
+    <p class="kicker">Murmelbahn · GraviTrax courses</p>
+    <h1>Every saved course, on your table.</h1>
+    <p class="lead">
+      Type in a course code from the GraviTrax app. You get the course in 3D with the marble
+      rolling, every piece you need, and building instructions step by step.
+    </p>
+    <form action="/lookup" method="get" role="search" class="lookup">
+      <label for="code" class="sr-only">Course code</label>
+      <input
+        id="code"
+        name="code"
+        placeholder="Course code"
+        maxlength="12"
+        autocapitalize="characters"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <button type="submit">Show course</button>
+    </form>
+    {#if data.courseCount}
+      <p class="count"><strong>{data.courseCount}</strong> courses saved so far</p>
+    {/if}
+  </div>
+  {#if data.scene}
+    <div class="stage">
+      <CourseView data={data.scene} hero />
+      <p class="caption">
+        <a href={`/course/${data.scene.code}`}>{data.scene.title || data.scene.code}</a>, built from
+        the saved course. Drag to turn it.
+      </p>
+    </div>
+  {/if}
 </section>
 
-<form action="/lookup" method="get" role="search" class="join mt-6">
-  <input
-    name="code"
-    placeholder="COURSE CODE"
-    maxlength="12"
-    autocapitalize="characters"
-    autocomplete="off"
-    aria-label="Course code"
-    class="input input-bordered join-item"
-  />
-  <button type="submit" class="btn btn-primary join-item">Look up</button>
-</form>
+<section class="paths" aria-label="What you can do">
+  <a href="/build" class="path">
+    <span class="step">1</span>
+    <h2>Count your boxes</h2>
+    <p>See which saved courses you can build now, and which are a few pieces short.</p>
+  </a>
+  <a href={data.scene ? `/course/${data.scene.code}#build` : '/build'} class="path">
+    <span class="step">2</span>
+    <h2>Build it step by step</h2>
+    <p>Plates first, then each piece in order, with the stackers it stands on.</p>
+  </a>
+  <a href="/sets" class="path">
+    <span class="step">3</span>
+    <h2>Know your pieces</h2>
+    <p>Every set and what is in it, sorted into starters, extensions and action pieces.</p>
+  </a>
+</section>
 
-<div class="mt-10 grid gap-4 sm:grid-cols-2">
-  <a href="/build" class="card bg-base-200 p-5">
-    <h2 class="text-lg font-semibold">What can I build? &rarr;</h2>
-    <p class="text-base-content/70 text-sm">
-      Enter the sets you own; see which tracks are buildable.
-    </p>
-  </a>
-  <a href="/sets" class="card bg-base-200 p-5">
-    <h2 class="text-lg font-semibold">Sets &rarr;</h2>
-    <p class="text-base-content/70 text-sm">Every set and the pieces it contains.</p>
-  </a>
-</div>
+<style>
+  .home-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr);
+    gap: 1rem;
+    align-items: center;
+    margin: -1rem calc(50% - 50vw) 0;
+    padding: 0 max(1rem, calc(50vw - 40rem));
+  }
+  .kicker {
+    margin: 0;
+    color: var(--color-brass);
+    font: 600 0.85rem var(--font-display);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 0.4rem 0 0.75rem;
+    font-size: clamp(2.6rem, 6vw, 4.6rem);
+    line-height: 0.95;
+  }
+  .lead {
+    color: var(--color-muted);
+    font-size: 1.1rem;
+    max-width: 32rem;
+  }
+  .lookup {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 1.5rem;
+    max-width: 30rem;
+  }
+  .lookup input {
+    flex: 1;
+    min-width: 0;
+    min-height: 52px;
+    padding: 0 1.1rem;
+    border-radius: 999px;
+    border: 2px solid rgb(243 237 224 / 0.35);
+    background: rgb(0 0 0 / 0.25);
+    color: var(--color-ivory);
+    font: 600 1.3rem var(--font-display);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  .lookup input::placeholder {
+    letter-spacing: 0.04em;
+    text-transform: none;
+    color: rgb(243 237 224 / 0.55);
+  }
+  .lookup button {
+    min-height: 52px;
+    padding: 0 1.3rem;
+    border-radius: 999px;
+    border: 0;
+    background: #c23e17;
+    color: #fff;
+    font: 700 1.05rem var(--font-display);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .count {
+    margin-top: 1.25rem;
+    color: var(--color-muted);
+  }
+  .count strong {
+    color: var(--color-marble);
+    font: 700 1.6rem var(--font-display);
+    margin-right: 0.25rem;
+  }
+  .stage {
+    min-width: 0;
+  }
+  .caption {
+    margin: 0;
+    text-align: right;
+    font-size: 0.85rem;
+    color: var(--color-muted);
+  }
+  .caption a {
+    color: var(--color-ivory);
+  }
+  .paths {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 2rem;
+  }
+  .path {
+    display: block;
+    padding: 1.1rem 1.2rem;
+    border-radius: 0.9rem;
+    background: rgb(0 0 0 / 0.16);
+    color: var(--color-ivory);
+    text-decoration: none;
+  }
+  .path:hover {
+    background: rgb(0 0 0 / 0.26);
+  }
+  .step {
+    display: inline-grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background: var(--color-brass);
+    color: #142a20;
+    font: 700 1.1rem var(--font-display);
+  }
+  .path h2 {
+    margin: 0.6rem 0 0.3rem;
+    font-size: 1.45rem;
+  }
+  .path p {
+    margin: 0;
+    color: var(--color-muted);
+  }
+  @media (max-width: 860px) {
+    .home-hero {
+      grid-template-columns: 1fr;
+      margin: 0;
+      padding: 0;
+    }
+    .paths {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

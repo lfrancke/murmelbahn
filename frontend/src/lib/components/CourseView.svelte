@@ -5,7 +5,7 @@
   import { routeSummary } from '$lib/scene/route';
   import { pieceLabel } from '$lib/scene/names';
 
-  let { data }: { data: SceneResponse } = $props();
+  let { data, hero = false }: { data: SceneResponse; hero?: boolean } = $props();
 
   let host: HTMLDivElement;
   let view = $state<CourseView | null>(null);
@@ -27,6 +27,7 @@
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       created = render.createCourseView(host, data, {
         autoplay: !reduced,
+        transparent: hero,
         onPlayingChange: (p) => (playing = p),
         onHover: (h) => (hover = h)
       });
@@ -39,7 +40,7 @@
   });
 </script>
 
-<figure class="course-view">
+<figure class="course-view" class:featured={hero}>
   <div
     class="stage"
     bind:this={host}
@@ -57,20 +58,22 @@
       This browser cannot show 3D (WebGL is off). The plan below shows the layout.
     </p>
   {/if}
-  <p class="route-status">
-    {#if route.starts === 0}
-      No start piece in this course.
-    {:else if route.finished > 0}
-      <span class="dot ok"></span>{route.finished === route.starts
-        ? 'The marble reaches the finish.'
-        : `${route.finished} of ${route.starts} starts reach the finish.`}
-    {:else if route.restsIn}
-      <span class="dot ok"></span>The marble rolls to the {pieceLabel(route.restsIn)} and stops there.
-    {:else if route.stopsAt}
-      <span class="dot"></span>Marble route shown up to the {pieceLabel(route.stopsAt)}. What
-      happens there is not modelled yet.
-    {/if}
-  </p>
+  {#if !hero}
+    <p class="route-status">
+      {#if route.starts === 0}
+        No start piece in this course.
+      {:else if route.finished > 0}
+        <span class="dot ok"></span>{route.finished === route.starts
+          ? 'The marble reaches the finish.'
+          : `${route.finished} of ${route.starts} starts reach the finish.`}
+      {:else if route.restsIn}
+        <span class="dot ok"></span>The marble rolls to the {pieceLabel(route.restsIn)} and stops there.
+      {:else if route.stopsAt}
+        <span class="dot"></span>Marble route shown up to the {pieceLabel(route.stopsAt)}. What
+        happens there is not modelled yet.
+      {/if}
+    </p>
+  {/if}
   {#if view}
     <div class="controls">
       {#if hasMarbles}
@@ -81,7 +84,9 @@
           >{playing ? 'Pause marble' : 'Roll marble'}</button
         >
       {/if}
-      <button type="button" onclick={() => view?.resetCamera()}>Reset view</button>
+      {#if !hero}
+        <button type="button" onclick={() => view?.resetCamera()}>Reset view</button>
+      {/if}
     </div>
   {/if}
 </figure>
@@ -93,6 +98,22 @@
     background: var(--felt, #1d3a2c);
     border-radius: 0.75rem;
     overflow: hidden;
+  }
+  .featured {
+    border-radius: 0;
+    background: transparent;
+  }
+  .featured .stage {
+    height: min(78vh, 760px);
+  }
+  @media (max-width: 860px) {
+    .featured .stage {
+      height: 58vh;
+    }
+  }
+  .featured .route-status {
+    background: transparent;
+    text-align: right;
   }
   .stage {
     height: min(72vh, 680px);
