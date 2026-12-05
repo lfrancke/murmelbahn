@@ -24,6 +24,8 @@ pub struct Config {
 pub struct AppState {
     course_repo: CourseRepo,
     sets_repo: SetRepo,
+    /// Parts lists of all stored courses, loaded on first use.
+    course_index: tokio::sync::RwLock<Option<murmelbahn_lib::physical::CourseIndex>>,
 }
 
 #[tokio::main]
@@ -51,6 +53,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let shared_state = Arc::new(AppState {
         course_repo,
         sets_repo,
+        course_index: tokio::sync::RwLock::new(None),
+    });
+    // Load the parts index now, so the first visitor does not wait for it,
+    // and reload it every half hour to pick up newly stored courses.
+    let indexer = shared_state.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(30 * 60));
+        loop {
+            tick.tick().await;
+            api::index::refresh_index(&indexer).await;
+        }
     });
 
     let cors = CorsLayer::new()

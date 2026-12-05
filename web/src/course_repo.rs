@@ -6,7 +6,9 @@ use serde::Serialize;
 use murmelbahn_lib::app::BillOfMaterials as AppBillOfMaterials;
 use murmelbahn_lib::app::course::SavedCourse;
 use murmelbahn_lib::common::CourseCode;
-use murmelbahn_lib::physical::{BillOfMaterials as PhysicalBillOfMaterials, Inventory, SetRepo};
+use murmelbahn_lib::physical::{
+    BillOfMaterials as PhysicalBillOfMaterials, CourseIndex, Inventory, SetRepo,
+};
 use snafu::{ResultExt, Snafu};
 use sqlx::{Pool, Postgres, Row};
 use tracing::{debug, info};
@@ -122,6 +124,31 @@ impl CourseRepo {
                 Err(err).context(DownloadSnafu)?
             }
         }
+    }
+
+    /// Reads every stored course into a parts index.
+    pub async fn load_index(&self) -> Result<CourseIndex, Error> {
+        let rows: Vec<(String, Vec<u8>)> =
+            sqlx::query_as("SELECT code, serialized_bytes FROM courses ORDER BY created_at")
+                .fetch_all(&self.db)
+                .await
+                .context(DatabaseSnafu)?;
+        let index = tokio::task::spawn_blocking(move || {
+            let mut index = CourseIndex::default();
+            for (code, bytes) in rows {
+                match SavedCourse::from_bytes(&bytes) {
+                    Ok(course) => {
+                        index.add(&code, course);
+                    }
+                    Err(e) => info!("Skipping course '{code}' in the parts index: {e}"),
+                }
+            }
+            index
+        })
+        .await
+        .expect("index task does not panic");
+        info!("Parts index holds {} courses", index.len());
+        Ok(index)
     }
 
     /// This checks all courses in the database against the inventory provided and returns all those

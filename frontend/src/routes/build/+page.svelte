@@ -1,90 +1,521 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
-  let { data, form } = $props();
-  const STORAGE_KEY = 'mb_inventory';
+  import { onMount } from 'svelte';
+  import {
+    bestNextSets,
+    checkAll,
+    emptyInventory,
+    loadInventory,
+    parseInventory,
+    partLabel,
+    saveInventory,
+    totalParts,
+    type CourseIndex,
+    type Inventory
+  } from '$lib/inventory';
 
-  let formEl: HTMLFormElement;
+  let { data } = $props();
 
-  function restore() {
-    if (typeof localStorage === 'undefined') return;
-    let saved: Record<string, number>;
-    try {
-      saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Record<string, number>;
-    } catch {
-      saved = {};
-    }
-    for (const input of formEl.querySelectorAll<HTMLInputElement>('input[type="number"]')) {
-      if (saved[input.name] != null) input.value = String(saved[input.name]);
-    }
-  }
+  const MAX_MISSING = 3;
+  let inv = $state<Inventory>(emptyInventory());
+  let loaded = $state(false);
+  let index = $state<CourseIndex | null>(null);
+  let indexError = $state(false);
+  let filter = $state('');
+  let tab = $state<'buildable' | 'almost' | 'next'>('buildable');
+  let importError = $state('');
 
-  function save() {
-    if (typeof localStorage === 'undefined') return;
-    const sets: Record<string, number> = {};
-    for (const input of formEl.querySelectorAll<HTMLInputElement>('input[type="number"]')) {
-      const n = parseInt(input.value, 10);
-      if (Number.isFinite(n) && n > 0) sets[input.name] = n;
-    }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(sets));
-  }
+  const contents = $derived(Object.fromEntries(data.sets.map((s) => [s.id, s.content])));
+  const names = $derived(Object.fromEntries(data.sets.map((s) => [s.id, s.name])));
+  const have = $derived(totalParts(inv, contents));
+  const ownedPieces = $derived(Object.values(have).reduce((a, b) => a + b, 0));
+  const ownedBoxes = $derived(Object.values(inv.sets).reduce((a, b) => a + b, 0));
+  const result = $derived(index ? checkAll(have, index, MAX_MISSING) : null);
+  const next = $derived(index && ownedBoxes > 0 ? bestNextSets(inv, contents, index, 6) : []);
+  const allParts = $derived(
+    [...new Set(data.sets.flatMap((s) => Object.keys(s.content)))].sort((a, b) =>
+      partLabel(a).localeCompare(partLabel(b))
+    )
+  );
+  // Starter sets first, since nearly everyone owns one. The order is fixed
+  // when the page loads so rows do not jump while counting.
+  const rank = (id: string) => (id.includes('starter') ? 0 : id.startsWith('action') ? 2 : 1);
+  let order = $state<string[]>([]);
+  const shown = $derived(
+    [...data.sets]
+      .sort(
+        (a, b) =>
+          order.indexOf(a.id) - order.indexOf(b.id) ||
+          rank(a.id) - rank(b.id) ||
+          a.name.localeCompare(b.name)
+      )
+      .filter((s) => {
+        const q = filter.trim().toLowerCase();
+        return !q || s.name.toLowerCase().includes(q) || s.german?.toLowerCase().includes(q);
+      })
+  );
+  let newPart = $state('');
+
+  onMount(() => {
+    inv = loadInventory();
+    loaded = true;
+    // Boxes already owned go to the top.
+    order = [
+      ...Object.keys(inv.sets),
+      ...data.sets.map((s) => s.id).filter((id) => !(id in inv.sets))
+    ];
+    fetch('/api/courses/index')
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((j: CourseIndex) => (index = j))
+      .catch(() => (indexError = true));
+  });
 
   $effect(() => {
-    restore();
+    if (loaded) saveInventory($state.snapshot(inv));
   });
+
+  function setCount(id: string, n: number) {
+    const sets = { ...inv.sets };
+    if (n > 0) sets[id] = n;
+    else delete sets[id];
+    inv = { ...inv, sets };
+  }
+
+  function correct(part: string, n: number) {
+    const corrections = { ...inv.corrections };
+    if (n !== 0) corrections[part] = n;
+    else delete corrections[part];
+    inv = { ...inv, corrections };
+  }
+
+  function exportFile() {
+    const blob = new Blob([JSON.stringify(inv, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'gravitrax-inventory.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  async function importFile(e: Event) {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    try {
+      inv = parseInventory(JSON.parse(await file.text()));
+      importError = '';
+    } catch {
+      importError = 'That file is not an inventory export.';
+    }
+  }
 </script>
 
-<h1 class="text-2xl font-bold">What can I build?</h1>
-<p class="text-base-content/70 mt-1">
-  Enter how many of each set you own, then submit. Tracks you can build are listed below.
-</p>
+<header class="intro">
+  <p class="kicker">My boxes</p>
+  <h1>What can I build?</h1>
+  <p class="lead">
+    Count the boxes you own. Every saved course you can build shows up on the right, and so do the
+    ones a few pieces short. Your list stays in this browser.
+  </p>
+</header>
 
-<form
-  bind:this={formEl}
-  method="post"
-  use:enhance
-  oninput={save}
-  onreset={() => localStorage.removeItem(STORAGE_KEY)}
-  class="mt-6"
->
-  <div class="grid gap-x-8 gap-y-1 sm:grid-cols-2">
-    {#each data.sets as set (set.id)}
-      <label class="flex items-center gap-3 py-1">
-        <span class="flex-1 text-sm">{set.name}</span>
-        <input
-          type="number"
-          name={set.id}
-          min="0"
-          value="0"
-          inputmode="numeric"
-          class="input input-bordered input-sm w-20 font-mono"
-        />
+<div class="layout">
+  <section class="boxes" aria-labelledby="boxes-title">
+    <div class="boxes-head">
+      <h2 id="boxes-title">Boxes</h2>
+      <p class="summary">
+        {ownedBoxes}
+        {ownedBoxes === 1 ? 'box' : 'boxes'}, {ownedPieces} pieces
+      </p>
+    </div>
+    <label class="search">
+      <span class="sr-only">Find a box</span>
+      <input type="search" placeholder="Find a box" bind:value={filter} />
+    </label>
+    <ul class="set-list">
+      {#each shown as s (s.id)}
+        {@const n = inv.sets[s.id] ?? 0}
+        <li class:owned={n > 0}>
+          <div class="set-name">
+            <span>{s.name}</span>
+            <small>{s.pieces} pieces</small>
+          </div>
+          <div class="stepper" role="group" aria-label={`How many of ${s.name}`}>
+            <button
+              type="button"
+              aria-label={`One less ${s.name}`}
+              disabled={n === 0}
+              onclick={() => setCount(s.id, n - 1)}>−</button
+            >
+            <output aria-live="polite">{n}</output>
+            <button type="button" aria-label={`One more ${s.name}`} onclick={() => setCount(s.id, n + 1)}
+              >+</button
+            >
+          </div>
+        </li>
+      {:else}
+        <li class="empty">No box matches “{filter}”.</li>
+      {/each}
+    </ul>
+
+    <details class="corrections">
+      <summary>Lost or extra pieces</summary>
+      <p>Adjust single pieces on top of your boxes, for example a lost curve or a second cannon.</p>
+      {#each Object.entries(inv.corrections) as [part, n] (part)}
+        <div class="correction">
+          <span>{partLabel(part)}</span>
+          <div class="stepper" role="group" aria-label={`Correction for ${partLabel(part)}`}>
+            <button type="button" aria-label="One fewer" onclick={() => correct(part, n - 1)}>−</button>
+            <output>{n > 0 ? `+${n}` : n}</output>
+            <button type="button" aria-label="One more" onclick={() => correct(part, n + 1)}>+</button>
+          </div>
+        </div>
+      {/each}
+      <div class="add-part">
+        <label>
+          <span class="sr-only">Piece</span>
+          <select bind:value={newPart}>
+            <option value="">Choose a piece…</option>
+            {#each allParts.filter((p) => !(p in inv.corrections)) as p (p)}
+              <option value={p}>{partLabel(p)}</option>
+            {/each}
+          </select>
+        </label>
+        <button
+          type="button"
+          disabled={!newPart}
+          onclick={() => {
+            correct(newPart, 1);
+            newPart = '';
+          }}>Add</button
+        >
+      </div>
+    </details>
+
+    <div class="file-actions">
+      <button type="button" onclick={exportFile}>Export list</button>
+      <label class="import">
+        Import list
+        <input type="file" accept="application/json,.json" onchange={importFile} />
       </label>
-    {/each}
-  </div>
-  <div class="mt-4 flex gap-2">
-    <button type="submit" class="btn btn-primary">Show buildable courses</button>
-    <button type="reset" class="btn btn-ghost">Reset</button>
-  </div>
-</form>
+      {#if ownedBoxes > 0}
+        <button type="button" class="quiet" onclick={() => (inv = emptyInventory())}>Clear</button>
+      {/if}
+    </div>
+    {#if importError}<p class="error" role="alert">{importError}</p>{/if}
+  </section>
 
-{#if form?.courses}
-  <section class="mt-8">
-    <h2 class="text-xl font-semibold">Buildable courses ({form.courses.length})</h2>
-    {#if form.courses.length === 0}
-      <p>No courses in the database can be built with that inventory yet.</p>
+  <section class="results" aria-labelledby="results-title" aria-live="polite">
+    <h2 id="results-title" class="sr-only">Courses</h2>
+    {#if indexError}
+      <p class="notice">The course list could not be loaded. Try again in a minute.</p>
+    {:else if !index || !result}
+      <p class="notice">Loading the saved courses…</p>
+    {:else if ownedBoxes === 0 && Object.keys(inv.corrections).length === 0}
+      <div class="big-number">
+        <strong>{index.courses.length}</strong>
+        <span>saved courses to check. Add your first box on the left.</span>
+      </div>
     {:else}
-      <ul class="mt-2 columns-1 sm:columns-2">
-        {#each form.courses as course (course.course_code)}
-          <li class="py-1">
-            <a class="link" href={`/course/${course.course_code}`}>
-              {course.title.trim() || course.course_code}
-            </a>
-            {#if course.title.trim()}
-              <span class="text-base-content/50 font-mono text-xs">{course.course_code}</span>
-            {/if}
-          </li>
-        {/each}
-      </ul>
+      <div class="big-number">
+        <strong>{result.buildable.length}</strong>
+        <span>of {index.courses.length} saved courses you can build right now</span>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Course lists">
+        <button role="tab" aria-selected={tab === 'buildable'} onclick={() => (tab = 'buildable')}
+          >Buildable <span>{result.buildable.length}</span></button
+        >
+        <button role="tab" aria-selected={tab === 'almost'} onclick={() => (tab = 'almost')}
+          >A few pieces short <span>{result.almost.length}</span></button
+        >
+        <button role="tab" aria-selected={tab === 'next'} onclick={() => (tab = 'next')}
+          >Next box</button
+        >
+      </div>
+
+      {#if tab === 'buildable'}
+        {#if result.buildable.length === 0}
+          <p class="notice">
+            Nothing yet. Have a look at the courses a few pieces short, or which box opens up the most.
+          </p>
+        {:else}
+          <ul class="courses">
+            {#each result.buildable.slice(0, 200) as c (c.course.code)}
+              <li>
+                <a href={`/course/${c.course.code}`}>{c.course.title || c.course.code}</a>
+                <small>{c.course.code} · {c.course.pieces} pieces</small>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {:else if tab === 'almost'}
+        {#if result.almost.length === 0}
+          <p class="notice">No course is up to {MAX_MISSING} pieces short.</p>
+        {:else}
+          <ul class="courses">
+            {#each result.almost.slice(0, 200) as c (c.course.code)}
+              <li>
+                <a href={`/course/${c.course.code}`}>{c.course.title || c.course.code}</a>
+                <small>{c.course.code} · {c.course.pieces} pieces</small>
+                <span class="missing">
+                  Missing:
+                  {c.missing.map(([p, n]) => `${n}× ${partLabel(p)}`).join(', ')}
+                </span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {:else if next.length === 0}
+        <p class="notice">No single extra box makes another saved course buildable.</p>
+      {:else}
+        <ol class="courses">
+          {#each next as n (n.id)}
+            <li>
+              <strong>{names[n.id]}</strong>
+              <small
+                >{n.gained} more {n.gained === 1 ? 'course' : 'courses'} buildable{inv.sets[n.id]
+                  ? ', as an extra copy'
+                  : ''}</small
+              >
+            </li>
+          {/each}
+        </ol>
+      {/if}
     {/if}
   </section>
-{/if}
+</div>
+
+<style>
+  .intro {
+    max-width: 44rem;
+  }
+  .kicker {
+    margin: 0;
+    color: var(--color-brass);
+    font: 600 0.85rem var(--font-display);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 0.2rem 0 0.4rem;
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    line-height: 1;
+  }
+  .lead {
+    color: var(--color-muted);
+    margin: 0;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 1.5rem;
+    margin-top: 1.75rem;
+    align-items: start;
+  }
+  h2 {
+    font-size: 1.4rem;
+    margin: 0;
+  }
+  .boxes,
+  .results {
+    background: rgb(0 0 0 / 0.16);
+    border-radius: 0.9rem;
+    padding: 1rem 1.1rem;
+  }
+  .results {
+    position: sticky;
+    top: 1rem;
+  }
+  .boxes-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .summary {
+    margin: 0;
+    color: var(--color-muted);
+  }
+  .search input,
+  .add-part select {
+    width: 100%;
+    margin-top: 0.75rem;
+    padding: 0.6rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid rgb(243 237 224 / 0.25);
+    background: rgb(0 0 0 / 0.2);
+    color: var(--color-ivory);
+    min-height: 44px;
+  }
+  .set-list {
+    list-style: none;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+  .set-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.45rem 0.4rem;
+    border-bottom: 1px solid rgb(243 237 224 / 0.08);
+  }
+  .set-list li.owned .set-name span {
+    color: var(--color-brass);
+    font-weight: 600;
+  }
+  .set-name {
+    display: grid;
+  }
+  .set-name small,
+  .courses small {
+    color: var(--color-muted);
+  }
+  .stepper {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+  }
+  .stepper button {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid rgb(243 237 224 / 0.3);
+    background: transparent;
+    color: var(--color-ivory);
+    font-size: 1.3rem;
+    cursor: pointer;
+  }
+  .stepper button:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+  .stepper output {
+    min-width: 2ch;
+    text-align: center;
+    font-weight: 600;
+  }
+  .corrections {
+    margin-top: 1rem;
+  }
+  .corrections summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .corrections p {
+    color: var(--color-muted);
+    font-size: 0.9rem;
+  }
+  .correction {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .add-part {
+    display: flex;
+    gap: 0.5rem;
+    align-items: end;
+  }
+  .add-part label {
+    flex: 1;
+  }
+  .file-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+  .file-actions button,
+  .import,
+  .add-part button,
+  .tabs button {
+    font: 600 0.95rem var(--font-display);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    min-height: 44px;
+    padding: 0 1rem;
+    border-radius: 999px;
+    border: 1px solid rgb(243 237 224 / 0.3);
+    background: transparent;
+    color: var(--color-ivory);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+  }
+  .import input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+  .import:focus-within {
+    outline: 3px solid var(--color-brass);
+  }
+  .quiet {
+    border-color: transparent !important;
+    color: var(--color-muted) !important;
+  }
+  .error {
+    color: #ff9b8f;
+  }
+  .big-number {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .big-number strong {
+    font: 700 clamp(3rem, 8vw, 4.5rem) / 1 var(--font-display);
+    color: var(--color-marble);
+  }
+  .big-number span {
+    color: var(--color-muted);
+    max-width: 18rem;
+  }
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 1rem 0 0.5rem;
+  }
+  .tabs button[aria-selected='true'] {
+    background: var(--color-ivory);
+    color: var(--color-felt);
+  }
+  .tabs button span {
+    margin-left: 0.4rem;
+    opacity: 0.7;
+  }
+  .courses {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-height: 62vh;
+    overflow-y: auto;
+  }
+  .courses li {
+    display: grid;
+    padding: 0.55rem 0.2rem;
+    border-bottom: 1px solid rgb(243 237 224 / 0.08);
+  }
+  .courses a {
+    color: var(--color-ivory);
+    font-weight: 600;
+  }
+  .missing {
+    color: var(--color-brass);
+    font-size: 0.9rem;
+  }
+  .notice {
+    color: var(--color-muted);
+  }
+  @media (max-width: 860px) {
+    .layout {
+      grid-template-columns: 1fr;
+    }
+    .results {
+      position: static;
+    }
+  }
+</style>

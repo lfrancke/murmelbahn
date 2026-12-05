@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import {
+  bestNextSets,
+  checkAll,
+  parseInventory,
+  totalParts,
+  type CourseIndex,
+  type Inventory
+} from './inventory';
+
+const sets = {
+  starter: { Curve: 10, Starter: 1, StraightSmall: 4 },
+  extra: { Curve: 6, Cannon: 1 }
+};
+
+const index: CourseIndex = {
+  version: 1,
+  courses: [
+    { code: 'AAA', title: 'Small', pieces: 5, parts: { Curve: 4, Starter: 1 } },
+    { code: 'BBB', title: 'Cannon', pieces: 14, parts: { Curve: 12, Starter: 1, Cannon: 1 } },
+    { code: 'CCC', title: 'Long', pieces: 15, parts: { Curve: 10, StraightSmall: 5 } }
+  ]
+};
+
+describe('inventory', () => {
+  it('reads the earlier set-only format', () => {
+    expect(parseInventory({ starter: 2, extra: 0 })).toEqual({
+      version: 1,
+      sets: { starter: 2 },
+      corrections: {}
+    });
+  });
+
+  it('adds corrections on top of the sets and never goes below zero', () => {
+    const inv: Inventory = {
+      version: 1,
+      sets: { starter: 1 },
+      corrections: { Curve: -2, Starter: -5 }
+    };
+    expect(totalParts(inv, sets)).toEqual({ Curve: 8, Starter: 0, StraightSmall: 4 });
+  });
+
+  it('lists buildable courses and what the others miss', () => {
+    const have = totalParts({ version: 1, sets: { starter: 1 }, corrections: {} }, sets);
+    const { buildable, almost } = checkAll(have, index, 3);
+    expect(buildable.map((c) => c.course.code)).toEqual(['AAA']);
+    expect(almost.map((c) => [c.course.code, c.missingTotal])).toEqual([
+      ['CCC', 1],
+      ['BBB', 3]
+    ]);
+    expect(almost[0].missing).toEqual([['StraightSmall', 1]]);
+  });
+
+  it('finds the set that unlocks the most courses', () => {
+    const inv: Inventory = { version: 1, sets: { starter: 1 }, corrections: {} };
+    expect(bestNextSets(inv, sets, index, 3)).toEqual([
+      { id: 'starter', gained: 1 },
+      { id: 'extra', gained: 1 }
+    ]);
+  });
+});

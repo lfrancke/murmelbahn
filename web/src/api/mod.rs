@@ -1,5 +1,6 @@
 mod buildable;
 mod course;
+pub mod index;
 mod set;
 
 use crate::AppState;
@@ -26,6 +27,7 @@ pub fn router(state: Arc<AppState>) -> Router {
 
     Router::new()
         .route("/buildable", post(buildable))
+        .route("/courses/index", get(index::course_index))
         .with_state(state)
         .nest("/course", course_routes)
         .nest("/set", set_routes)
