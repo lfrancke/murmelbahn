@@ -422,16 +422,41 @@ function addMechanism(
   const put = (geo: THREE.BufferGeometry, m: THREE.Material, dy = 0) =>
     batch.add(geo, m, at(x, y + dy, z));
   const y = base + top;
+  // Open shapes need both faces drawn, or the near wall disappears and only
+  // the inside of the far wall shows.
+  const shell = mats.standard(lighten(colour, 0.25), { roughness: 0.35, side: THREE.DoubleSide });
+  const rim = (radius: number, dy: number) =>
+    put(new THREE.TorusGeometry(radius, 0.07, 8, 32).rotateX(Math.PI / 2), mat, dy);
+  /** An open vessel standing on the tile, `closed` adding a floor. */
+  const vessel = (rTop: number, rBottom: number, h: number, closed: boolean) => {
+    put(new THREE.CylinderGeometry(rTop, rBottom, h, 28, 1, true), shell, h / 2);
+    rim(rTop, h);
+    if (closed) put(new THREE.CircleGeometry(rBottom, 28).rotateX(-Math.PI / 2), shell, 0.01);
+  };
 
   if (/Cannon/.test(kind)) {
     const vertical = kind.startsWith('Vertical');
-    const tube = new THREE.CylinderGeometry(0.55, 0.62, vertical ? 2.4 : 1.2, 18, 1, true);
-    if (!vertical) tube.rotateZ(Math.PI / 2);
-    put(tube, mat, vertical ? 1.2 : 0.6);
-    return y + (vertical ? 2.4 : 1.2);
+    const length = vertical ? 2.4 : 1.2;
+    const tube = new THREE.CylinderGeometry(0.55, 0.62, length, 18, 1, true);
+    const ends = [
+      new THREE.TorusGeometry(0.55, 0.07, 8, 24),
+      new THREE.TorusGeometry(0.62, 0.07, 8, 24)
+    ];
+    if (vertical) {
+      ends[0].rotateX(Math.PI / 2).translate(0, length / 2, 0);
+      ends[1].rotateX(Math.PI / 2).translate(0, -length / 2, 0);
+    } else {
+      tube.rotateZ(Math.PI / 2);
+      ends[0].rotateY(Math.PI / 2).translate(length / 2, 0, 0);
+      ends[1].rotateY(Math.PI / 2).translate(-length / 2, 0, 0);
+    }
+    const centre = vertical ? length / 2 : 0.6;
+    put(tube, shell, centre);
+    for (const e of ends) put(e, mat, centre);
+    return y + length;
   }
   if (kind === 'Volcano') {
-    put(new THREE.CylinderGeometry(0.45, 1.5, 1.4, 20, 1, true), mat, 0.7);
+    vessel(0.45, 1.5, 1.4, false);
     return y + 1.4;
   }
   if (/^(LiftSmall|LiftLarge|Elevator)/.test(kind)) {
@@ -446,11 +471,23 @@ function addMechanism(
     return y + 0.8;
   }
   if (kind === 'Splash' || /^Goal|KstFinish/.test(kind)) {
-    put(new THREE.CylinderGeometry(1.5, 0.9, 0.5, 28, 1, true), mat, 0.25);
+    vessel(1.5, 0.9, 0.5, true);
+    if (kind === 'Splash') {
+      // The splash holds three marbles, knocked out through sides 0, 2 and 4.
+      const marble = mats.standard(0xd9dee2, { roughness: 0.15, metalness: 0.6 });
+      for (let i = 0; i < 3; i++) {
+        const a = (i * 2 * Math.PI) / 3 + Math.PI / 6;
+        batch.add(
+          new THREE.SphereGeometry(0.34, 16, 10),
+          marble,
+          at(x + Math.cos(a) * 0.5, y + 0.36, z + Math.sin(a) * 0.5)
+        );
+      }
+    }
     return y + 0.5;
   }
   if (/^(Catch|Drop|Cascade|ThreeEntranceFunnel|Funnel|KstMultiCatch|KstGtDrop)/.test(kind)) {
-    put(new THREE.CylinderGeometry(1.25, 0.45, 0.9, 24, 1, true), mat, 0.45);
+    vessel(1.25, 0.45, 0.9, false);
     return y + 0.9;
   }
   if (/Spiral|Helix|ScrewSmall|ScrewMedium|ScrewLarge/.test(kind)) {
