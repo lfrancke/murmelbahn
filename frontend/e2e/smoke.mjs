@@ -68,8 +68,8 @@ await server.init({ env: process.env });
 const rendered = [];
 
 /** Renders a route to a file whose relative asset paths resolve under build/client. */
-async function render(route, name) {
-  const res = await server.respond(new Request(`http://localhost${route}`), {
+async function render(route, name, headers = {}) {
+  const res = await server.respond(new Request(`http://localhost${route}`, { headers }), {
     getClientAddress: () => '127.0.0.1'
   });
   if (res.status !== 200) throw new Error(`${route} rendered with status ${res.status}`);
@@ -235,6 +235,35 @@ await bothWidths(
     );
   }
 );
+
+console.log('German');
+{
+  const de = { cookie: 'lang=de' };
+  await bothWidths('home de', await render('/', 'home-de', de), {}, async (page, width) => {
+    if (width !== 1440) return;
+    const lang = await page.evaluate(() => document.documentElement.lang);
+    check('home de: html lang is de', lang === 'de', lang);
+    const h1 = await text(page, 'h1');
+    check('home de: German headline', /Jede gespeicherte Bahn/.test(h1), h1);
+    const nav = await text(page, 'header nav');
+    check('home de: German navigation', /Was kann ich bauen\?/.test(nav), nav.slice(0, 120));
+  });
+  await bothWidths(
+    'course de',
+    await render('/course/TESTFINISH', 'finish-de', de),
+    {},
+    async (page, width) => {
+      if (width !== 1440) return;
+      const status = await text(page, '.route-status');
+      check('course de: German status line', /In unserer Simulation/.test(status), status);
+      const steps = await text(page, '#build');
+      check('course de: German build steps', /Schritt 1 von/.test(steps), steps.slice(0, 120));
+    }
+  );
+  const accept = await render('/', 'home-accept', { 'accept-language': 'de-DE,de;q=0.9' });
+  const html = readFileSync(accept, 'utf8');
+  check('Accept-Language de renders German', html.includes('<html lang="de"'));
+}
 
 console.log('build steps');
 {
