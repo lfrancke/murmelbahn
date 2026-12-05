@@ -17,7 +17,7 @@ import {
   sideDirection,
   worldSide
 } from './geometry';
-import type { Scene, SceneResponse, SceneTile } from './types';
+import type { Scene, SceneExit, SceneResponse, SceneTile } from './types';
 import { COLOURS, FAMILY_COLOURS, MARBLE_COLOURS } from './palette';
 import { pieceLabel } from './names';
 import type { BuildStep } from './steps';
@@ -465,7 +465,10 @@ function addTile(scene: Scene, tile: SceneTile, mats: Materials, batch: Batch): 
     batch.add(ribbon(lip, 0.07, -GROOVE_WIDTH / 2), lipMat, undefined, false);
   };
   const paired = new Set<number>();
-  for (const [a, b] of scene.grooves[tile.kind] ?? []) {
+  // A mixer's paths run from its top entrances down through the turning part,
+  // not across the tile, so only its low exits get grooves (as spokes).
+  const pairs = tile.kind.startsWith('Mixer') ? [] : (scene.grooves[tile.kind] ?? []);
+  for (const [a, b] of pairs) {
     paired.add(a);
     paired.add(b);
     const pa = exitPoint(tile.cell, worldSide(a, tile.rotation), y);
@@ -483,7 +486,7 @@ function addTile(scene: Scene, tile: SceneTile, mats: Materials, batch: Batch): 
     batch.add(cup, grooveMat, at(cx, y + 0.003, cz), false);
   }
 
-  const feature = addMechanism(tile, fam, cx, cz, base, top, high, colour, mats, batch);
+  const feature = addMechanism(tile, exits, fam, cx, cz, base, top, high, colour, mats, batch);
   return Math.max(top, feature - base);
 }
 
@@ -493,6 +496,7 @@ function addTile(scene: Scene, tile: SceneTile, mats: Materials, batch: Batch): 
  */
 function addMechanism(
   tile: SceneTile,
+  exits: SceneExit[],
   fam: string,
   x: number,
   z: number,
@@ -666,7 +670,35 @@ function addMechanism(
     put(new THREE.CylinderGeometry(0.3, 0.3, rise, 10), dark, rise / 2);
     return y + rise;
   }
-  if (/^(Turntable|Mixer|Carousel)/.test(kind)) {
+  if (kind.startsWith('Mixer')) {
+    // Two parts: a top ring with an entrance chute towards each high exit,
+    // on a post over the turning part that hands marbles to the low exits.
+    const topY = Math.max(base + high - 0.25 - y, 1.8);
+    const post = new THREE.CylinderGeometry(0.45, 0.55, topY, 12);
+    put(post, dark, topY / 2);
+    const turner = new THREE.CylinderGeometry(1.25, 1.35, 0.18, 24);
+    put(turner, mat, 0.09);
+    const pointer = new THREE.BoxGeometry(1.1, 0.12, 0.35);
+    pointer.translate(0.7, 0.24, 0);
+    put(pointer, dark);
+    const ring = new THREE.CylinderGeometry(1.45, 0.9, 0.45, 24, 1, true);
+    put(
+      ring,
+      mats.standard(lighten(colour, 0.25), { roughness: 0.35, side: THREE.DoubleSide }),
+      topY + 0.2
+    );
+    const sides = [...new Set(exits.filter((e) => e.height > 1).map((e) => e.side))];
+    for (const local of sides) {
+      const [dx, dz] = sideDirection(worldSide(local, tile.rotation));
+      const chute = new THREE.BoxGeometry(1.0, 0.12, 0.55);
+      const m = new THREE.Matrix4()
+        .makeTranslation(x + dx * 1.75, y + topY + 0.05, z + dz * 1.75)
+        .multiply(new THREE.Matrix4().makeRotationY(-Math.atan2(dz, dx)));
+      batch.add(chute, mat, m);
+    }
+    return y + topY + 0.45;
+  }
+  if (/^(Turntable|Carousel)/.test(kind)) {
     const h = Math.max(base + high + 0.1 - y, 0.6);
     put(new THREE.CylinderGeometry(1.0, 1.2, h, 24), mat, h / 2);
     put(new THREE.TorusGeometry(1.25, 0.1, 8, 32).rotateX(Math.PI / 2), dark, h);
