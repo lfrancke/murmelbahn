@@ -1345,6 +1345,19 @@ mod tests {
         assert_eq!(second.steps.last().map(|s| s.tile), Some(1));
     }
 
+    #[test]
+    fn a_marble_rides_through_a_loop_either_way() {
+        for rotation in [0, 3] {
+            let b = board(vec![
+                tile(TileKind::Starter, (0, 0), 0, 4),
+                tile(TileKind::Loop, (0, -1), rotation, 3),
+                tile(TileKind::GoalRail, (0, -2), 3, 2),
+            ]);
+            let run = roll(&b, Catalogue::shared(), 0, 0, &mut HashMap::new());
+            assert_eq!(run.outcome, Outcome::Finished, "rotation {rotation}");
+        }
+    }
+
     /// A starter whose first outlet takes the long way round and whose last
     /// takes the short way, both into a 3 Way that feeds a flip. The flip
     /// lifts only the first marble to arrive to the goal rail above.
