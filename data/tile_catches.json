@@ -234,5 +234,113 @@
       "lowest": -2.0,
       "unfold": "first"
     }
+  },
+  "KstMultiCatchDrop": {
+    "transitions": [
+      {
+        "from": 0,
+        "to": "M"
+      },
+      {
+        "from": 1,
+        "to": "M"
+      },
+      {
+        "from": 2,
+        "to": "M"
+      },
+      {
+        "from": 3,
+        "to": "M"
+      },
+      {
+        "from": 4,
+        "to": "M"
+      },
+      {
+        "from": 5,
+        "to": "M"
+      },
+      {
+        "from": "M",
+        "to": "M"
+      }
+    ]
+  },
+  "KstGtDrop": {
+    "transitions": [
+      {
+        "from": 1,
+        "to": "M"
+      },
+      {
+        "from": 3,
+        "to": "M"
+      },
+      {
+        "from": 5,
+        "to": "M"
+      },
+      {
+        "from": "M",
+        "to": "M"
+      }
+    ]
+  },
+  "KstMultiCatcher": {
+    "transitions": [
+      {
+        "from": "M",
+        "to": 3
+      }
+    ]
+  },
+  "KstCurveCatch": {
+    "transitions": [
+      {
+        "from": 1,
+        "to": 2
+      },
+      {
+        "from": 2,
+        "to": 1
+      },
+      {
+        "from": 3,
+        "to": 5
+      },
+      {
+        "from": 5,
+        "to": 3
+      },
+      {
+        "from": "M",
+        "to": 0
+      }
+    ]
+  },
+  "Kst180Catch6060": {
+    "transitions": [
+      {
+        "from": 1,
+        "to": 2
+      },
+      {
+        "from": 2,
+        "to": 1
+      },
+      {
+        "from": 4,
+        "to": 5
+      },
+      {
+        "from": 5,
+        "to": 4
+      },
+      {
+        "from": "M",
+        "to": 0
+      }
+    ]
   }
 }

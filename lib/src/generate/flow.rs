@@ -94,6 +94,12 @@ pub const MAX_STEP_DOWN: i32 = 4;
 /// way the lifted marble leaves, in world units.
 const LIFT_RAIL_TOLERANCE: f32 = 0.6;
 
+/// How far a rail end may sit from the exit a marble leaves through and
+/// still be the rail it takes, in world units. Rail ends sit exactly at
+/// their exit's height; one much higher or lower on the same side belongs to
+/// another piece in the cell.
+const RAIL_END_TOLERANCE: f32 = 0.3;
+
 /// Slack for comparing exit heights, in world units.
 const STEP_TOLERANCE: f32 = 0.1;
 
@@ -569,7 +575,11 @@ impl Marble {
             t.cell,
             side,
             exit_height,
-            lifted.map(|_| LIFT_RAIL_TOLERANCE),
+            Some(if lifted.is_some() {
+                LIFT_RAIL_TOLERANCE
+            } else {
+                RAIL_END_TOLERANCE
+            }),
         );
         let via_rail = link.map(|l| l.to);
         let (cell, in_side) = via_rail.unwrap_or((neighbour(t.cell, side), (side + 3) % 6));
@@ -1429,6 +1439,28 @@ mod tests {
             tiles,
             ..Board::default()
         }
+    }
+
+    #[test]
+    fn a_marble_drops_through_stacked_skytrax_catch_drops_into_a_catch() {
+        // A starter feeds a SkyTrax multi catch drop; the marble falls
+        // through a second one below into a classic catch, which sends it
+        // to a goal basin.
+        let b = board(vec![
+            tile(TileKind::Starter, (0, -1), 1, 10),
+            tile(TileKind::KstMultiCatchDrop, (0, 0), 0, 10),
+            tile(TileKind::KstMultiCatchDrop, (0, 0), 0, 6),
+            tile(TileKind::Catch, (0, 0), 0, 0),
+            tile(TileKind::GoalBasin, (0, -1), 1, 0),
+        ]);
+        let runs = routes(&b, Catalogue::shared());
+        let (_, run) = runs
+            .iter()
+            .find(|(_, r)| r.steps.iter().any(|s| s.tile == 1))
+            .expect("a marble reaches the catch drop");
+        let tiles: Vec<usize> = run.steps.iter().map(|s| s.tile).collect();
+        assert!(tiles.windows(3).any(|w| w == [1, 2, 3]), "{tiles:?}");
+        assert_eq!(run.outcome, Outcome::Finished);
     }
 
     #[test]
