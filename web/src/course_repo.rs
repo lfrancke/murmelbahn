@@ -15,6 +15,8 @@ pub enum Error {
     Download {
         source: murmelbahn_lib::app::download::Error,
     },
+    #[snafu(display("Parts index task failed: {source}"))]
+    IndexTask { source: tokio::task::JoinError },
 }
 
 pub struct CourseRepo {
@@ -130,7 +132,14 @@ impl CourseRepo {
             for (code, bytes) in rows {
                 match SavedCourse::from_bytes(&bytes) {
                     Ok(course) => {
-                        index.add(&code, course);
+                        // The bill of materials walk panics on some malformed
+                        // courses; one such course must not empty the index.
+                        let added = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            index.add(&code, course)
+                        }));
+                        if added.is_err() {
+                            info!("Skipping course '{code}' in the parts index: counting failed");
+                        }
                     }
                     Err(e) => info!("Skipping course '{code}' in the parts index: {e}"),
                 }
@@ -138,7 +147,7 @@ impl CourseRepo {
             index
         })
         .await
-        .expect("index task does not panic");
+        .context(IndexTaskSnafu)?;
         info!("Parts index holds {} courses", index.len());
         Ok(index)
     }

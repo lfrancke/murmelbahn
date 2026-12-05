@@ -31,11 +31,14 @@ COPY --from=node_builder /app/frontend/build ./frontend/build
 COPY --from=node_builder /app/frontend/package.json ./frontend/package.json
 COPY docker/supervisord.conf /etc/supervisord.conf
 
+# ADDRESS_HEADER makes SvelteKit take the visitor's address from Fly's proxy
+# header; the API's rate limits are per visitor.
 ENV BIND_ADDRESS=127.0.0.1:8080 \
     INTERNAL_API=http://127.0.0.1:8080 \
     SETS_DIRECTORY=data/sets \
     HOST=0.0.0.0 \
     PORT=3000 \
+    ADDRESS_HEADER=Fly-Client-IP \
     NODE_ENV=production
 
 EXPOSE 3000
