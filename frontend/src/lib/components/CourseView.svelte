@@ -74,14 +74,13 @@
         {#if route.starts === 0}
           No start piece in this course.
         {:else if route.finished > 0}
-          <span class="dot ok"></span>{route.finished === route.starts
+          <span class="dot ok"></span>{route.finished === 1 && route.starts === 1
             ? 'The marble reaches the finish.'
-            : `${route.finished} of ${route.starts} starts reach the finish.`}
+            : `${route.finished} ${route.finished === 1 ? 'marble reaches' : 'marbles reach'} the finish.`}
         {:else if route.restsIn}
           <span class="dot ok"></span>The marble rolls to the {pieceLabel(route.restsIn)} and stops there.
-        {:else if route.stopsAt}
-          <span class="dot"></span>Marble route shown up to the {pieceLabel(route.stopsAt)}. What
-          happens there is not modelled yet.
+        {:else if route.reason}
+          <span class="dot"></span>{route.reason}
         {/if}
       </p>
     {/if}

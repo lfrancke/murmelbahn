@@ -635,6 +635,8 @@ interface Track {
   points: THREE.Vector3[];
   lengths: number[];
   total: number;
+  /** Distance rolled by other marbles before this one sets off. */
+  delay: number;
 }
 
 export interface HoverInfo {
@@ -786,7 +788,12 @@ export function createCourseView(
 
   // Marbles and their routes
   const tracks: Track[] = [];
+  // A released marble sets off when the marble that freed it arrives.
+  const endsAt: number[] = [];
   data.marbles.forEach((marble, i) => {
+    const by = marble.run.released_by;
+    const delay = by !== null && by !== undefined ? (endsAt[by] ?? 0) : 0;
+    endsAt[i] = delay;
     const path = marblePath(data.scene, marble);
     if (path.length < 2) return;
     const colour = MARBLE_COLOURS[i % MARBLE_COLOURS.length];
@@ -816,7 +823,10 @@ export function createCourseView(
     const lengths = [0];
     for (let k = 1; k < points.length; k++)
       lengths.push(lengths[k - 1] + points[k].distanceTo(points[k - 1]));
-    tracks.push({ mesh, points, lengths, total: lengths[lengths.length - 1] });
+    const total = lengths[lengths.length - 1];
+    endsAt[i] = delay + total;
+    mesh.visible = delay === 0;
+    tracks.push({ mesh, points, lengths, total, delay });
   });
 
   let playing = false;
@@ -827,7 +837,8 @@ export function createCourseView(
 
   const place = () => {
     for (const t of tracks) {
-      const d = Math.min(distance, t.total);
+      t.mesh.visible = distance >= t.delay;
+      const d = Math.max(0, Math.min(distance - t.delay, t.total));
       let k = 1;
       while (k < t.lengths.length - 1 && t.lengths[k] < d) k++;
       const span = t.lengths[k] - t.lengths[k - 1] || 1;
@@ -843,7 +854,7 @@ export function createCourseView(
     last = now;
     let again = false;
     if (playing && tracks.length) {
-      const longest = Math.max(...tracks.map((t) => t.total));
+      const longest = Math.max(...tracks.map((t) => t.delay + t.total));
       if (restartAt) {
         if (now >= restartAt) {
           restartAt = 0;

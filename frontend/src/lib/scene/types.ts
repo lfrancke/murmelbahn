@@ -1,7 +1,7 @@
 // Shape of `GET /api/course/{code}/scene`. Cells are axial `[x, y]`, heights
 // are counts of small stackers unless a field says world units.
 
-export const SCENE_VERSION = 3;
+export const SCENE_VERSION = 5;
 
 export interface SceneExit {
   side: number;
@@ -86,15 +86,33 @@ export interface MarbleStep {
 export type Outcome =
   | 'Finished'
   | 'Rest'
+  | 'Released'
   | 'Lost'
   | 'Blocked'
   | 'Dropped'
   | 'Unmodelled'
   | 'Looped';
 
+/** Serialised `Stop`: unit variants as strings, the others as one-key objects. */
+export type Stop =
+  | 'RailEnd'
+  | 'Fall'
+  | 'Loop'
+  | { NotModelled: { kind: string } }
+  | { NothingAttached: { side: number } }
+  | { HeightMismatch: { side: number } }
+  | { RestBeforeFinish: { kind: string } };
+
 export interface Marble {
   start: number;
-  run: { outcome: Outcome; steps: MarbleStep[] };
+  run: {
+    outcome: Outcome;
+    steps: MarbleStep[];
+    /** Why the marble stops, unless it finishes or comes to rest on purpose. */
+    stop?: Stop | null;
+    /** Index in `marbles` of the run whose marble set this one free. */
+    released_by?: number | null;
+  };
 }
 
 export interface SceneResponse {
