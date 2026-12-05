@@ -125,6 +125,20 @@ pub(crate) const ACTION_TILES: [TileKind; 4] = [
     TileKind::Drop,
 ];
 
+/// Pieces only generator v6 lays between start and finish, besides
+/// [`PATH_TILES`]: straight pieces a marble rolls through.
+pub(crate) const V6_PATH_TILES: [TileKind; 2] = [TileKind::Hammer, TileKind::Loop];
+
+/// Action pieces only generator v6 places, besides [`ACTION_TILES`]: the
+/// lever and the elevator lift the marble, the funnel (`Spiral`) drops it
+/// through a clear layer into a catch like a drop.
+pub(crate) const V6_ACTION_TILES: [TileKind; 3] =
+    [TileKind::Lever, TileKind::Elevator, TileKind::Spiral];
+
+/// Small stackers the elevator lifts a marble: it leaves 5.31 above its
+/// underside, the groove of a neighbour 14 small stackers higher.
+const ELEVATOR_LIFT: i32 = 14;
+
 /// Small stackers a catch stands below the drop above it, as most saved
 /// courses build it.
 const DROP_TO_CATCH: i32 = 7;
@@ -343,6 +357,8 @@ pub(crate) struct Builder<'a> {
     /// Tile a marble entered in the last action placement (the drop of a
     /// drop over a catch, otherwise the placed piece).
     pub entered_tile: usize,
+    /// World side the next path tile placed must have among its exits.
+    pub want_exit: Option<u8>,
 }
 
 impl Builder<'_> {
@@ -493,6 +509,73 @@ impl Builder<'_> {
         });
     }
 
+    /// Puts a large clear layer with its lower edge `height` small stackers
+    /// up around `center`, on the pillars of `LARGE_LAYER_PILLARS[pillars]`,
+    /// if the stock and the free cells allow it.
+    pub(crate) fn add_layer_at(&mut self, center: Cell, height: i32, pillars: usize) -> bool {
+        let cells: Vec<Cell> = LARGE_LAYER_CELLS
+            .iter()
+            .map(|o| (center.0 + o.0, center.1 + o.1))
+            .collect();
+        if height < 1
+            || cells
+                .iter()
+                .any(|c| !self.free(*c) || self.layer_cells.contains_key(c))
+        {
+            return false;
+        }
+        let s = |e: Element| self.stock.get(&e).copied().unwrap_or(0);
+        if s(Element::LargeClearLayer) < 1
+            || s(Element::Stacker) < 3 * (height / 2)
+            || s(Element::StackerSmall) < 3 * (height % 2)
+        {
+            return false;
+        }
+        let taken = self.take(&Element::LargeClearLayer, 1)
+            && self.take(&Element::Stacker, 3 * (height / 2))
+            && self.take(&Element::StackerSmall, 3 * (height % 2));
+        debug_assert!(taken, "stock was checked above");
+        let index = self.layers.len();
+        for c in &cells {
+            self.layer_cells.insert(*c, (index, height + 1));
+        }
+        self.layers.push(PlannedLayer {
+            center,
+            height,
+            pillars: LARGE_LAYER_PILLARS[pillars % 2]
+                .iter()
+                .map(|o| (center.0 + o.0, center.1 + o.1))
+                .collect(),
+        });
+        true
+    }
+
+    /// Takes away the clear layers no tile stands on and gives their
+    /// elements back.
+    pub(crate) fn drop_unused_layers(&mut self) {
+        let used: HashSet<usize> = self.tiles.iter().filter_map(|t| t.layer).collect();
+        let mut remap: HashMap<usize, usize> = HashMap::new();
+        let mut kept = Vec::new();
+        for (i, layer) in std::mem::take(&mut self.layers).into_iter().enumerate() {
+            if used.contains(&i) {
+                remap.insert(i, kept.len());
+                kept.push(layer);
+            } else {
+                self.give_back(&Element::LargeClearLayer, 1);
+                self.give_back(&Element::Stacker, 3 * (layer.height / 2));
+                self.give_back(&Element::StackerSmall, 3 * (layer.height % 2));
+            }
+        }
+        self.layers = kept;
+        self.layer_cells = std::mem::take(&mut self.layer_cells)
+            .into_iter()
+            .filter_map(|(c, (l, h))| remap.get(&l).map(|n| (c, (*n, h))))
+            .collect();
+        for t in &mut self.tiles {
+            t.layer = t.layer.and_then(|l| remap.get(&l).copied());
+        }
+    }
+
     pub(crate) fn free(&self, cell: Cell) -> bool {
         self.board.contains_key(&cell) && !self.taken.contains(&cell)
     }
@@ -543,6 +626,9 @@ impl Builder<'_> {
             if !finishes && sides.len() != outs.len() {
                 continue;
             }
+            if self.want_exit.is_some_and(|w| !sides.contains(&w)) {
+                continue;
+            }
             let stack = height - self.surface(cell);
             if stack < 0 {
                 return None;
@@ -581,8 +667,8 @@ impl Builder<'_> {
     ) -> Option<Vec<Open>> {
         let mut rotations: Vec<i32> = (0..6).collect();
         self.rng.shuffle(&mut rotations);
-        if *kind == TileKind::Drop {
-            return self.place_drop(cell, entry, height, through_rail);
+        if matches!(kind, TileKind::Drop | TileKind::Spiral) {
+            return self.place_drop(cell, kind, entry, height, through_rail);
         }
         let (rotation, height, outs, adjacent_only): (i32, i32, Vec<(u8, i32)>, bool) = match kind {
             // In through local side 0 at groove height, out through side 3
@@ -594,6 +680,27 @@ impl Builder<'_> {
                     height,
                     vec![(world_side(3, rotation), height + CASCADE_LIFT)],
                     true,
+                )
+            }
+            // In through local side 3 at groove height, lifted out through
+            // side 0 to the neighbour as high as a cascade's.
+            TileKind::Lever => {
+                let rotation = (0..6).find(|r| local_side(entry, *r) == 3)?;
+                (
+                    rotation,
+                    height,
+                    vec![(world_side(0, rotation), height + CASCADE_LIFT)],
+                    true,
+                )
+            }
+            // In through local side 3, up the shaft and out through side 2.
+            TileKind::Elevator => {
+                let rotation = (0..6).find(|r| local_side(entry, *r) == 3)?;
+                (
+                    rotation,
+                    height,
+                    vec![(world_side(2, rotation), height + ELEVATOR_LIFT)],
+                    false,
                 )
             }
             // In through one end, a waiting marble shoots out of the other.
@@ -669,6 +776,7 @@ impl Builder<'_> {
     fn place_drop(
         &mut self,
         cell: Cell,
+        kind: &TileKind,
         entry: u8,
         height: i32,
         through_rail: bool,
@@ -682,7 +790,12 @@ impl Builder<'_> {
         if catch_height < 0 {
             return None;
         }
-        let drop_rotation = (0..6).find(|r| local_side(entry, *r) == 0)?;
+        // A drop takes the marble in through local side 0, a funnel through
+        // side 0 or 3.
+        let drop_rotation = (0..6).find(|r| {
+            let local = local_side(entry, *r);
+            local == 0 || (*kind == TileKind::Spiral && local == 3)
+        })?;
         let mut outs: Vec<i32> = (0..6).collect();
         self.rng.shuffle(&mut outs);
         // The catch hands the marble to a free cell outside the layer, not
@@ -693,11 +806,11 @@ impl Builder<'_> {
             let next = (cell.0 + dx, cell.1 + dy);
             side != entry && self.free(next) && self.layer_of(next).is_none()
         })?;
-        if !self.take_tile(&TileKind::Drop, 0, None) {
+        if !self.take_tile(kind, 0, None) {
             return None;
         }
         if !self.take_tile(&TileKind::Catch, catch_height, None) {
-            for e in Element::elements_for_tilekind(&TileKind::Drop) {
+            for e in Element::elements_for_tilekind(kind) {
                 self.give_back(&e, 1);
             }
             return None;
@@ -705,7 +818,7 @@ impl Builder<'_> {
         self.taken.insert(cell);
         self.tiles.push(PlannedTile {
             cell,
-            kind: TileKind::Drop,
+            kind: kind.clone(),
             rotation: drop_rotation,
             height,
             tower: None,
@@ -720,7 +833,7 @@ impl Builder<'_> {
             tower: None,
             layer: None,
         });
-        self.placed(&TileKind::Drop);
+        self.placed(kind);
         self.placed(&TileKind::Catch);
         Some(vec![Open {
             tile: self.tiles.len() - 1,
@@ -826,7 +939,7 @@ impl Builder<'_> {
                 });
             }
         };
-        if ACTION_TILES.contains(kind) {
+        if ACTION_TILES.contains(kind) || V6_ACTION_TILES.contains(kind) {
             let placed = if *kind == TileKind::Splash && (rail.is_some() || drop != 0) {
                 None
             } else {
@@ -958,6 +1071,7 @@ pub(crate) fn new_builder<'a>(
         target_tiles,
         required: required.to_vec(),
         entered_tile: 0,
+        want_exit: None,
     };
     let plates = stock
         .get(&Element::BaseLayer)

@@ -4,9 +4,9 @@
 //!   cargo run --release -p murmelbahn-lib --example gen_bench -- --seeds 50
 //!   (optional: --engine 5|6 --stocks starter,starter_xxl --sizes small,large)
 
-use murmelbahn_lib::generate::{generate_all, v6};
+use murmelbahn_lib::generate::{GeneratedCourse, generate_all, v6};
 use murmelbahn_lib::physical::{BillOfMaterials, Inventory, SetRepo};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -29,6 +29,39 @@ fn plan(size: &str) -> (usize, u64, usize) {
     }
 }
 
+/// Consecutive placed tiles as (kind, kind, height step), the unit the
+/// variety numbers compare courses by.
+fn bigrams(c: &GeneratedCourse) -> HashSet<String> {
+    c.plan
+        .tiles
+        .windows(2)
+        .map(|w| {
+            format!(
+                "{:?}>{:?}{}",
+                w[0].kind,
+                w[1].kind,
+                (w[1].height - w[0].height).clamp(-9, 9)
+            )
+        })
+        .collect()
+}
+
+/// Share of a course's kind trigrams that repeat an earlier one.
+fn repeats(c: &GeneratedCourse) -> f64 {
+    let kinds: Vec<String> = c
+        .plan
+        .tiles
+        .iter()
+        .map(|t| format!("{:?}", t.kind))
+        .collect();
+    let grams: Vec<String> = kinds.windows(3).map(|w| w.join(">")).collect();
+    let distinct: HashSet<&String> = grams.iter().collect();
+    if grams.is_empty() {
+        return 0.0;
+    }
+    1.0 - distinct.len() as f64 / grams.len() as f64
+}
+
 fn main() {
     let seeds: u64 = arg("--seeds", "20").parse().unwrap();
     let engines: Vec<String> = arg("--engine", "5,6")
@@ -44,9 +77,9 @@ fn main() {
     let mut repo = SetRepo::new();
     repo.read_directory(root.join("data/sets")).unwrap();
     println!(
-        "| stock | size | engine | ok | tiles median | tiles max | pieces median | ms median | ms p95 |"
+        "| stock | size | engine | ok | tiles median | tiles max | pieces median | ms median | ms p95 | top median | layers | kinds | rail links | trigram repeats | pairwise distance |"
     );
-    println!("|---|---|---|---|---|---|---|---|---|");
+    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     for stock_name in stocks.split(',') {
         let inventory = Inventory {
             sets: stock_name.split('+').map(|s| (s.to_string(), 1)).collect(),
@@ -59,6 +92,7 @@ fn main() {
                 let mut times = Vec::new();
                 let mut tiles = Vec::new();
                 let mut pieces = Vec::new();
+                let mut best: Vec<GeneratedCourse> = Vec::new();
                 for seed in 0..seeds {
                     let t = Instant::now();
                     let result = if engine == "5" {
@@ -80,9 +114,10 @@ fn main() {
                         }
                     }
                     if let Ok(g) = result {
-                        if let Some(c) = g.courses.first() {
+                        if let Some(c) = g.courses.into_iter().next() {
                             tiles.push(c.plan.tiles.len());
                             pieces.push(c.plan.tiles.len() + c.plan.rails.len());
+                            best.push(c);
                         }
                     }
                 }
@@ -90,14 +125,46 @@ fn main() {
                 tiles.sort_unstable();
                 pieces.sort_unstable();
                 let med = |v: &[usize]| v.get(v.len() / 2).copied().unwrap_or(0);
+                let mut tops: Vec<usize> = best
+                    .iter()
+                    .map(|c| c.plan.tiles.iter().map(|t| t.height).max().unwrap_or(0) as usize)
+                    .collect();
+                tops.sort_unstable();
+                let n = best.len().max(1) as f64;
+                let mean =
+                    |f: &dyn Fn(&GeneratedCourse) -> f64| best.iter().map(f).sum::<f64>() / n;
+                let layers = mean(&|c| c.plan.layers.len() as f64);
+                let kinds = mean(&|c| {
+                    c.plan
+                        .tiles
+                        .iter()
+                        .map(|t| format!("{:?}", t.kind))
+                        .collect::<HashSet<_>>()
+                        .len() as f64
+                });
+                let rail_links =
+                    mean(&|c| c.plan.rails.len() as f64 / (c.plan.tiles.len().max(2) - 1) as f64);
+                let trigram = mean(&repeats);
+                let grams: Vec<HashSet<String>> = best.iter().map(bigrams).collect();
+                let (mut sum, mut pairs) = (0.0, 0);
+                for i in 0..grams.len() {
+                    for j in i + 1..grams.len() {
+                        let inter = grams[i].intersection(&grams[j]).count() as f64;
+                        let union = grams[i].union(&grams[j]).count().max(1) as f64;
+                        sum += 1.0 - inter / union;
+                        pairs += 1;
+                    }
+                }
+                let distance = if pairs > 0 { sum / pairs as f64 } else { 0.0 };
                 println!(
-                    "| {stock_name} | {size} | v{engine} | {}/{seeds} | {} | {} | {} | {:.0} | {:.0} |",
+                    "| {stock_name} | {size} | v{engine} | {}/{seeds} | {} | {} | {} | {:.0} | {:.0} | {} | {layers:.1} | {kinds:.1} | {rail_links:.2} | {trigram:.2} | {distance:.2} |",
                     tiles.len(),
                     med(&tiles),
                     tiles.last().copied().unwrap_or(0),
                     med(&pieces),
                     times[times.len() / 2],
                     times[(times.len() * 95 / 100).min(times.len() - 1)],
+                    med(&tops),
                 );
             }
         }

@@ -31,7 +31,7 @@ pub const GENERATOR_VERSION: u32 = 5;
 
 /// Like [`GENERATOR_VERSION`], for the v6 engine. Its own golden test below
 /// fails when its output changes without a bump.
-pub const V6_VERSION: u32 = 1;
+pub const V6_VERSION: u32 = 2;
 
 /// Most suggestions one request returns.
 const SUGGESTIONS: usize = 3;
@@ -790,9 +790,9 @@ mod tests {
     #[test]
     fn v6_output_matches_its_version() {
         const GOLDEN: [(u32, &str); 3] = [
-            (1, "8d5e80e47ea582e0"),
-            (1, "382167b987d61eda"),
-            (1, "67ec154075d5fdca"),
+            (2, "9ac1710a32f39261"),
+            (2, "a80e5266d990b444"),
+            (2, "4435caa450909221"),
         ];
         let mut cases = [
             params(&[("starter", 1)], &[], 1, Size::Small),

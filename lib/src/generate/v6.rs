@@ -21,10 +21,11 @@ use crate::app::course::Course;
 use crate::app::layer::TileKind;
 use crate::generate::build::{
     ACTION_TILES, Builder, FINISH_TILES, MORE_PLATE_POSITIONS, Open, PATH_TILES, PLATE_POSITIONS,
-    Plan, PlannedTile, Refusal, START_TILES, into_plan, new_builder, to_course,
+    Plan, PlannedTile, Refusal, START_TILES, V6_ACTION_TILES, V6_PATH_TILES, into_plan,
+    new_builder, to_course,
 };
 use crate::generate::catalogue::{Catalogue, Port};
-use crate::generate::flow::{Board, Outcome, Stop, neighbour, routes, world_side};
+use crate::generate::flow::{Board, Outcome, Stop, local_side, neighbour, routes, world_side};
 use crate::generate::{
     GenerateError, GeneratedCourse, Generation, Rejection, check_required, verify,
 };
@@ -69,10 +70,99 @@ const CLOSE_EVERY: usize = 6;
 struct Node<'a> {
     b: Builder<'a>,
     open: Vec<Open>,
+    /// Free paths through placed tiles that another branch can use.
+    ports: Vec<Joint>,
+    /// Branches joined into a placed tile so far.
+    joined: usize,
     /// Kinds of the last tiles placed, newest last, for the beam's variety
     /// penalty.
     recent: Vec<TileKind>,
     score: f64,
+}
+
+/// A path through a placed tile that no marble uses yet: a branch arriving
+/// through `entry` either joins the marbles already leaving through the
+/// tile's used exit (`out` is `None`, a merge) or crosses the tile and leaves
+/// through `out`.
+#[derive(Clone, Debug)]
+struct Joint {
+    tile: usize,
+    cell: (i32, i32),
+    entry: u8,
+    out: Option<u8>,
+    height: i32,
+}
+
+/// The free paths of the path tile `tile` that a marble entered through
+/// world side `entry` and left through `exits`.
+fn joints(b: &Builder, tile: usize, entry: u8, exits: &[u8]) -> Vec<Joint> {
+    let t = &b.tiles[tile];
+    let Some(spec) = b.cat.get(&t.kind) else {
+        return Vec::new();
+    };
+    let local = |w: u8| local_side(w, t.rotation);
+    let used: Vec<u8> = std::iter::once(local(entry))
+        .chain(exits.iter().map(|w| local(*w)))
+        .collect();
+    let outs: Vec<u8> = exits.iter().map(|w| local(*w)).collect();
+    let mut found = Vec::new();
+    for side in 0..6u8 {
+        if used.contains(&side) {
+            continue;
+        }
+        for tr in spec.next(Port::Side(side), 0) {
+            if tr.switch.is_some() {
+                continue;
+            }
+            let Port::Side(to) = tr.to else {
+                continue;
+            };
+            let out = if outs.contains(&to) {
+                None
+            } else if !used.contains(&to) && to != side {
+                Some(world_side(to, t.rotation))
+            } else {
+                continue;
+            };
+            found.push(Joint {
+                tile,
+                cell: t.cell,
+                entry: world_side(side, t.rotation),
+                out,
+                height: t.height,
+            });
+        }
+    }
+    found
+}
+
+/// Joints the marble leaving `open` rolls straight into: in the neighbour
+/// cell, entered through the facing side, at most two small stackers lower.
+fn joints_for<'j>(open: &Open, ports: &'j [Joint]) -> Vec<(usize, &'j Joint)> {
+    let next = neighbour(open.cell, open.side);
+    let facing = (open.side + 3) % 6;
+    ports
+        .iter()
+        .enumerate()
+        .filter(|(_, j)| {
+            j.cell == next && j.entry == facing && (0..=2).contains(&(open.height - j.height))
+        })
+        .collect()
+}
+
+/// Whether a marble leaving `open` can still go anywhere.
+fn alive(b: &Builder, open: &Open, ports: &[Joint]) -> bool {
+    !reach_options(b, open).is_empty() || !joints_for(open, ports).is_empty()
+}
+
+/// Tiles offering a merge, each good for one branch.
+fn merges(ports: &[Joint]) -> i32 {
+    ports
+        .iter()
+        .filter(|j| j.out.is_none())
+        .map(|j| j.tile)
+        .collect::<HashSet<_>>()
+        .len() as i32
 }
 
 impl Node<'_> {
@@ -81,6 +171,10 @@ impl Node<'_> {
         let ends: Vec<_> = self.open.iter().map(|o| (o.cell, o.side)).collect();
         format!("{tail:?}{ends:?}")
     }
+}
+
+fn is_action(kind: &TileKind) -> bool {
+    ACTION_TILES.contains(kind) || V6_ACTION_TILES.contains(kind)
 }
 
 fn finishes_left(b: &Builder) -> i32 {
@@ -109,6 +203,8 @@ fn path_tiles_in_stock(stock: &HashMap<Element, i32>) -> usize {
     PATH_TILES
         .iter()
         .chain(ACTION_TILES.iter())
+        .chain(V6_PATH_TILES.iter())
+        .chain(V6_ACTION_TILES.iter())
         .map(|k| {
             Element::elements_for_tilekind(k)
                 .iter()
@@ -216,16 +312,31 @@ impl<'a> Search<'a> {
                 .is_some_and(|d| std::time::Instant::now() >= d)
     }
 
+    /// Score lost for the stackers under the tiles. The stackers left after
+    /// the terraces' pillars are a budget the course spends as it grows:
+    /// spending ahead of its length costs a lot, so a course neither climbs
+    /// high early nor dives to the plates and runs out of ways down.
+    fn stacker_cost(&self, b: &Builder, spent: i32) -> f64 {
+        let s = |e: Element| self.stock.elements.get(&e).copied().unwrap_or(0);
+        let units = 2 * s(Element::Stacker)
+            + s(Element::StackerSmall)
+            + 14 * (s(Element::StackerTowerClosed) + s(Element::StackerTowerOpened));
+        let pillars: i32 = b.layers.iter().map(|l| 3 * l.height).sum();
+        let budget = (units - pillars).max(1) as f64;
+        let progress = (b.tiles.len() as f64 / self.settings.target_tiles as f64).min(1.0);
+        let ahead = (spent as f64 - budget * progress * 1.1).max(0.0);
+        let weight = 10.0 * self.settings.target_tiles as f64 / budget;
+        0.15 * weight * spent as f64 + weight * ahead
+    }
+
     fn score(&self, n: &Node) -> f64 {
         let b = &n.b;
         let tiles = b.tiles.len() as f64;
         let kinds: HashSet<_> = b.tiles.iter().map(|t| format!("{:?}", t.kind)).collect();
-        let actions = b
-            .tiles
-            .iter()
-            .filter(|t| ACTION_TILES.contains(&t.kind))
-            .count() as f64;
-        let height_sum: i32 = b.tiles.iter().map(|t| t.height).sum();
+        let actions = b.tiles.iter().filter(|t| is_action(&t.kind)).count() as f64;
+        // Stackers under the tiles, not their height: a tile on a terrace
+        // stands on the layer for free.
+        let height_sum: i32 = b.tiles.iter().map(|t| t.height - b.surface(t.cell)).sum();
         let mobility: usize = n
             .open
             .iter()
@@ -255,12 +366,43 @@ impl<'a> Search<'a> {
             .iter()
             .map(|o| (planned - o.height as f64).max(0.0))
             .sum();
-        10.0 * tiles.min(target * 1.3) + 0.8 * room as f64 - closed_early - 4.0 * too_low
+        // Terraces are there to be used: a course visits each of them.
+        let terraces: HashSet<usize> = b.tiles.iter().filter_map(|t| t.layer).collect();
+        // Special pieces spread over the course instead of all going into
+        // its first stretch.
+        let progress = (tiles / target).min(1.0);
+        let mut counts: HashMap<&TileKind, i32> = HashMap::new();
+        for t in &b.tiles {
+            *counts.entry(&t.kind).or_insert(0) += 1;
+        }
+        let early: f64 = counts
+            .iter()
+            .filter(|(k, _)| ***k != TileKind::Curve)
+            .map(|(k, used)| {
+                let left = Element::elements_for_tilekind(k)
+                    .iter()
+                    .map(|e| b.stock.get(e).copied().unwrap_or(0))
+                    .min()
+                    .unwrap_or(0)
+                    .max(0);
+                let pace = (used + left) as f64 * progress + 1.0;
+                (*used as f64 - pace).max(0.0)
+            })
+            .sum();
+        10.0 * tiles.min(target * 1.3) + 0.8 * room as f64 - closed_early - 10.0 * too_low
+            + 12.0 * terraces.len() as f64
+            + 25.0 * n.joined as f64
+            + 10.0
+                * n.open
+                    .iter()
+                    .filter(|o| !joints_for(o, &n.ports).is_empty())
+                    .count() as f64
+            - 8.0 * early
             + 3.0 * kinds.len() as f64
             + 6.0 * actions
             + 2.0 * b.rails.len() as f64
-            - 40.0 * b.required.len() as f64
-            - 0.05 * height_sum as f64
+            - 300.0 * b.required.len() as f64
+            - self.stacker_cost(b, height_sum)
             + 1.5 * mobility as f64
     }
 
@@ -270,8 +412,18 @@ impl<'a> Search<'a> {
             return None;
         }
         let mut b = n.b.clone();
+        b.drop_unused_layers();
         let mut open = n.open.clone();
+        let mut ports = n.ports.clone();
         while let Some(o) = open.pop() {
+            if let Some(tile) = joints_for(&o, &ports)
+                .into_iter()
+                .find(|(_, j)| j.out.is_none())
+                .map(|(_, j)| j.tile)
+            {
+                ports.retain(|j| j.tile != tile);
+                continue;
+            }
             let mut done = false;
             'reach: for (length, drop) in reach_options(&b, &o) {
                 let Some(reach) = b.reach(&o, length, drop) else {
@@ -342,7 +494,9 @@ impl<'a> Search<'a> {
             b0.available(&FINISH_TILES)
         } else {
             let mut k = b0.available(&PATH_TILES);
+            k.extend(b0.available(&V6_PATH_TILES));
             k.extend(b0.available(&ACTION_TILES));
+            k.extend(b0.available(&V6_ACTION_TILES));
             // Any branch may end in a finish. The score keeps the last open
             // end going until the course is long enough, but a cramped
             // branch can always close instead of dying.
@@ -372,6 +526,119 @@ impl<'a> Search<'a> {
         keyed.sort_by_key(|(k, _)| *k);
         let pairs: Vec<_> = keyed.into_iter().map(|(_, p)| p).collect();
         let mut out = Vec::new();
+        // Joining a branch into a free path of a placed tile first: it saves
+        // a finish and crosses or merges tracks the way builders do.
+        for (_, joint) in joints_for(&open, &n.ports) {
+            if self.out_of_budget() {
+                break;
+            }
+            self.expansions += 1;
+            let mut child_open = rest.clone();
+            if let Some(side) = joint.out {
+                child_open.push(Open {
+                    tile: joint.tile,
+                    cell: joint.cell,
+                    side,
+                    height: joint.height,
+                    level_run: 0,
+                    adjacent_only: false,
+                });
+            }
+            let ports: Vec<Joint> = n
+                .ports
+                .iter()
+                .filter(|j| j.tile != joint.tile)
+                .cloned()
+                .collect();
+            if child_open.iter().any(|o| !alive(&b0, o, &ports)) {
+                continue;
+            }
+            let mut child = Node {
+                b: b0.clone(),
+                open: child_open,
+                ports,
+                joined: n.joined + 1,
+                recent: n.recent.clone(),
+                score: 0.0,
+            };
+            child.score = self.score(&child);
+            out.push(child);
+        }
+        // Steering a branch towards a joint: a path tile in the cell in front
+        // of the joint, turned to face it.
+        let mut steer: Vec<((usize, i32), TileKind, u8)> = Vec::new();
+        for j in &n.ports {
+            let front = neighbour(j.cell, j.entry);
+            for &(length, drop) in &options {
+                let Some(r) = b0.reach(&open, length, drop) else {
+                    continue;
+                };
+                if r.target != front || !(0..=2).contains(&(r.height - j.height)) {
+                    continue;
+                }
+                for k in kinds.iter().filter(|k| PATH_TILES.contains(k)) {
+                    steer.push(((length, drop), k.clone(), (j.entry + 3) % 6));
+                }
+            }
+        }
+        for ((length, drop), kind, face) in steer {
+            if self.out_of_budget() {
+                break;
+            }
+            self.expansions += 1;
+            let mut b = b0.clone();
+            let Some(reach) = b.reach(&open, length, drop) else {
+                continue;
+            };
+            b.want_exit = Some(face);
+            let placed = b.put_on(&open, &reach, &kind);
+            b.want_exit = None;
+            let Ok(more) = placed else {
+                continue;
+            };
+            let mut ports = n.ports.clone();
+            let exits: Vec<u8> = more.iter().map(|o| o.side).collect();
+            let fresh = joints(&b, b.tiles.len() - 1, reach.entry, &exits);
+            // The exit facing the joint already rolls into it: that branch
+            // is joined, and a crossing goes on out of the joint's tile.
+            let mut child_open = rest.clone();
+            let mut joined = n.joined;
+            for o in more {
+                let Some(j) = joints_for(&o, &ports).first().map(|(_, j)| (*j).clone()) else {
+                    child_open.push(o);
+                    continue;
+                };
+                ports.retain(|p| p.tile != j.tile);
+                joined += 1;
+                if let Some(side) = j.out {
+                    child_open.push(Open {
+                        tile: j.tile,
+                        cell: j.cell,
+                        side,
+                        height: j.height,
+                        level_run: 0,
+                        adjacent_only: false,
+                    });
+                }
+            }
+            ports.extend(fresh);
+            if joined == n.joined || child_open.iter().any(|o| !alive(&b, o, &ports)) {
+                continue;
+            }
+            let mut recent = n.recent.clone();
+            recent.push(kind);
+            let mut child = Node {
+                b,
+                open: child_open,
+                ports,
+                joined,
+                recent,
+                score: 0.0,
+            };
+            child.score = self.score(&child);
+            out.push(child);
+            break;
+        }
         for ((length, drop), kind) in pairs {
             if out.len() >= self.settings.children || self.out_of_budget() {
                 break;
@@ -384,12 +651,17 @@ impl<'a> Search<'a> {
             let Ok(more) = b.put_on(&open, &reach, &kind) else {
                 continue;
             };
+            let mut ports = n.ports.clone();
+            if PATH_TILES.contains(&kind) || V6_PATH_TILES.contains(&kind) {
+                let exits: Vec<u8> = more.iter().map(|o| o.side).collect();
+                ports.extend(joints(&b, b.tiles.len() - 1, reach.entry, &exits));
+            }
             let mut child_open = rest.clone();
             child_open.extend(more);
-            if child_open.len() as i32 > finishes_left(&b) {
+            if child_open.len() as i32 > finishes_left(&b) + merges(&ports) {
                 continue;
             }
-            if child_open.iter().any(|o| reach_options(&b, o).is_empty()) {
+            if child_open.iter().any(|o| !alive(&b, o, &ports)) {
                 continue;
             }
             let mut recent = n.recent.clone();
@@ -397,6 +669,8 @@ impl<'a> Search<'a> {
             let mut child = Node {
                 b,
                 open: child_open,
+                ports,
+                joined: n.joined,
                 recent,
                 score: 0.0,
             };
@@ -436,13 +710,82 @@ impl<'a> Search<'a> {
     }
 }
 
-/// Places the starter on a free cell of `b`, a few small stackers up.
-fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<'a>> {
-    if b.rng.below(2) == 0 {
-        b.add_layer();
+fn hex_distance(a: (i32, i32), b: (i32, i32)) -> i32 {
+    let (dq, dr) = (a.0 - b.0, a.1 - b.1);
+    (dq.abs() + dr.abs() + (dq + dr).abs()) / 2
+}
+
+/// Small stackers between two terraces: a rail drops at most
+/// [`MAX_RAIL_DROP`], so a marble leaving a terrace from its surface reaches
+/// the next one.
+const TERRACE_STEP: (i32, i32) = (5, 8);
+
+/// Lowest terrace, in small stackers: a rail from its surface reaches tiles
+/// a few small stackers above the plates.
+const LOWEST_TERRACE: (i32, i32) = (6, 9);
+
+/// Puts clear layers on pillars as terraces, highest first, each a few cells
+/// from the one before and a few small stackers lower, the lowest one a rail's
+/// drop above the plates. Tiles on a terrace need stackers only above it, so
+/// terraces give a course its levels without spending a column of stackers
+/// under every tile. The three pillars of each terrace take at most two
+/// fifths of the stackers in all.
+fn terraces(b: &mut Builder, target: usize) {
+    let layers = b.stock.get(&Element::LargeClearLayer).copied().unwrap_or(0);
+    let wanted = (layers as usize).min(1 + target / 30).min(4);
+    if wanted == 0 {
+        return;
     }
+    // Pillars are stackers, never towers.
+    let s = |e: Element| b.stock.get(&e).copied().unwrap_or(0);
+    let budget = (2 * s(Element::Stacker) + s(Element::StackerSmall)) * 2 / 5;
+    let (low, high) = LOWEST_TERRACE;
+    let mut heights = vec![low + b.rng.below((high - low + 1) as usize) as i32];
+    while heights.len() < wanted {
+        let (low, high) = TERRACE_STEP;
+        let next = heights.last().copied().unwrap_or(0)
+            + low
+            + b.rng.below((high - low + 1) as usize) as i32;
+        if 3 * (heights.iter().sum::<i32>() + next) > budget {
+            break;
+        }
+        heights.push(next);
+    }
+    if 3 * heights.iter().sum::<i32>() > budget {
+        return;
+    }
+    let mut centres: Vec<(i32, i32)> = b.board.keys().copied().collect();
+    centres.sort_unstable();
+    let mut previous: Option<(i32, i32)> = None;
+    for height in heights.into_iter().rev() {
+        let mut candidates: Vec<(i32, i32)> = centres
+            .iter()
+            .copied()
+            .filter(|c| previous.is_none_or(|p| (5..=7).contains(&hex_distance(*c, p))))
+            .collect();
+        b.rng.shuffle(&mut candidates);
+        let pillars = b.rng.below(2);
+        let Some(center) = candidates
+            .into_iter()
+            .find(|c| b.add_layer_at(*c, height, pillars))
+        else {
+            break;
+        };
+        previous = Some(center);
+    }
+}
+
+/// Places the starter on a free cell of `b`, a few small stackers up: on the
+/// highest terrace when there is one.
+fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<'a>> {
+    terraces(&mut b, target);
     let mut cells: Vec<_> = match b.layers.first() {
-        Some(_) => b.layer_cells.keys().copied().collect(),
+        Some(_) => b
+            .layer_cells
+            .iter()
+            .filter(|(_, (l, _))| *l == 0)
+            .map(|(c, _)| *c)
+            .collect(),
         None => b.board.keys().copied().collect(),
     };
     cells.sort_unstable();
@@ -450,7 +793,13 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
     // A drop every few tiles keeps the course from going flat long before
     // it is done; the stock must still cover the stacks under the tiles.
     let budget = height_left(&b) / 6;
-    let most = MIN_START_RISE + 3 + target as i32 / 6;
+    // On a terrace the terraces below provide the height: the start only
+    // needs enough to get the marble going.
+    let most = if b.layers.is_empty() {
+        MIN_START_RISE + 3 + target as i32 / 6
+    } else {
+        MIN_START_RISE + 4
+    };
     let rise = (MIN_START_RISE + b.rng.below((most - MIN_START_RISE + 1) as usize) as i32)
         .min(budget.max(0));
     // A splash takes its marble from a neighbour 8 small stackers higher.
@@ -496,6 +845,8 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
             adjacent_only: false,
         }],
         recent: vec![starter],
+        ports: Vec::new(),
+        joined: 0,
         score: 0.0,
     })
 }
@@ -572,7 +923,9 @@ pub fn generate(
             let mut pool = Vec::new();
             for n in &beam {
                 if n.open.is_empty() {
-                    let plan = into_plan(n.b.clone());
+                    let mut b = n.b.clone();
+                    b.drop_unused_layers();
+                    let plan = into_plan(b);
                     if plan.missing_required.is_empty() {
                         search.keep(plan, seed);
                     }
