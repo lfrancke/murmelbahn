@@ -332,6 +332,33 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
     if (a && b) addRail(rail.kind, a, b, mats, batch);
   }
 
+  // Bridges, drawn fully unfolded: a deck with rails from the bridge piece
+  // across to the piece it comes down on, held up at both ends.
+  for (const span of scene.spans ?? []) {
+    if (only && !only.tiles.has(span.tile)) continue;
+    const [a, b] = span.ends.map((e) => e.point);
+    if (!a || !b) continue;
+    addRail('Straight', a, b, mats, batch);
+    const deckMat = mats.standard(FAMILY_COLOURS.switch, {
+      roughness: 0.45,
+      side: THREE.DoubleSide
+    });
+    batch.add(
+      ribbon(
+        [
+          [a[0], a[1] - 0.14, a[2]],
+          [b[0], b[1] - 0.14, b[2]]
+        ],
+        1.1
+      ),
+      deckMat
+    );
+    const edge = new THREE.BoxGeometry(0.06, 0.25, 0.06);
+    for (const p of [a, b]) {
+      batch.add(edge, deckMat, at(p[0], p[1] - 0.25, p[2]));
+    }
+  }
+
   batch.flush(group, edgeMat);
   return { group, pick };
 }
