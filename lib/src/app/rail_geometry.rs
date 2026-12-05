@@ -30,7 +30,8 @@ const LONG_WINDOW: (f32, f32) = (13.0, 13.5);
 
 /// Neighbour offset in the direction an exit faces, indexed by `side_hex_rot`.
 /// Rotating an offset by one step moves it to the next entry.
-const SIDE_OFFSETS: [(i32, i32); 6] = [(0, -1), (1, -1), (1, 0), (0, 1), (-1, 1), (-1, 0)];
+pub(crate) const SIDE_OFFSETS: [(i32, i32); 6] =
+    [(0, -1), (1, -1), (1, 0), (0, 1), (-1, 1), (-1, 0)];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StraightRailLength {
@@ -51,6 +52,14 @@ impl StraightRailLength {
         } else {
             None
         }
+    }
+
+    /// Length of a straight rail between two exits that face each other
+    /// across `hex_distance` cells, when the second exit sits `drop` world
+    /// units below the first.
+    pub fn for_level_exits(hex_distance: i32, drop: f32) -> Option<Self> {
+        let horizontal = hex_distance as f32 * CELL_RADIUS * 3f32.sqrt() - 2.0 * EXIT_DISTANCE;
+        Self::from_exit_distance((horizontal * horizontal + drop * drop).sqrt())
     }
 
     /// Length from the grid distance between the two exit cells, ignoring

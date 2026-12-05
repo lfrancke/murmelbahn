@@ -1,0 +1,577 @@
+//! Lays out new courses from an inventory: a starter high up, then tiles and
+//! straight rails that keep descending until every marble path ends in a
+//! finish. Each candidate is checked with the flow model before it counts.
+
+use std::collections::{HashMap, HashSet};
+
+use serde::Serialize;
+
+use crate::app::course::{
+    CourseElementGeneration, CourseKind, CourseMetaData, CourseSaveDataVersion, HexVector,
+    ObjectiveKind, SaveDataHeader,
+};
+use crate::app::layer::{
+    CellConstructionData, LayerKind, TileKind, TileTowerConstructionData, TileTowerTreeNodeData,
+};
+use crate::app::rail::{RailConstructionData, RailConstructionExitIdentifier, RailKind};
+use crate::app::rail_geometry::{SIDE_OFFSETS, StraightRailLength};
+use crate::app::skytrax;
+use crate::generate::catalogue::{Catalogue, Port, TileSpec};
+use crate::generate::flow::{Cell, local_side, world_side};
+use crate::physical::Element;
+
+/// Where base plates go, in the order they are used. Plates tile the floor on
+/// a lattice spanned by (0, 5) and (-6, 3).
+const PLATE_POSITIONS: [Cell; 8] = [
+    (0, 0),
+    (0, 5),
+    (-6, 3),
+    (-6, 8),
+    (0, -5),
+    (-6, -2),
+    (6, 2),
+    (6, -3),
+];
+
+/// The 27 full slots of a base plate, by slot index, as offsets from the
+/// plate's position. The half slots on the plate's edge are left out.
+const PLATE_SLOTS: [Cell; 27] = [
+    (0, 0),
+    (0, -1),
+    (0, -2),
+    (0, -3),
+    (0, -4),
+    (1, -1),
+    (1, -2),
+    (1, -3),
+    (1, -4),
+    (2, -1),
+    (2, -2),
+    (2, -3),
+    (2, -4),
+    (2, -5),
+    (3, -2),
+    (3, -3),
+    (3, -4),
+    (3, -5),
+    (4, -2),
+    (4, -3),
+    (4, -4),
+    (4, -5),
+    (4, -6),
+    (5, -3),
+    (5, -4),
+    (5, -5),
+    (5, -6),
+];
+
+/// Layer id of the first base plate. The app numbers base plates from here.
+const FIRST_PLATE_ID: i32 = 129;
+
+/// Tiles the builder places between start and finish: pieces whose paths
+/// connect sides directly, with all exits at groove height.
+const PATH_TILES: [TileKind; 17] = [
+    TileKind::Curve,
+    TileKind::Cross,
+    TileKind::Threeway,
+    TileKind::TwoWay,
+    TileKind::SwitchLeft,
+    TileKind::SwitchRight,
+    TileKind::DoubleBigCurve,
+    TileKind::TripleSmallCurve,
+    TileKind::CurveCrossing,
+    TileKind::StraightCurveCrossing,
+    TileKind::DoubleSmallCurve,
+    TileKind::TwoInOneSmallCurveA,
+    TileKind::TwoInOneSmallCurveB,
+    TileKind::StraightTunnel,
+    TileKind::CurveTunnel,
+    TileKind::SwitchTunnel,
+    TileKind::MultiJunction,
+];
+
+const FINISH_TILES: [TileKind; 2] = [TileKind::GoalBasin, TileKind::GoalRail];
+
+/// Highest stack the builder starts a course on, in small stackers.
+const MAX_START_HEIGHT: i32 = 24;
+
+/// Tiles in a row at the same height before the builder forces a drop, so the
+/// marble keeps some speed.
+const MAX_LEVEL_RUN: u32 = 2;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PlannedTile {
+    pub cell: Cell,
+    pub kind: TileKind,
+    pub rotation: i32,
+    /// Small stackers under the tile.
+    pub height: i32,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PlannedRail {
+    pub from: (Cell, u8),
+    pub to: (Cell, u8),
+    pub length: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Plan {
+    pub plates: Vec<Cell>,
+    pub tiles: Vec<PlannedTile>,
+    pub rails: Vec<PlannedRail>,
+    /// Elements the course uses.
+    pub elements: HashMap<Element, i32>,
+    pub score: i32,
+}
+
+/// Small deterministic PRNG (xorshift64*), so courses can be regenerated from
+/// their seed.
+pub struct Rng(u64);
+
+impl Rng {
+    pub fn new(seed: u64) -> Rng {
+        Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
+    }
+
+    pub fn next_u64(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+
+    pub fn below(&mut self, n: usize) -> usize {
+        (self.next_u64() % n.max(1) as u64) as usize
+    }
+
+    fn shuffle<T>(&mut self, v: &mut [T]) {
+        for i in (1..v.len()).rev() {
+            v.swap(i, self.below(i + 1));
+        }
+    }
+}
+
+struct Open {
+    cell: Cell,
+    side: u8,
+    height: i32,
+    level_run: u32,
+}
+
+struct Builder<'a> {
+    cat: &'a Catalogue,
+    rng: Rng,
+    stock: HashMap<Element, i32>,
+    used: HashMap<Element, i32>,
+    board: HashMap<Cell, (usize, usize)>,
+    taken: HashSet<Cell>,
+    tiles: Vec<PlannedTile>,
+    rails: Vec<PlannedRail>,
+    plates: Vec<Cell>,
+    target_tiles: usize,
+}
+
+impl Builder<'_> {
+    fn take(&mut self, element: &Element, n: i32) -> bool {
+        if n == 0 {
+            return true;
+        }
+        let left = self.stock.get(element).copied().unwrap_or(0);
+        if left < n {
+            return false;
+        }
+        self.stock.insert(element.clone(), left - n);
+        *self.used.entry(element.clone()).or_insert(0) += n;
+        true
+    }
+
+    fn give_back(&mut self, element: &Element, n: i32) {
+        *self.stock.entry(element.clone()).or_insert(0) += n;
+        *self.used.entry(element.clone()).or_insert(0) -= n;
+    }
+
+    /// Takes the elements for a tile on a stack of `height` small stackers.
+    fn take_tile(&mut self, kind: &TileKind, height: i32) -> bool {
+        let mut needed: Vec<(Element, i32)> = Element::elements_for_tilekind(kind)
+            .into_iter()
+            .map(|e| (e, 1))
+            .collect();
+        needed.push((Element::Stacker, height / 2));
+        needed.push((Element::StackerSmall, height % 2));
+        let mut taken = Vec::new();
+        for (element, n) in &needed {
+            if !self.take(element, *n) {
+                for (e, n) in taken {
+                    self.give_back(&e, n);
+                }
+                return false;
+            }
+            taken.push((element.clone(), *n));
+        }
+        true
+    }
+
+    fn free(&self, cell: Cell) -> bool {
+        self.board.contains_key(&cell) && !self.taken.contains(&cell)
+    }
+
+    fn available(&self, kinds: &[TileKind]) -> Vec<TileKind> {
+        kinds
+            .iter()
+            .filter(|k| self.cat.get(k).is_some())
+            .filter(|k| {
+                Element::elements_for_tilekind(k)
+                    .iter()
+                    .all(|e| self.stock.get(e).copied().unwrap_or(0) > 0)
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Places `kind` at `cell` so that it accepts a marble entering through
+    /// world side `entry`. Returns the world sides the marble can leave by.
+    fn place(&mut self, cell: Cell, kind: &TileKind, entry: u8, height: i32) -> Option<Vec<u8>> {
+        let spec: &TileSpec = self.cat.get(kind)?;
+        let mut rotations: Vec<i32> = (0..6).collect();
+        self.rng.shuffle(&mut rotations);
+        for rotation in rotations {
+            let local = local_side(entry, rotation);
+            let mut outs: Vec<Port> = spec
+                .next(Port::Side(local), 0)
+                .iter()
+                .map(|t| t.to)
+                .collect();
+            if let Some(t) = spec.next(Port::Side(local), 0).first() {
+                if let Some((_, state)) = t.switch {
+                    outs.extend(spec.next(Port::Side(local), state).iter().map(|t| t.to));
+                }
+            }
+            outs.dedup();
+            if outs.is_empty() {
+                continue;
+            }
+            let finishes = outs.iter().all(|p| *p == Port::Outside);
+            let sides: Vec<u8> = outs
+                .iter()
+                .filter_map(|p| match p {
+                    Port::Side(s) => Some(world_side(*s, rotation)),
+                    _ => None,
+                })
+                .collect();
+            if !finishes && sides.len() != outs.len() {
+                continue;
+            }
+            if !self.take_tile(kind, height) {
+                return None;
+            }
+            self.taken.insert(cell);
+            self.tiles.push(PlannedTile {
+                cell,
+                kind: kind.clone(),
+                rotation,
+                height,
+            });
+            return Some(sides);
+        }
+        None
+    }
+
+    fn try_extend(&mut self, open: &Open) -> Option<Vec<Open>> {
+        let finishing = self.tiles.len() >= self.target_tiles || open.height <= 2;
+        let mut options: Vec<(usize, i32)> = Vec::new();
+        for drop in 0..=2.min(open.height) {
+            if drop > 0 || open.level_run < MAX_LEVEL_RUN {
+                options.push((0, drop));
+            }
+        }
+        for length in 1..=3 {
+            for drop in 1..=open.height {
+                options.push((length, drop));
+            }
+        }
+        self.rng.shuffle(&mut options);
+        options.sort_by_key(|(length, _)| if open.height > 6 { *length == 0 } else { false });
+
+        for (length, drop) in options {
+            let steps = length as i32 + 1;
+            let (dx, dy) = SIDE_OFFSETS[open.side as usize];
+            let target = (open.cell.0 + dx * steps, open.cell.1 + dy * steps);
+            let between: Vec<Cell> = (1..steps)
+                .map(|i| (open.cell.0 + dx * i, open.cell.1 + dy * i))
+                .collect();
+            if !self.free(target)
+                || between
+                    .iter()
+                    .any(|c| self.taken.contains(c) || !self.board.contains_key(c))
+            {
+                continue;
+            }
+            let rail = if length == 0 {
+                None
+            } else {
+                let fits = StraightRailLength::for_level_exits(steps, drop as f32 * 0.36);
+                let wanted = [
+                    StraightRailLength::Short,
+                    StraightRailLength::Medium,
+                    StraightRailLength::Long,
+                ][length - 1];
+                if fits != Some(wanted) {
+                    continue;
+                }
+                Some(wanted)
+            };
+            let height = open.height - drop;
+            let entry = (open.side + 3) % 6;
+            let pool = if finishing {
+                self.available(&FINISH_TILES)
+            } else {
+                self.available(&PATH_TILES)
+            };
+            let mut pool = pool;
+            self.rng.shuffle(&mut pool);
+            for kind in pool {
+                if let Some(rail) = rail {
+                    if !self.take(&rail_element(rail), 1) {
+                        break;
+                    }
+                }
+                match self.place(target, &kind, entry, height) {
+                    Some(sides) => {
+                        if let Some(rail) = rail {
+                            for c in &between {
+                                self.taken.insert(*c);
+                            }
+                            self.rails.push(PlannedRail {
+                                from: (open.cell, open.side),
+                                to: (target, entry),
+                                length: format!("{rail:?}"),
+                            });
+                        }
+                        let level_run = if drop == 0 { open.level_run + 1 } else { 0 };
+                        return Some(
+                            sides
+                                .into_iter()
+                                .map(|side| Open {
+                                    cell: target,
+                                    side,
+                                    height,
+                                    level_run,
+                                })
+                                .collect(),
+                        );
+                    }
+                    None => {
+                        if let Some(rail) = rail {
+                            self.give_back(&rail_element(rail), 1);
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
+fn rail_element(length: StraightRailLength) -> Element {
+    match length {
+        StraightRailLength::Short => Element::StraightSmall,
+        StraightRailLength::Medium => Element::StraightMedium,
+        StraightRailLength::Long => Element::StraightLarge,
+    }
+}
+
+/// Builds one course from `stock`, or `None` if this attempt ran into a dead end.
+pub fn build_one(
+    cat: &Catalogue,
+    stock: &HashMap<Element, i32>,
+    seed: u64,
+    target_tiles: usize,
+) -> Option<Plan> {
+    let mut b = Builder {
+        cat,
+        rng: Rng::new(seed),
+        stock: stock.clone(),
+        used: HashMap::new(),
+        board: HashMap::new(),
+        taken: HashSet::new(),
+        tiles: Vec::new(),
+        rails: Vec::new(),
+        plates: Vec::new(),
+        target_tiles,
+    };
+    let plates = stock
+        .get(&Element::BaseLayer)
+        .copied()
+        .unwrap_or(0)
+        .clamp(0, PLATE_POSITIONS.len() as i32);
+    for (p, pos) in PLATE_POSITIONS.iter().take(plates as usize).enumerate() {
+        if !b.take(&Element::BaseLayer, 1) {
+            break;
+        }
+        b.plates.push(*pos);
+        for (slot, offset) in PLATE_SLOTS.iter().enumerate() {
+            b.board
+                .insert((pos.0 + offset.0, pos.1 + offset.1), (p, slot));
+        }
+    }
+    if b.plates.is_empty() {
+        return None;
+    }
+
+    let stackers = b.stock.get(&Element::Stacker).copied().unwrap_or(0) * 2;
+    let start_height = (6 + b.rng.below(MAX_START_HEIGHT as usize - 5) as i32).min(stackers / 2);
+    let cells: Vec<Cell> = b.board.keys().copied().collect();
+    let start_cell = cells[b.rng.below(cells.len())];
+    let starter = TileKind::Starter;
+    let spec = cat.get(&starter)?;
+    let start = spec.next(Port::Outside, 0);
+    let Port::Side(local_out) = start[b.rng.below(start.len())].to else {
+        return None;
+    };
+    let rotation = b.rng.below(6) as i32;
+    if !b.take_tile(&starter, start_height) {
+        return None;
+    }
+    b.taken.insert(start_cell);
+    b.tiles.push(PlannedTile {
+        cell: start_cell,
+        kind: starter,
+        rotation,
+        height: start_height,
+    });
+
+    let mut open = vec![Open {
+        cell: start_cell,
+        side: world_side(local_out, rotation),
+        height: start_height,
+        level_run: 0,
+    }];
+    while let Some(o) = open.pop() {
+        if b.tiles.len() > 80 {
+            return None;
+        }
+        open.extend(b.try_extend(&o)?);
+    }
+
+    let kinds: HashSet<_> = b.tiles.iter().map(|t| format!("{:?}", t.kind)).collect();
+    let switches = b
+        .tiles
+        .iter()
+        .filter(|t| {
+            matches!(
+                t.kind,
+                TileKind::SwitchLeft | TileKind::SwitchRight | TileKind::SwitchTunnel
+            )
+        })
+        .count();
+    let score = b.tiles.len() as i32
+        + 2 * kinds.len() as i32
+        + b.rails.len() as i32
+        + 3 * switches as i32
+        + start_height / 2;
+    Some(Plan {
+        plates: b.plates,
+        tiles: b.tiles,
+        rails: b.rails,
+        elements: b.used.into_iter().filter(|(_, n)| *n > 0).collect(),
+        score,
+    })
+}
+
+/// The plan as a SkyTrax course the app can store.
+pub fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytrax::Course) {
+    let plate_of = |cell: Cell| -> (usize, usize, HexVector) {
+        for (p, pos) in plan.plates.iter().enumerate() {
+            let local = (cell.0 - pos.0, cell.1 - pos.1);
+            if let Some(slot) = PLATE_SLOTS.iter().position(|s| *s == local) {
+                return (p, slot, HexVector::new(local.0, local.1));
+            }
+        }
+        panic!("tile outside every plate");
+    };
+    let mut cells: Vec<Vec<CellConstructionData>> =
+        (0..plan.plates.len()).map(|_| Vec::new()).collect();
+    let mut by_cell: HashMap<Cell, &PlannedTile> = HashMap::new();
+    for tile in &plan.tiles {
+        let (p, slot, local) = plate_of(tile.cell);
+        by_cell.insert(tile.cell, tile);
+        cells[p].push(CellConstructionData {
+            local_hex_position: local,
+            tree_node_data: TileTowerTreeNodeData {
+                index: slot as i32,
+                construction_data: TileTowerConstructionData {
+                    kind: tile.kind.clone(),
+                    height_in_small_stacker: tile.height,
+                    hex_rotation: tile.rotation,
+                    retainer_id: None,
+                    power_signal_mode: None,
+                    light_stone_color_mode: None,
+                },
+                children: Vec::new(),
+            },
+        });
+    }
+    let layers = plan
+        .plates
+        .iter()
+        .zip(cells)
+        .enumerate()
+        .map(|(p, (pos, mut cells))| {
+            cells.sort_by_key(|c| c.tree_node_data.index);
+            skytrax::Layer {
+                layer_id: FIRST_PLATE_ID + p as i32,
+                layer_kind: LayerKind::BaseLayerPiece,
+                position: HexVector::new(pos.0, pos.1),
+                small_stacker_height: 0,
+                cells,
+            }
+        })
+        .collect();
+    let exit = |(cell, side): (Cell, u8)| {
+        let (p, _, local) = plate_of(cell);
+        let tile = by_cell[&cell];
+        let height = cat
+            .get(&tile.kind)
+            .and_then(|s| s.exit(local_side(side, tile.rotation)).map(|e| e.height))
+            .unwrap_or(0.27);
+        RailConstructionExitIdentifier {
+            retainer_id: FIRST_PLATE_ID + p as i32,
+            cell_local_hex_pos: local,
+            side_hex_rot: i32::from(side),
+            exit_local_pos_y: Some(height),
+        }
+    };
+    let rails = plan
+        .rails
+        .iter()
+        .map(|r| RailConstructionData {
+            exit_1_identifier: exit(r.from),
+            exit_2_identifier: exit(r.to),
+            rail_kind: RailKind::Straight,
+            materialized: None,
+        })
+        .collect();
+    let header = SaveDataHeader {
+        guid: 0,
+        version: CourseSaveDataVersion::SkyTrax,
+    };
+    let course = skytrax::Course {
+        meta_data: CourseMetaData {
+            creation_timestamp: 0,
+            title: String::new(),
+            order_number: 0,
+            course_kind: CourseKind::None,
+            objective_kind: ObjectiveKind::None,
+            difficulty: 0,
+            completed: false,
+        },
+        generation: CourseElementGeneration::SkyTrax,
+        layers,
+        rails,
+        pillars: Vec::new(),
+        walls: Vec::new(),
+        connectors: Vec::new(),
+    };
+    (header, course)
+}

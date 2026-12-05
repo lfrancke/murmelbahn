@@ -10,7 +10,7 @@ pub mod layer;
 pub mod pillar;
 pub mod power2022;
 pub mod rail;
-mod rail_geometry;
+pub(crate) mod rail_geometry;
 pub mod skytrax;
 pub mod wall;
 pub mod write;
