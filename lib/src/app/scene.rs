@@ -13,13 +13,13 @@ use std::collections::BTreeMap;
 use crate::app::bom::{CountContext, hex_direction, straight_length, walk, wall_side_direction};
 use crate::app::course::{Course, HexVector};
 use crate::app::layer::{LayerKind, TileKind};
-use crate::app::placement::{PlacedTile, StraightRailLength};
+use crate::app::placement::{PlacedTile, SIDE_OFFSETS, StraightRailLength};
 use crate::app::rail::{RailConstructionData, RailConstructionExitIdentifier, RailKind};
 use crate::app::wall::{WallConstructionData, WallSide};
 use crate::generate::catalogue::{Catalogue, Exit, Port, TileSpec};
 
 /// Bumped whenever a field changes meaning, so clients can refuse old data.
-pub const SCENE_VERSION: u32 = 8;
+pub const SCENE_VERSION: u32 = 9;
 pub const CELL_RADIUS: f32 = 2.5;
 pub const EXIT_DISTANCE: f32 = 2.1;
 pub const SMALL_STACKER_HEIGHT: f32 = 0.36;
@@ -44,6 +44,18 @@ pub struct Scene {
     /// Pairs of sides joined by a groove, for every tile kind in `tiles`, in
     /// the tile's own frame. Kinds without known paths have none.
     pub grooves: BTreeMap<String, Vec<[u8; 2]>>,
+    /// Bridges unfolded onto the piece at their far end, like a rail from the
+    /// bridge tile to that piece.
+    pub spans: Vec<SceneSpan>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SceneSpan {
+    /// The bridge tile.
+    pub tile: usize,
+    /// The tile the bridge comes down on.
+    pub target: usize,
+    pub ends: [SceneRailEnd; 2],
 }
 
 #[derive(Debug, Serialize)]
@@ -127,6 +139,7 @@ impl Scene {
             connectors: Vec::new(),
             exits: BTreeMap::new(),
             grooves: BTreeMap::new(),
+            spans: Vec::new(),
         };
         let layer = |id: i32, kind: &LayerKind, cell: &HexVector| {
             let height = context.retainer_heights.get(&id);
@@ -198,6 +211,7 @@ impl Scene {
                 .exits
                 .insert(name, spec.map(|s| s.exits.clone()).unwrap_or_default());
         }
+        scene.spans = spans(&scene.tiles, catalogue);
         scene
     }
 
@@ -243,6 +257,76 @@ fn grooves(spec: &TileSpec) -> Vec<[u8; 2]> {
     pairs.sort_unstable();
     pairs.dedup();
     pairs
+}
+
+/// Where each bridge comes down: the piece `cells` cells away in the
+/// direction the bridge unfolds, with an entry facing back at a height the
+/// bridge can reach. Of several, the one closest below the bridge's end.
+pub(crate) fn spans(tiles: &[PlacedTile], catalogue: &Catalogue) -> Vec<SceneSpan> {
+    let mut out = Vec::new();
+    for (i, tile) in tiles.iter().enumerate() {
+        let Some(bridge) = catalogue.get(&tile.kind).and_then(|s| s.bridge.as_ref()) else {
+            continue;
+        };
+        let side = (i32::from(bridge.to) - tile.rotation).rem_euclid(6);
+        let (dq, dr) = SIDE_OFFSETS[side as usize];
+        let far = [
+            tile.cell[0] + dq * bridge.cells,
+            tile.cell[1] + dr * bridge.cells,
+        ];
+        let back = (side + 3) % 6;
+        let start = tile.level as f32 * SMALL_STACKER_HEIGHT + bridge.height;
+        let target = tiles
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.cell == far)
+            .filter_map(|(j, t)| {
+                let local = (back + t.rotation).rem_euclid(6) as u8;
+                let spec = catalogue.get(&t.kind)?;
+                spec.exits
+                    .iter()
+                    .filter(|e| e.side == local)
+                    .map(|e| t.level as f32 * SMALL_STACKER_HEIGHT + e.height)
+                    .filter(|y| (bridge.lowest..=0.1).contains(&(y - start)))
+                    .reduce(f32::max)
+                    .map(|y| (j, y))
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        let Some((j, y)) = target else { continue };
+        out.push(SceneSpan {
+            tile: i,
+            target: j,
+            ends: [
+                SceneRailEnd {
+                    cell: tile.cell,
+                    side,
+                    point: Some(exit_point(tile.cell, side, start)),
+                },
+                SceneRailEnd {
+                    cell: far,
+                    side: back,
+                    point: Some(exit_point(far, back, y)),
+                },
+            ],
+        });
+    }
+    out
+}
+
+/// World position of the exit on world `side` of `cell`, at height `y`.
+fn exit_point(cell: [i32; 2], side: i32, y: f32) -> [f32; 3] {
+    let centre = |q: i32, r: i32| {
+        let (q, r) = (q as f32, r as f32);
+        (
+            1.5 * CELL_RADIUS * q,
+            CELL_RADIUS * 3f32.sqrt() * (r + q / 2.0),
+        )
+    };
+    let (dq, dr) = SIDE_OFFSETS[side.rem_euclid(6) as usize];
+    let (cx, cz) = centre(cell[0], cell[1]);
+    let (nx, nz) = centre(cell[0] + dq, cell[1] + dr);
+    let along = EXIT_DISTANCE / (CELL_RADIUS * 3f32.sqrt());
+    [cx + (nx - cx) * along, y, cz + (nz - cz) * along]
 }
 
 fn course_stores_exit_heights(course: &Course) -> bool {

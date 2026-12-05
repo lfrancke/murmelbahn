@@ -57,6 +57,32 @@ pub struct Lift {
     pub once: bool,
 }
 
+/// A bridge folded up on the piece: a marble entering through `from` rolls
+/// to `to`, where the bridge unfolds across `cells` cells onto the piece
+/// waiting there, at most `lowest` world units below the bridge's end at
+/// `height` above the underside (a negative number) and at most a small
+/// tolerance above it.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Bridge {
+    pub from: u8,
+    pub to: u8,
+    pub cells: i32,
+    pub height: f32,
+    pub lowest: f32,
+    pub unfold: Unfold,
+}
+
+/// Which marble the bridge carries across.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Unfold {
+    /// The first marble unfolds the bridge and rolls across it.
+    First,
+    /// The first marble unfolds the bridge and stays at its end; later
+    /// marbles roll across.
+    After,
+}
+
 #[derive(Clone, Debug, Deserialize, serde::Serialize)]
 pub struct Exit {
     pub side: u8,
@@ -111,6 +137,7 @@ pub struct TileSpec {
     /// Speed, as climbable height in world units, a marble at least leaves
     /// the piece with because the piece drives it: a cannon's magnet, a lift.
     pub boost: Option<f32>,
+    pub bridge: Option<Bridge>,
 }
 
 impl TileSpec {
@@ -247,6 +274,20 @@ impl Catalogue {
             if let Some(r) = entry.get("reset_seconds").and_then(|v| v.as_f64()) {
                 spec.reset_seconds = Some(r as f32);
             }
+            if let Some(b) = entry.get("bridge") {
+                let bridge: Bridge = serde_json::from_value(b.clone()).expect("bridge is valid");
+                spec.transitions.push(Transition {
+                    from: Port::Side(bridge.from),
+                    to: Port::Side(bridge.to),
+                    // Unfolding after the first marble: that marble stays and
+                    // only an unfolded bridge (state 1) lets marbles across.
+                    switch: (bridge.unfold == Unfold::After).then_some((1, 1)),
+                });
+                if bridge.unfold == Unfold::After {
+                    spec.rests.push(bridge.from);
+                }
+                spec.bridge = Some(bridge);
+            }
             if let Some(l) = entry.get("lifts") {
                 spec.lifts = serde_json::from_value(l.clone()).expect("lifts are valid");
                 for lift in &spec.lifts {
@@ -343,6 +384,7 @@ mod tests {
                 .map(|e| e.side)
                 .chain(spec.launches.iter().map(|l| l.side))
                 .chain(spec.lifts.iter().map(|l| l.to))
+                .chain(spec.bridge.iter().map(|b| b.to))
                 .collect();
             for t in &spec.transitions {
                 for port in [t.from, t.to] {

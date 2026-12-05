@@ -1,7 +1,7 @@
 // Shape of `GET /api/course/{code}/scene`. Cells are axial `[x, y]`, heights
 // are counts of small stackers unless a field says world units.
 
-export const SCENE_VERSION = 8;
+export const SCENE_VERSION = 9;
 
 export interface SceneExit {
   side: number;
@@ -65,6 +65,14 @@ export interface SceneRail {
   ends: [SceneRailEnd, SceneRailEnd];
 }
 
+export interface SceneSpan {
+  /** The bridge tile. */
+  tile: number;
+  /** The tile the bridge comes down on. */
+  target: number;
+  ends: [SceneRailEnd, SceneRailEnd];
+}
+
 export interface Scene {
   version: number;
   layers: SceneLayer[];
@@ -75,6 +83,8 @@ export interface Scene {
   connectors: { x: number; y: number; height: number }[];
   exits: Record<string, SceneExit[]>;
   grooves: Record<string, [number, number][]>;
+  /** Bridges unfolded onto the piece at their far end, drawn like a rail. */
+  spans?: SceneSpan[];
 }
 
 export interface MarbleStep {

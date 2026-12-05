@@ -169,6 +169,19 @@ impl Board {
                 }
             }
         }
+        // An unfolded bridge joins its tile to the piece it comes down on
+        // like a straight rail.
+        for span in &scene.spans {
+            let [a, b] = &span.ends;
+            let key = |e: &SceneRailEnd| ((e.cell[0], e.cell[1]), e.side.rem_euclid(6) as u8);
+            board.rails.insert(key(a), key(b));
+            board.rails.insert(key(b), key(a));
+            for end in [a, b] {
+                if let Some(point) = end.point {
+                    board.rail_heights.insert(key(end), point[1]);
+                }
+            }
+        }
         board
     }
 
@@ -692,8 +705,13 @@ impl Marble {
                 time: rounded(time),
             });
             if spec.rests.contains(&local_in) {
+                // A folded bridge unfolds under the marble that stays at its end.
+                if spec.bridge.as_ref().is_some_and(|b| b.from == local_in) {
+                    states.insert(idx, 1);
+                }
                 let mut run = Run::ended(Outcome::Rest, steps, None);
-                run.spent = spec.lifts.iter().any(|l| l.once && l.from == local_in);
+                run.spent = spec.lifts.iter().any(|l| l.once && l.from == local_in)
+                    || spec.bridge.as_ref().is_some_and(|b| b.from == local_in);
                 return Advance::Done(run);
             }
             let kind = n.kind.clone();
@@ -1343,6 +1361,52 @@ mod tests {
         let second = roll(&b, Catalogue::shared(), 0, 0, &mut states);
         assert_eq!(second.outcome, Outcome::Rest);
         assert_eq!(second.steps.last().map(|s| s.tile), Some(1));
+    }
+
+    /// A starter feeds a bridge's side 3; the bridge unfolds three cells
+    /// along its side 0 onto a goal rail one stacker lower.
+    #[test]
+    fn a_marble_crosses_an_unfolded_bridge() {
+        use crate::app::placement::PlacedTile as Placed;
+        use std::collections::BTreeMap;
+        let placed = |kind, cell: [i32; 2], rotation, level| Placed {
+            kind,
+            cell,
+            level,
+            stackers: 0,
+            rotation,
+            retainer: None,
+            holder: 0,
+        };
+        let tiles = vec![
+            placed(TileKind::Starter, [0, 1], 0, 8),
+            placed(TileKind::Bridge, [0, 0], 0, 7),
+            placed(TileKind::GoalRail, [0, -3], 3, 6),
+        ];
+        let spans = crate::app::scene::spans(&tiles, Catalogue::shared());
+        assert_eq!(spans.len(), 1);
+        assert_eq!(spans[0].target, 2);
+        let scene = Scene {
+            version: crate::app::scene::SCENE_VERSION,
+            layers: Vec::new(),
+            tiles,
+            pillars: Vec::new(),
+            walls: Vec::new(),
+            rails: Vec::new(),
+            connectors: Vec::new(),
+            exits: BTreeMap::new(),
+            grooves: BTreeMap::new(),
+            spans,
+        };
+        let runs = routes(&Board::from_scene(&scene), Catalogue::shared());
+        assert_eq!(
+            runs.len(),
+            1,
+            "only the starter outlet facing the bridge has a marble"
+        );
+        let run = &runs[0].1;
+        assert_eq!(run.outcome, Outcome::Finished);
+        assert!(run.steps.iter().any(|s| s.tile == 1));
     }
 
     #[test]
