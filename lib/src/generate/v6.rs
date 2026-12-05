@@ -1,0 +1,745 @@
+//! Generator v6: a beam search that grows a course piece by piece.
+//!
+//! v5 builds whole random layouts and throws away every one that fails the
+//! final check, so its pass rate falls exponentially with length. v6 keeps a
+//! beam of partial courses instead. After every extension the marbles roll
+//! through the partial course with the flow model, and a partial course
+//! whose marble stops anywhere but at an open end is dropped right away.
+//! Partial courses that run into a dead end fall out of the beam while
+//! their siblings carry on, which replaces restarting from scratch.
+//!
+//! The stock is reserved piece by piece in the builder, so no partial course
+//! ever uses more than the inventory, and every open end keeps a finish in
+//! reserve. Finished layouts pass the same [`verify`] gate as v5. The search
+//! is bounded by a count of extensions, not by time, so the same parameters
+//! give the same courses on any machine. A wall-clock deadline is only a
+//! safety net: hitting it returns the best courses found so far.
+
+use std::collections::{HashMap, HashSet};
+
+use crate::app::course::Course;
+use crate::app::layer::TileKind;
+use crate::generate::build::{
+    ACTION_TILES, Builder, FINISH_TILES, MORE_PLATE_POSITIONS, Open, PATH_TILES, PLATE_POSITIONS,
+    Plan, PlannedTile, Refusal, START_TILES, into_plan, new_builder, to_course,
+};
+use crate::generate::catalogue::{Catalogue, Port};
+use crate::generate::flow::{Board, Outcome, Stop, neighbour, routes, world_side};
+use crate::generate::{
+    GenerateError, GeneratedCourse, Generation, Rejection, check_required, verify,
+};
+use crate::physical::{BillOfMaterials, Element};
+
+/// How far the search goes for one request.
+#[derive(Clone, Copy, Debug)]
+pub struct Settings {
+    /// Tiles a course should have before the search closes it.
+    pub target_tiles: usize,
+    /// Partial courses kept per step.
+    pub beam: usize,
+    /// Children tried per partial course and step.
+    pub children: usize,
+    /// Extensions tried in all; the search stops after this many.
+    pub expansions: u64,
+}
+
+impl Settings {
+    pub fn for_target(target_tiles: usize) -> Settings {
+        Settings {
+            target_tiles,
+            beam: 8,
+            children: 10,
+            // About two seconds for the largest size on one core.
+            expansions: 4_000 + 200 * target_tiles as u64,
+        }
+    }
+}
+
+/// Small stackers a course starts at least above its surface. Longer
+/// courses start higher, see [`start`].
+const MIN_START_RISE: i32 = 3;
+
+/// Longest drop a rail may take, in small stackers.
+const MAX_RAIL_DROP: i32 = 8;
+
+/// Steps between attempts to close the best partial courses early.
+const CLOSE_EVERY: usize = 6;
+
+#[derive(Clone)]
+struct Node<'a> {
+    b: Builder<'a>,
+    open: Vec<Open>,
+    /// Kinds of the last tiles placed, newest last, for the beam's variety
+    /// penalty.
+    recent: Vec<TileKind>,
+    score: f64,
+}
+
+impl Node<'_> {
+    fn signature(&self) -> String {
+        let tail: Vec<_> = self.recent.iter().rev().take(3).collect();
+        let ends: Vec<_> = self.open.iter().map(|o| (o.cell, o.side)).collect();
+        format!("{tail:?}{ends:?}")
+    }
+}
+
+fn finishes_left(b: &Builder) -> i32 {
+    FINISH_TILES
+        .iter()
+        .map(|k| {
+            Element::elements_for_tilekind(k)
+                .iter()
+                .map(|e| b.stock.get(e).copied().unwrap_or(0))
+                .min()
+                .unwrap_or(0)
+        })
+        .sum()
+}
+
+/// Small-stacker units still in stock, a tower counted as its height.
+fn height_left(b: &Builder) -> i32 {
+    let s = |e: Element| b.stock.get(&e).copied().unwrap_or(0);
+    2 * s(Element::Stacker)
+        + s(Element::StackerSmall)
+        + 14 * (s(Element::StackerTowerClosed) + s(Element::StackerTowerOpened))
+}
+
+/// Tiles in stock the search can lay between start and finish.
+fn path_tiles_in_stock(stock: &HashMap<Element, i32>) -> usize {
+    PATH_TILES
+        .iter()
+        .chain(ACTION_TILES.iter())
+        .map(|k| {
+            Element::elements_for_tilekind(k)
+                .iter()
+                .map(|e| stock.get(e).copied().unwrap_or(0))
+                .min()
+                .unwrap_or(0)
+                .max(0) as usize
+        })
+        .sum()
+}
+
+/// Every way to reach on from `open`: (rail pieces, drop).
+fn reach_options(b: &Builder, open: &Open) -> Vec<(usize, i32)> {
+    let mut options = Vec::new();
+    for drop in 0..=2.min(open.height) {
+        options.push((0, drop));
+    }
+    if !open.adjacent_only {
+        for length in 1..=3 {
+            for drop in 0..=MAX_RAIL_DROP.min(open.height) {
+                options.push((length, drop));
+            }
+        }
+    }
+    options.retain(|(l, d)| b.reach(open, *l, *d).is_some());
+    options
+}
+
+/// Free cells reachable from the cell in front of `open`, up to `cap`. A
+/// path that walls itself into a small pocket runs out of room long before
+/// the course is done.
+fn free_area(b: &Builder, open: &Open, cap: usize) -> usize {
+    let first = neighbour(open.cell, open.side);
+    if !b.free(first) {
+        return 0;
+    }
+    let mut seen: HashSet<(i32, i32)> = HashSet::from([first]);
+    let mut queue = std::collections::VecDeque::from([first]);
+    while let Some(c) = queue.pop_front() {
+        if seen.len() >= cap {
+            break;
+        }
+        for side in 0..6 {
+            let next = neighbour(c, side);
+            if b.free(next) && seen.insert(next) {
+                queue.push_back(next);
+            }
+        }
+    }
+    seen.len().min(cap)
+}
+
+/// Rolls the marbles through the partial course. Returns the open ends a
+/// marble arrives at, or `None` when a marble stops anywhere else.
+fn roll(b: &Builder, open: &[Open], cat: &Catalogue) -> Option<Vec<Open>> {
+    let plan = into_plan(b.clone());
+    let (_, course) = to_course(&plan, cat);
+    let board = Board::from_course(&Course::SkyTrax(course));
+    let runs = routes(&board, cat);
+    let at = |o: &Open| {
+        let t = &plan.tiles[o.tile];
+        (t.cell, t.height)
+    };
+    let mut reached: HashSet<((i32, i32), i32)> = HashSet::new();
+    let ends: HashSet<_> = open.iter().map(at).collect();
+    for (_, run) in &runs {
+        if run.ends_on_purpose() || run.outcome == Outcome::Released {
+            continue;
+        }
+        let last = run.steps.last()?;
+        let tile = &board.tiles[last.tile];
+        let key = (tile.cell, tile.height);
+        match run.stop {
+            Some(Stop::NothingAttached { .. }) if ends.contains(&key) => {
+                reached.insert(key);
+            }
+            _ => return None,
+        }
+    }
+    Some(
+        open.iter()
+            .filter(|o| reached.contains(&at(o)))
+            .cloned()
+            .collect(),
+    )
+}
+
+struct Search<'a> {
+    cat: &'a Catalogue,
+    stock: &'a BillOfMaterials,
+    settings: Settings,
+    expansions: u64,
+    seen: HashSet<String>,
+    found: Vec<GeneratedCourse>,
+    complete: usize,
+    rejected: std::collections::BTreeMap<Rejection, usize>,
+    deadline: Option<std::time::Instant>,
+}
+
+impl<'a> Search<'a> {
+    fn out_of_budget(&self) -> bool {
+        self.expansions >= self.settings.expansions
+            || self
+                .deadline
+                .is_some_and(|d| std::time::Instant::now() >= d)
+    }
+
+    fn score(&self, n: &Node) -> f64 {
+        let b = &n.b;
+        let tiles = b.tiles.len() as f64;
+        let kinds: HashSet<_> = b.tiles.iter().map(|t| format!("{:?}", t.kind)).collect();
+        let actions = b
+            .tiles
+            .iter()
+            .filter(|t| ACTION_TILES.contains(&t.kind))
+            .count() as f64;
+        let height_sum: i32 = b.tiles.iter().map(|t| t.height).sum();
+        let mobility: usize = n
+            .open
+            .iter()
+            .map(|o| reach_options(b, o).len().min(4))
+            .sum();
+        let target = self.settings.target_tiles as f64;
+        let cap = (2 * self.settings.target_tiles).clamp(40, 200);
+        let room: usize = n
+            .open
+            .iter()
+            .map(|o| free_area(b, o, cap))
+            .min()
+            .unwrap_or(cap);
+        let room = room.min(2 * (self.settings.target_tiles.saturating_sub(b.tiles.len())) + 10);
+        let closed_early = if n.open.is_empty() && tiles < target {
+            1000.0
+        } else {
+            0.0
+        };
+        // Height should run out about when the course is long enough, not
+        // in its first stretch: each open end is measured against a straight
+        // descent from the start.
+        let start = b.tiles.first().map_or(0, |t| t.height) as f64;
+        let planned = start * (1.0 - tiles / (0.9 * target)).max(0.0);
+        let too_low: f64 = n
+            .open
+            .iter()
+            .map(|o| (planned - o.height as f64).max(0.0))
+            .sum();
+        10.0 * tiles.min(target * 1.3) + 0.8 * room as f64 - closed_early - 4.0 * too_low
+            + 3.0 * kinds.len() as f64
+            + 6.0 * actions
+            + 2.0 * b.rails.len() as f64
+            - 40.0 * b.required.len() as f64
+            - 0.05 * height_sum as f64
+            + 1.5 * mobility as f64
+    }
+
+    /// The node's open ends closed with finishes, if every one takes one.
+    fn close(&self, n: &Node) -> Option<Plan> {
+        if !n.b.required.iter().all(|k| FINISH_TILES.contains(k)) {
+            return None;
+        }
+        let mut b = n.b.clone();
+        let mut open = n.open.clone();
+        while let Some(o) = open.pop() {
+            let mut done = false;
+            'reach: for (length, drop) in reach_options(&b, &o) {
+                let Some(reach) = b.reach(&o, length, drop) else {
+                    continue;
+                };
+                let mut finishes = b.available(&FINISH_TILES);
+                finishes.sort_by_key(|k| !b.required.contains(k));
+                for kind in finishes {
+                    match b.put_on(&o, &reach, &kind) {
+                        Ok(more) => {
+                            open.extend(more);
+                            done = true;
+                            break 'reach;
+                        }
+                        Err(Refusal::NoRail) => break,
+                        Err(Refusal::Piece) => {}
+                    }
+                }
+            }
+            if !done {
+                return None;
+            }
+        }
+        Some(into_plan(b))
+    }
+
+    fn keep(&mut self, plan: Plan, seed: u64) {
+        let key: Vec<_> = plan
+            .tiles
+            .iter()
+            .map(|t| (t.cell, format!("{:?}", t.kind), t.rotation, t.height))
+            .collect();
+        let key = format!("{key:?}");
+        if self.seen.contains(&key) {
+            return;
+        }
+        self.complete += 1;
+        match verify(plan, self.cat, self.stock, seed) {
+            Ok(course) => {
+                self.seen.insert(key);
+                self.found.push(course);
+            }
+            Err(why) => *self.rejected.entry(why).or_default() += 1,
+        }
+    }
+
+    /// Children of `n`, extending its newest open end.
+    fn children(&mut self, n: &Node<'a>) -> Vec<Node<'a>> {
+        // The most cramped open end goes first, before the others wall it in.
+        let Some(at) = (0..n.open.len()).min_by_key(|&i| (free_area(&n.b, &n.open[i], 30), i))
+        else {
+            return Vec::new();
+        };
+        let open = n.open[at].clone();
+        let mut b0 = n.b.clone();
+        let mut rest = n.open.clone();
+        rest.remove(at);
+        let closing = b0.tiles.len() >= self.settings.target_tiles
+            && b0.required.iter().all(|k| FINISH_TILES.contains(k));
+        // All direct neighbours, but only two rails: rails take the cells
+        // they cross, and a course of mostly rails runs out of room early.
+        let mut options = reach_options(&b0, &open);
+        b0.rng.shuffle(&mut options);
+        let (mut options, rails): (Vec<_>, Vec<_>) =
+            options.into_iter().partition(|(l, _)| *l == 0);
+        options.extend(rails.into_iter().take(2));
+        let mut kinds = if closing {
+            b0.available(&FINISH_TILES)
+        } else {
+            let mut k = b0.available(&PATH_TILES);
+            k.extend(b0.available(&ACTION_TILES));
+            // Any branch may end in a finish. The score keeps the last open
+            // end going until the course is long enough, but a cramped
+            // branch can always close instead of dying.
+            if b0.tiles.len() >= 10.min(self.settings.target_tiles) || n.open.len() > 1 {
+                k.extend(b0.available(&FINISH_TILES));
+            }
+            k
+        };
+        b0.rng.shuffle(&mut kinds);
+        kinds.sort_by_key(|k| !b0.required.contains(k));
+        let mut pairs: Vec<((usize, i32), TileKind)> = Vec::new();
+        for o in &options {
+            for k in &kinds {
+                pairs.push((*o, k.clone()));
+            }
+        }
+        b0.rng.shuffle(&mut pairs);
+        // Required pieces and changes of height first, so they are not
+        // crowded out by the many flat curves.
+        let mut keyed: Vec<_> = pairs
+            .into_iter()
+            .map(|p| {
+                let flat_late = (p.0).1 == 0 && b0.rng.below(2) == 0;
+                ((!b0.required.contains(&p.1), flat_late), p)
+            })
+            .collect();
+        keyed.sort_by_key(|(k, _)| *k);
+        let pairs: Vec<_> = keyed.into_iter().map(|(_, p)| p).collect();
+        let mut out = Vec::new();
+        for ((length, drop), kind) in pairs {
+            if out.len() >= self.settings.children || self.out_of_budget() {
+                break;
+            }
+            self.expansions += 1;
+            let mut b = b0.clone();
+            let Some(reach) = b.reach(&open, length, drop) else {
+                continue;
+            };
+            let Ok(more) = b.put_on(&open, &reach, &kind) else {
+                continue;
+            };
+            let mut child_open = rest.clone();
+            child_open.extend(more);
+            if child_open.len() as i32 > finishes_left(&b) {
+                continue;
+            }
+            if child_open.iter().any(|o| reach_options(&b, o).is_empty()) {
+                continue;
+            }
+            let mut recent = n.recent.clone();
+            recent.push(kind);
+            let mut child = Node {
+                b,
+                open: child_open,
+                recent,
+                score: 0.0,
+            };
+            child.score = self.score(&child);
+            out.push(child);
+        }
+        out
+    }
+
+    /// Picks up to `beam` children, best first, skipping near copies and
+    /// those whose marbles do not reach their open ends.
+    fn select(&self, mut pool: Vec<Node<'a>>) -> Vec<Node<'a>> {
+        pool.sort_by(|a, b| b.score.total_cmp(&a.score));
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        // Near copies wait behind distinct ones.
+        let mut ranked: Vec<(f64, Node<'a>)> = pool
+            .into_iter()
+            .map(|n| {
+                let count = seen.entry(n.signature()).or_insert(0);
+                *count += 1;
+                (n.score - 25.0 * (*count - 1) as f64, n)
+            })
+            .collect();
+        ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut beam = Vec::new();
+        for (_, mut n) in ranked {
+            if beam.len() >= self.settings.beam {
+                break;
+            }
+            let Some(open) = roll(&n.b, &n.open, self.cat) else {
+                continue;
+            };
+            n.open = open;
+            beam.push(n);
+        }
+        beam
+    }
+}
+
+/// Places the starter on a free cell of `b`, a few small stackers up.
+fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<'a>> {
+    if b.rng.below(2) == 0 {
+        b.add_layer();
+    }
+    let mut cells: Vec<_> = match b.layers.first() {
+        Some(_) => b.layer_cells.keys().copied().collect(),
+        None => b.board.keys().copied().collect(),
+    };
+    cells.sort_unstable();
+    let cell = cells[b.rng.below(cells.len())];
+    // A drop every few tiles keeps the course from going flat long before
+    // it is done; the stock must still cover the stacks under the tiles.
+    let budget = height_left(&b) / 6;
+    let most = MIN_START_RISE + 3 + target as i32 / 6;
+    let rise = (MIN_START_RISE + b.rng.below((most - MIN_START_RISE + 1) as usize) as i32)
+        .min(budget.max(0));
+    // A splash takes its marble from a neighbour 8 small stackers higher.
+    let rise = if b.required.contains(&TileKind::Splash) {
+        rise.max(10)
+    } else {
+        rise
+    };
+    let height = b.surface(cell) + rise;
+    let mut starters = b.available(&START_TILES);
+    starters.sort_by_key(|k| !b.required.contains(k));
+    let starter = starters.first()?.clone();
+    let spec = cat.get(&starter)?;
+    let outs = spec.next(Port::Outside, 0);
+    let Port::Side(local_out) = outs[b.rng.below(outs.len())].to else {
+        return None;
+    };
+    let rotation = b.rng.below(6) as i32;
+    let stack = height - b.surface(cell);
+    let tower = b.tower_for(stack);
+    if !b.take_tile(&starter, stack, tower.as_ref()) {
+        return None;
+    }
+    b.taken.insert(cell);
+    b.placed(&starter);
+    let layer = b.layer_of(cell);
+    b.tiles.push(PlannedTile {
+        cell,
+        kind: starter.clone(),
+        rotation,
+        height,
+        tower,
+        layer,
+    });
+    Some(Node {
+        b,
+        open: vec![Open {
+            tile: 0,
+            cell,
+            side: world_side(local_out, rotation),
+            height,
+            level_run: 0,
+            adjacent_only: false,
+        }],
+        recent: vec![starter],
+        score: 0.0,
+    })
+}
+
+/// Courses of about `settings.target_tiles` tiles from `stock`, each with
+/// every piece in `required`, best first. See the module documentation.
+pub fn generate(
+    stock: &BillOfMaterials,
+    required: &[TileKind],
+    seed: u64,
+    settings: Settings,
+    deadline: Option<std::time::Instant>,
+) -> Result<Generation, GenerateError> {
+    check_required(stock, required)?;
+    let cat = Catalogue::shared();
+    let in_stock = path_tiles_in_stock(&stock.elements);
+    let settings = Settings {
+        target_tiles: settings.target_tiles.min((in_stock * 9 / 10).max(4)),
+        ..settings
+    };
+    let mut search = Search {
+        cat,
+        stock,
+        settings,
+        expansions: 0,
+        seen: HashSet::new(),
+        found: Vec::new(),
+        complete: 0,
+        rejected: Default::default(),
+        deadline,
+    };
+    let positions: Vec<_> = PLATE_POSITIONS
+        .iter()
+        .chain(MORE_PLATE_POSITIONS.iter())
+        .copied()
+        .collect();
+    let long_enough = |found: &[GeneratedCourse]| {
+        found
+            .iter()
+            .filter(|c| c.plan.tiles.len() >= settings.target_tiles)
+            .count()
+            >= 3
+    };
+    // Rounds of beam search from fresh starts until the budget is spent: a
+    // beam that settles into a cramped corner early is not worth more
+    // extensions, a new start is.
+    let mut round = 0u64;
+    while !search.out_of_budget() && !long_enough(&search.found) {
+        let mut beam: Vec<Node> = Vec::new();
+        for i in 0..settings.beam as u64 {
+            let s = seed
+                .wrapping_mul(0x9E37_79B9)
+                .wrapping_add(round * 1009 + i);
+            if let Some(b) = new_builder(
+                cat,
+                &stock.elements,
+                required,
+                s,
+                settings.target_tiles,
+                &positions,
+            ) {
+                if let Some(n) = start(b, cat, settings.target_tiles) {
+                    beam.push(n);
+                }
+            }
+        }
+        round += 1;
+        if beam.is_empty() {
+            break;
+        }
+        let mut step = 0usize;
+        while !beam.is_empty() && !search.out_of_budget() {
+            step += 1;
+            let mut pool = Vec::new();
+            for n in &beam {
+                if n.open.is_empty() {
+                    let plan = into_plan(n.b.clone());
+                    if plan.missing_required.is_empty() {
+                        search.keep(plan, seed);
+                    }
+                    continue;
+                }
+                pool.extend(search.children(n));
+            }
+            let next = search.select(pool);
+            // Close the leaders now and then, so a run that ends in a dead end
+            // still leaves courses behind.
+            let big = |n: &Node| n.b.tiles.len() >= 10.min(settings.target_tiles);
+            if step % CLOSE_EVERY == 0 || next.is_empty() {
+                let leaders: Vec<_> = if next.is_empty() { &beam } else { &next }
+                    .iter()
+                    .filter(|n| big(n))
+                    .take(2)
+                    .cloned()
+                    .collect();
+                for n in leaders {
+                    if let Some(plan) = search.close(&n) {
+                        search.keep(plan, seed);
+                    }
+                }
+            }
+            beam = next;
+            if long_enough(&search.found) {
+                break;
+            }
+        }
+        for n in &beam {
+            if let Some(plan) = search.close(n) {
+                search.keep(plan, seed);
+            }
+        }
+    }
+    if search.found.is_empty() {
+        return Err(GenerateError::NoCourse {
+            attempts: search.expansions,
+            complete: search.complete,
+            rejected: search.rejected,
+        });
+    }
+    // Longest first, the v5 score breaking ties.
+    search.found.sort_by_key(|c| {
+        (
+            std::cmp::Reverse(c.plan.tiles.len().min(settings.target_tiles)),
+            std::cmp::Reverse(c.plan.score),
+        )
+    });
+    Ok(Generation {
+        courses: search.found,
+        complete: search.complete,
+        rejected: search.rejected,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::BillOfMaterials as AppBillOfMaterials;
+    use crate::app::course::SavedCourse;
+    use crate::physical::{Inventory, SetRepo};
+    use std::path::PathBuf;
+
+    fn stock_of(sets: &[(&str, i32)]) -> BillOfMaterials {
+        let mut repo = SetRepo::new();
+        repo.read_directory(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/sets"))
+            .expect("sets load");
+        let inventory = Inventory {
+            sets: sets.iter().map(|(s, n)| (s.to_string(), *n)).collect(),
+            extra_elements: HashMap::new(),
+        };
+        BillOfMaterials::from_inventory(&inventory, &repo).expect("known set")
+    }
+
+    fn pieces(c: &GeneratedCourse) -> usize {
+        c.plan.tiles.len() + c.plan.rails.len()
+    }
+
+    fn assert_within_stock(c: &GeneratedCourse, stock: &BillOfMaterials) {
+        let saved = SavedCourse::from_bytes(&c.bytes).expect("course reads back");
+        let needed = BillOfMaterials::try_from(AppBillOfMaterials::from(saved.course))
+            .expect("parts map to elements");
+        assert!(
+            !stock.subtract(&needed).any_missing(),
+            "course needs parts that are not in stock"
+        );
+    }
+
+    #[test]
+    fn courses_never_need_more_than_the_stock() {
+        let stocks: [&[(&str, i32)]; 4] = [
+            &[("starter", 1)],
+            &[("starter_balance", 1)],
+            &[
+                ("starter", 1),
+                ("action_cascade", 1),
+                ("pro_ext_vertical", 1),
+            ],
+            &[("starter_energy", 1), ("ext_tunnel", 1)],
+        ];
+        for (i, sets) in stocks.iter().enumerate() {
+            let stock = stock_of(sets);
+            for seed in 0..3 {
+                let Ok(g) = generate(
+                    &stock,
+                    &[],
+                    seed + 10 * i as u64,
+                    Settings::for_target(20),
+                    None,
+                ) else {
+                    continue;
+                };
+                for c in &g.courses {
+                    assert_within_stock(c, &stock);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_same_seed_gives_the_same_bytes() {
+        let stock = stock_of(&[("starter", 1)]);
+        let run = || {
+            generate(&stock, &[], 5, Settings::for_target(20), None)
+                .expect("generates")
+                .courses
+                .into_iter()
+                .map(|c| c.bytes)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn required_pieces_end_up_in_the_course() {
+        let stock = stock_of(&[("starter_xxl", 1)]);
+        for kind in [TileKind::Cross, TileKind::Splash, TileKind::Cannon] {
+            let g = generate(
+                &stock,
+                std::slice::from_ref(&kind),
+                3,
+                Settings::for_target(25),
+                None,
+            )
+            .unwrap_or_else(|e| panic!("a course with a {kind:?}: {e}"));
+            assert!(g.courses[0].plan.tiles.iter().any(|t| t.kind == kind));
+        }
+    }
+
+    /// The point of v6: a starter XXL fills most of its pieces into one
+    /// course, where v5 stops at about 18 tiles.
+    #[test]
+    fn a_starter_xxl_gives_a_large_course() {
+        let stock = stock_of(&[("starter_xxl", 1)]);
+        let g = generate(&stock, &[], 1, Settings::for_target(70), None).expect("generates");
+        let best = &g.courses[0];
+        assert!(pieces(best) >= 60, "only {} pieces", pieces(best));
+        assert_within_stock(best, &stock);
+    }
+
+    #[test]
+    fn a_big_stock_gives_a_course_of_over_a_hundred_pieces() {
+        let stock = stock_of(&[("pro_starter_giant", 1), ("starter_xxl", 1)]);
+        let g = generate(&stock, &[], 0, Settings::for_target(140), None).expect("generates");
+        let best = &g.courses[0];
+        assert!(pieces(best) >= 100, "only {} pieces", pieces(best));
+        assert_within_stock(best, &stock);
+    }
+}

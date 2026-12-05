@@ -12,6 +12,7 @@
 pub mod build;
 pub mod catalogue;
 pub mod flow;
+pub mod v6;
 pub mod verdict;
 
 use crate::app::BillOfMaterials as AppBillOfMaterials;
@@ -111,7 +112,10 @@ fn attempt_seed(seed: u64, attempt: u64) -> u64 {
 
 /// Checks that every required piece can be placed and is in stock, counting
 /// each entry of `required` as one piece.
-fn check_required(stock: &BillOfMaterials, required: &[TileKind]) -> Result<(), GenerateError> {
+pub(crate) fn check_required(
+    stock: &BillOfMaterials,
+    required: &[TileKind],
+) -> Result<(), GenerateError> {
     let mut needed: std::collections::HashMap<Element, i32> = std::collections::HashMap::new();
     for kind in required {
         if !can_place(kind) {
@@ -216,7 +220,7 @@ pub fn generate(
 
 /// Writes the plan in the save format, reads it back and checks parts and
 /// marble paths.
-fn verify(
+pub(crate) fn verify(
     plan: Plan,
     cat: &Catalogue,
     stock: &BillOfMaterials,

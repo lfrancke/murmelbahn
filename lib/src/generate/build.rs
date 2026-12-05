@@ -23,7 +23,7 @@ use crate::physical::Element;
 
 /// Where base plates go, in the order they are used. Plates tile the floor on
 /// a lattice spanned by (0, 5) and (-6, 3).
-const PLATE_POSITIONS: [Cell; 8] = [
+pub(crate) const PLATE_POSITIONS: [Cell; 8] = [
     (0, 0),
     (0, 5),
     (-6, 3),
@@ -32,6 +32,21 @@ const PLATE_POSITIONS: [Cell; 8] = [
     (-6, -2),
     (6, 2),
     (6, -3),
+];
+
+/// More plate positions on the same lattice, ringing [`PLATE_POSITIONS`],
+/// for searches that lay out bigger floors.
+pub(crate) const MORE_PLATE_POSITIONS: [Cell; 10] = [
+    (0, 10),
+    (-6, 13),
+    (6, 7),
+    (-12, 6),
+    (-12, 11),
+    (-12, 1),
+    (0, -10),
+    (6, -8),
+    (-6, -7),
+    (12, 4),
 ];
 
 /// The 27 full slots of a base plate, by slot index, as offsets from the
@@ -76,7 +91,7 @@ const FIRST_PLATE_ID: i32 = 129;
 
 /// Tiles the builder places between start and finish: pieces whose paths
 /// connect sides directly, with all exits at groove height.
-const PATH_TILES: [TileKind; 17] = [
+pub(crate) const PATH_TILES: [TileKind; 17] = [
     TileKind::Curve,
     TileKind::Cross,
     TileKind::Threeway,
@@ -96,14 +111,14 @@ const PATH_TILES: [TileKind; 17] = [
     TileKind::MultiJunction,
 ];
 
-const FINISH_TILES: [TileKind; 2] = [TileKind::GoalBasin, TileKind::GoalRail];
+pub(crate) const FINISH_TILES: [TileKind; 2] = [TileKind::GoalBasin, TileKind::GoalRail];
 
-const START_TILES: [TileKind; 2] = [TileKind::Starter, TileKind::DomeStarter];
+pub(crate) const START_TILES: [TileKind; 2] = [TileKind::Starter, TileKind::DomeStarter];
 
 /// Action pieces the builder places with their own rules: the cascade lifts
 /// the marble, the cannon shoots a waiting marble on, the splash releases
 /// three marbles. See [`Builder::place_action`].
-const ACTION_TILES: [TileKind; 4] = [
+pub(crate) const ACTION_TILES: [TileKind; 4] = [
     TileKind::Cascade,
     TileKind::Cannon,
     TileKind::Splash,
@@ -926,6 +941,7 @@ pub(crate) fn new_builder<'a>(
     required: &[TileKind],
     seed: u64,
     target_tiles: usize,
+    positions: &[Cell],
 ) -> Option<Builder<'a>> {
     let mut b = Builder {
         cat,
@@ -947,8 +963,8 @@ pub(crate) fn new_builder<'a>(
         .get(&Element::BaseLayer)
         .copied()
         .unwrap_or(0)
-        .clamp(0, PLATE_POSITIONS.len() as i32);
-    for (p, pos) in PLATE_POSITIONS.iter().take(plates as usize).enumerate() {
+        .clamp(0, positions.len() as i32);
+    for (p, pos) in positions.iter().take(plates as usize).enumerate() {
         if !b.take(&Element::BaseLayer, 1) {
             break;
         }
@@ -983,7 +999,7 @@ pub(crate) fn build_one(
     seed: u64,
     target_tiles: usize,
 ) -> Option<Plan> {
-    let mut b = new_builder(cat, stock, required, seed, target_tiles)?;
+    let mut b = new_builder(cat, stock, required, seed, target_tiles, &PLATE_POSITIONS)?;
     // Every other course with a clear layer in stock gets one, and starts on
     // it.
     if b.rng.below(2) == 0 {
