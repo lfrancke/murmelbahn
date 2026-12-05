@@ -99,15 +99,34 @@ const FINISH_TILES: [TileKind; 2] = [TileKind::GoalBasin, TileKind::GoalRail];
 
 const START_TILES: [TileKind; 2] = [TileKind::Starter, TileKind::DomeStarter];
 
+/// Action pieces the builder places with their own rules: the cascade lifts
+/// the marble, the cannon shoots a waiting marble on, the splash releases
+/// three marbles. See [`Builder::place_action`].
+const ACTION_TILES: [TileKind; 3] = [TileKind::Cascade, TileKind::Cannon, TileKind::Splash];
+
+/// Small stackers a cascade lifts the marble: it releases it 3.55 above its
+/// underside, and a neighbour 9 small stackers higher takes it at groove
+/// height (0.27 + 9 * 0.36 = 3.51).
+const CASCADE_LIFT: i32 = 9;
+
+/// Small stackers the tile feeding a splash stands above it: its exit then
+/// sits 0.27 + 8 * 0.36 = 3.15 above the splash, inside the window the splash
+/// catches marbles in (2.2 to 4.4).
+const SPLASH_DROP: i32 = 8;
+
 /// Whether the builder knows where to put `kind`, so it can be required.
 pub fn can_place(kind: &TileKind) -> bool {
-    PATH_TILES.contains(kind) || FINISH_TILES.contains(kind) || START_TILES.contains(kind)
+    PATH_TILES.contains(kind)
+        || FINISH_TILES.contains(kind)
+        || START_TILES.contains(kind)
+        || ACTION_TILES.contains(kind)
 }
 
 /// Every kind the builder can place, so callers can offer them as required.
 pub fn placeable_kinds() -> Vec<TileKind> {
     PATH_TILES
         .iter()
+        .chain(ACTION_TILES.iter())
         .chain(FINISH_TILES.iter())
         .chain(START_TILES.iter())
         .cloned()
@@ -181,6 +200,9 @@ struct Open {
     side: u8,
     height: i32,
     level_run: u32,
+    /// The marble leaves at a height no tile exit describes (a cascade's
+    /// lift), so only a direct neighbour can take it, not a rail.
+    adjacent_only: bool,
 }
 
 struct Builder<'a> {
@@ -315,6 +337,90 @@ impl Builder<'_> {
         None
     }
 
+    /// Places an action piece at `cell` for a marble arriving through world
+    /// side `entry` from a tile standing `from_height` small stackers high,
+    /// and returns where marbles go on. `height` is the stack the piece would
+    /// stand on when the marble rolls in at groove height.
+    fn place_action(
+        &mut self,
+        cell: Cell,
+        kind: &TileKind,
+        entry: u8,
+        height: i32,
+        from_height: i32,
+        through_rail: bool,
+    ) -> Option<Vec<Open>> {
+        let mut rotations: Vec<i32> = (0..6).collect();
+        self.rng.shuffle(&mut rotations);
+        let (rotation, height, outs, adjacent_only): (i32, i32, Vec<(u8, i32)>, bool) = match kind {
+            // In through local side 0 at groove height, out through side 3
+            // after the lift.
+            TileKind::Cascade => {
+                let rotation = (0..6).find(|r| local_side(entry, *r) == 0)?;
+                (
+                    rotation,
+                    height,
+                    vec![(world_side(3, rotation), height + CASCADE_LIFT)],
+                    true,
+                )
+            }
+            // In through one end, a waiting marble shoots out of the other.
+            TileKind::Cannon => {
+                let rotation = *rotations
+                    .iter()
+                    .find(|r| matches!(local_side(entry, **r), 0 | 3))?;
+                let out = (local_side(entry, rotation) + 3) % 6;
+                (
+                    rotation,
+                    height,
+                    vec![(world_side(out, rotation), height)],
+                    false,
+                )
+            }
+            // The marble drops in over an edge without an exit and three
+            // marbles leave through local sides 0, 2 and 4.
+            TileKind::Splash => {
+                if through_rail || from_height < SPLASH_DROP {
+                    return None;
+                }
+                let rotation = *rotations.iter().find(|r| local_side(entry, **r) % 2 == 1)?;
+                let height = from_height - SPLASH_DROP;
+                (
+                    rotation,
+                    height,
+                    [0, 2, 4]
+                        .iter()
+                        .map(|s| (world_side(*s, rotation), height))
+                        .collect(),
+                    false,
+                )
+            }
+            _ => return None,
+        };
+        if !self.take_tile(kind, height) {
+            return None;
+        }
+        self.taken.insert(cell);
+        self.tiles.push(PlannedTile {
+            cell,
+            kind: kind.clone(),
+            rotation,
+            height,
+        });
+        self.placed(kind);
+        Some(
+            outs.into_iter()
+                .map(|(side, height)| Open {
+                    cell,
+                    side,
+                    height,
+                    level_run: 0,
+                    adjacent_only,
+                })
+                .collect(),
+        )
+    }
+
     fn try_extend(&mut self, open: &Open) -> Option<Vec<Open>> {
         // Required pieces keep the course going until they are placed, unless
         // only finishes are left to place.
@@ -327,13 +433,20 @@ impl Builder<'_> {
                 options.push((0, drop));
             }
         }
-        for length in 1..=3 {
-            for drop in 1..=open.height {
-                options.push((length, drop));
+        if !open.adjacent_only {
+            for length in 1..=3 {
+                for drop in 1..=open.height {
+                    options.push((length, drop));
+                }
             }
         }
         self.rng.shuffle(&mut options);
         options.sort_by_key(|(length, _)| if open.height > 6 { *length == 0 } else { false });
+        // A splash only takes a marble from a direct neighbour, so a required
+        // one gets the neighbour options first.
+        if self.required.contains(&TileKind::Splash) && open.height >= SPLASH_DROP {
+            options.sort_by_key(|(length, _)| *length != 0);
+        }
 
         for (length, drop) in options {
             let steps = length as i32 + 1;
@@ -365,18 +478,52 @@ impl Builder<'_> {
             };
             let height = open.height - drop;
             let entry = (open.side + 3) % 6;
-            let pool = if finishing {
+            let mut pool = if finishing {
                 self.available(&FINISH_TILES)
             } else {
-                self.available(&PATH_TILES)
+                let mut pool = self.available(&PATH_TILES);
+                // Action pieces join the pool now and then, so courses stay
+                // mostly track with an occasional mechanism.
+                if self.rng.below(3) == 0 || ACTION_TILES.iter().any(|k| self.required.contains(k))
+                {
+                    pool.extend(self.available(&ACTION_TILES));
+                }
+                pool
             };
-            let mut pool = pool;
             self.rng.shuffle(&mut pool);
             self.required_first(&mut pool);
             for kind in pool {
                 if let Some(rail) = rail {
                     if !self.take(&rail_element(rail), 1) {
                         break;
+                    }
+                }
+                if ACTION_TILES.contains(&kind) {
+                    let placed = if kind == TileKind::Splash && (rail.is_some() || drop != 0) {
+                        None
+                    } else {
+                        self.place_action(target, &kind, entry, height, open.height, rail.is_some())
+                    };
+                    match placed {
+                        Some(opens) => {
+                            if let Some(rail) = rail {
+                                for c in &between {
+                                    self.taken.insert(*c);
+                                }
+                                self.rails.push(PlannedRail {
+                                    from: (open.cell, open.side),
+                                    to: (target, entry),
+                                    length: format!("{rail:?}"),
+                                });
+                            }
+                            return Some(opens);
+                        }
+                        None => {
+                            if let Some(rail) = rail {
+                                self.give_back(&rail_element(rail), 1);
+                            }
+                            continue;
+                        }
                     }
                 }
                 match self.place(target, &kind, entry, height) {
@@ -400,6 +547,7 @@ impl Builder<'_> {
                                     side,
                                     height,
                                     level_run,
+                                    adjacent_only: false,
                                 })
                                 .collect(),
                         );
@@ -512,6 +660,7 @@ pub(crate) fn build_one(
         side: world_side(local_out, rotation),
         height: start_height,
         level_run: 0,
+        adjacent_only: false,
     }];
     while let Some(o) = open.pop() {
         if b.tiles.len() > 80 {
@@ -531,8 +680,14 @@ pub(crate) fn build_one(
             )
         })
         .count();
+    let actions = b
+        .tiles
+        .iter()
+        .filter(|t| ACTION_TILES.contains(&t.kind))
+        .count();
     let score = b.tiles.len() as i32
         + 2 * kinds.len() as i32
+        + 4 * actions as i32
         + b.rails.len() as i32
         + 3 * switches as i32
         + start_height / 2;

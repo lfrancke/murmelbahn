@@ -50,6 +50,16 @@ fn main() {
         generation.courses.len(),
         generation.rejected
     );
+    for kind in ["Cascade", "Cannon", "Splash"] {
+        let with = generation
+            .courses
+            .iter()
+            .filter(|c| c.plan.tiles.iter().any(|t| format!("{:?}", t.kind) == kind))
+            .count();
+        if with > 0 {
+            eprintln!("  {with} courses with a {kind}");
+        }
+    }
 
     let mut index = Vec::new();
     for (n, course) in generation.courses.iter().take(count).enumerate() {

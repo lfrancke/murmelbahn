@@ -20,7 +20,7 @@ use crate::app::scene::{CELL_RADIUS, SMALL_STACKER_HEIGHT, Scene};
 use crate::app::write::skytrax_course_bytes;
 use crate::generate::build::{Plan, build_one, can_place, to_course};
 use crate::generate::catalogue::Catalogue;
-use crate::generate::flow::{Board, Cell, Outcome, Stop, start_marbles};
+use crate::generate::flow::{Board, Cell, Outcome, Stop, routes};
 use crate::physical::{BillOfMaterials, Element};
 use serde::Serialize;
 use snafu::Snafu;
@@ -241,16 +241,27 @@ fn verify(
     }
 
     let board = Board::from_course(&parsed.course);
-    let starter = board
+    if !board
         .tiles
         .iter()
-        .position(|t| cat.get(&t.kind).is_some_and(|s| s.is_start()))
-        .ok_or(Rejection::NoStarter)?;
-    // The marbles the course's start sends off: one per attached gate of a
-    // starter, or one after another out of a dome starter until the switch
-    // positions repeat. Every one of them has to finish.
-    let runs = start_marbles(&board, cat, starter, &mut std::collections::HashMap::new());
-    if !runs.is_empty() && runs.iter().all(|r| r.outcome == Outcome::Finished) {
+        .any(|t| cat.get(&t.kind).is_some_and(|s| s.is_start()))
+    {
+        return Err(Rejection::NoStarter);
+    }
+    // Every marble of the run: one per attached gate of a starter, or one
+    // after another out of a dome starter until the switch positions repeat,
+    // plus the marbles a splash or cannon sets free. Each has to finish,
+    // except a marble that sets others free and stays in the piece.
+    let runs: Vec<_> = routes(&board, cat)
+        .into_iter()
+        .map(|(_, run)| run)
+        .collect();
+    let finished = |r: &&crate::generate::flow::Run| r.outcome == Outcome::Finished;
+    if runs.iter().any(|r| finished(&r))
+        && runs
+            .iter()
+            .all(|r| r.outcome == Outcome::Finished || r.outcome == Outcome::Released)
+    {
         let marbles = runs
             .iter()
             .map(|r| {
@@ -380,20 +391,54 @@ fn collides(scene: &Scene) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generate::catalogue::Port;
     use crate::physical::{Inventory, SetRepo};
     use std::collections::HashMap;
     use std::path::PathBuf;
 
     fn starter_stock() -> BillOfMaterials {
+        stock_of(&["starter"])
+    }
+
+    fn stock_of(sets: &[&str]) -> BillOfMaterials {
         let mut repo = SetRepo::new();
         repo.read_directory(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/sets"))
             .expect("sets load");
         let inventory = Inventory {
-            sets: HashMap::from([("starter".to_string(), 1)]),
+            sets: sets.iter().map(|s| (s.to_string(), 1)).collect(),
             extra_elements: HashMap::new(),
         };
         BillOfMaterials::from_inventory(&inventory, &repo).expect("known set")
+    }
+
+    /// A generated course with a required action piece contains it, and its
+    /// marbles all finish or set others free that finish.
+    fn generates_with(sets: &[&str], kind: TileKind) {
+        let stock = stock_of(sets);
+        let course = generate(&stock, std::slice::from_ref(&kind), 3, 3000, 12)
+            .unwrap_or_else(|e| panic!("a course with a {kind:?}: {e}"));
+        assert!(course.plan.tiles.iter().any(|t| t.kind == kind));
+        let board = Board::from_course(&course.course.course);
+        let runs = routes(&board, Catalogue::shared());
+        assert!(runs.iter().any(|(_, r)| r.outcome == Outcome::Finished));
+        assert!(
+            runs.iter()
+                .all(|(_, r)| matches!(r.outcome, Outcome::Finished | Outcome::Released))
+        );
+    }
+
+    #[test]
+    fn a_cascade_lifts_the_marble_on() {
+        generates_with(&["starter_xxl", "action_cascade"], TileKind::Cascade);
+    }
+
+    #[test]
+    fn a_cannon_shoots_a_marble_on() {
+        generates_with(&["starter"], TileKind::Cannon);
+    }
+
+    #[test]
+    fn a_splash_sends_three_marbles_on() {
+        generates_with(&["starter_xxl", "action_focus"], TileKind::Splash);
     }
 
     #[test]
@@ -452,24 +497,13 @@ mod tests {
 
         let course = generate(&stock, &[], 7, 400, 12).expect("a course");
 
-        let cat = Catalogue::shared();
         let board = Board::from_course(&course.course.course);
-        let starter = board
-            .tiles
-            .iter()
-            .position(|t| cat.get(&t.kind).is_some_and(|s| s.is_start()))
-            .expect("a starter");
-        let finishes = (0..cat
-            .get(&board.tiles[starter].kind)
-            .unwrap()
-            .next(Port::Outside, 0)
-            .len())
-            .any(|choice| {
-                crate::generate::flow::roll(&board, cat, starter, choice, &mut HashMap::new())
-                    .outcome
-                    == Outcome::Finished
-            });
-        assert!(finishes);
+        let runs = routes(&board, Catalogue::shared());
+        assert!(runs.iter().any(|(_, r)| r.outcome == Outcome::Finished));
+        assert!(
+            runs.iter()
+                .all(|(_, r)| matches!(r.outcome, Outcome::Finished | Outcome::Released))
+        );
         assert!(!course.marbles.is_empty());
     }
 }
