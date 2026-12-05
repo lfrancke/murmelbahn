@@ -19,7 +19,7 @@ use crate::app::wall::{WallConstructionData, WallSide};
 use crate::generate::catalogue::{Catalogue, Exit, Port, TileSpec};
 
 /// Bumped whenever a field changes meaning, so clients can refuse old data.
-pub const SCENE_VERSION: u32 = 10;
+pub const SCENE_VERSION: u32 = 11;
 pub const CELL_RADIUS: f32 = 2.5;
 pub const EXIT_DISTANCE: f32 = 2.1;
 pub const SMALL_STACKER_HEIGHT: f32 = 0.36;
@@ -47,6 +47,14 @@ pub struct Scene {
     /// Bridges unfolded onto the piece at their far end, like a rail from the
     /// bridge tile to that piece.
     pub spans: Vec<SceneSpan>,
+    /// Ziplines: each start with the end piece its rope runs to.
+    pub ropes: Vec<SceneRope>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SceneRope {
+    pub start: usize,
+    pub end: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -140,6 +148,7 @@ impl Scene {
             exits: BTreeMap::new(),
             grooves: BTreeMap::new(),
             spans: Vec::new(),
+            ropes: Vec::new(),
         };
         let layer = |id: i32, kind: &LayerKind, cell: &HexVector| {
             let height = context.retainer_heights.get(&id);
@@ -212,6 +221,7 @@ impl Scene {
                 .insert(name, spec.map(|s| s.exits.clone()).unwrap_or_default());
         }
         scene.spans = spans(&scene.tiles, catalogue);
+        scene.ropes = ropes(&scene.tiles, catalogue);
         scene
     }
 
@@ -311,6 +321,29 @@ pub(crate) fn spans(tiles: &[PlacedTile], catalogue: &Catalogue) -> Vec<SceneSpa
         });
     }
     out
+}
+
+/// The end piece of each zipline start. The course format stores no rope. In
+/// every corpus course with a working zipline the end sits `cells` cells from
+/// the start over its `toward` side, turned to face away from it.
+pub(crate) fn ropes(tiles: &[PlacedTile], catalogue: &Catalogue) -> Vec<SceneRope> {
+    tiles
+        .iter()
+        .enumerate()
+        .filter_map(|(i, tile)| {
+            let rope = catalogue.get(&tile.kind)?.rope.as_ref()?;
+            let side = (i32::from(rope.toward) - tile.rotation).rem_euclid(6);
+            let (dq, dr) = SIDE_OFFSETS[side as usize];
+            let far = [
+                tile.cell[0] + dq * rope.cells,
+                tile.cell[1] + dr * rope.cells,
+            ];
+            let end = tiles
+                .iter()
+                .position(|t| t.cell == far && t.kind == rope.end)?;
+            Some(SceneRope { start: i, end })
+        })
+        .collect()
 }
 
 /// World position of the exit on world `side` of `cell`, at height `y`.

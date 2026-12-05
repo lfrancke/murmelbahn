@@ -30,6 +30,8 @@ pub struct Board {
     /// at. A side can hold several rail ends at different heights, as
     /// SkyTrax pieces stacked in one cell do with the slides between them.
     pub rails: HashMap<(Cell, u8), Vec<RailLink>>,
+    /// Zipline start to the end piece its rope runs to, by tile index.
+    pub ropes: HashMap<usize, usize>,
 }
 
 /// One direction of a rail.
@@ -230,6 +232,7 @@ impl Board {
             let [a, b] = &span.ends;
             board.add_rail(key(a), height(a), key(b), height(b));
         }
+        board.ropes = scene.ropes.iter().map(|r| (r.start, r.end)).collect();
         board
     }
 
@@ -776,7 +779,13 @@ impl Marble {
             }
         }
         let fires = forced.is_none() && spec.fires.contains(&local_side(in_side, n.rotation));
-        if fires || (forced.is_some() && !spec.releases.is_empty()) {
+        let zips = forced.is_none()
+            && board.ropes.contains_key(&idx)
+            && spec
+                .rope
+                .as_ref()
+                .is_some_and(|r| r.from == local_side(in_side, n.rotation));
+        if fires || zips || (forced.is_some() && !spec.releases.is_empty()) {
             steps.push(Step {
                 tile: idx,
                 entered: Some(in_side),
@@ -1204,14 +1213,23 @@ fn simulate(
                             cat.physics.release,
                         )
                     });
-                    for side in sides {
-                        let marble = Marble::new(tile, Port::Side(side), energy, time);
+                    let mut out: Vec<(usize, u8, f32)> =
+                        sides.into_iter().map(|side| (tile, side, time)).collect();
+                    // A zipline's weight knocks the marble waiting at the far
+                    // end out once it gets there.
+                    if let (Some(rope), Some(&end)) =
+                        (spec.and_then(|s| s.rope.as_ref()), board.ropes.get(&tile))
+                    {
+                        out.push((end, rope.out, time + rope.seconds));
+                    }
+                    for (from, side, at) in out {
+                        let marble = Marble::new(from, Port::Side(side), energy, at);
                         active.push((
                             *next_id,
                             Running {
                                 marble,
                                 after: None,
-                                start: tile,
+                                start: from,
                                 sequence: 0,
                                 parent: Some(id),
                             },
@@ -1795,6 +1813,55 @@ mod tests {
         assert_eq!(tiles, vec![0, 1, 2]);
     }
 
+    #[test]
+    fn a_marble_hitting_a_zipline_start_frees_the_marble_at_its_end() {
+        use crate::app::placement::PlacedTile as Placed;
+        use std::collections::BTreeMap;
+        // The starter rolls into the zipline start (local 0). Its rope runs
+        // four cells the other way to the end, whose exit faces a goal basin.
+        let placed = |kind, cell: [i32; 2], rotation, level| Placed {
+            kind,
+            cell,
+            level,
+            stackers: 0,
+            rotation,
+            retainer: None,
+            holder: 0,
+        };
+        let tiles = vec![
+            placed(TileKind::Starter, [0, 0], 0, 1),
+            placed(TileKind::ZiplineStart, [0, -1], 3, 0),
+            placed(TileKind::ZiplineEnd, [0, -5], 0, 0),
+            placed(TileKind::GoalBasin, [0, -6], 1, 0),
+        ];
+        let ropes = crate::app::scene::ropes(&tiles, Catalogue::shared());
+        assert_eq!(ropes.len(), 1);
+        assert_eq!((ropes[0].start, ropes[0].end), (1, 2));
+        let scene = Scene {
+            version: crate::app::scene::SCENE_VERSION,
+            layers: Vec::new(),
+            tiles,
+            pillars: Vec::new(),
+            walls: Vec::new(),
+            rails: Vec::new(),
+            connectors: Vec::new(),
+            exits: BTreeMap::new(),
+            grooves: BTreeMap::new(),
+            spans: Vec::new(),
+            ropes,
+        };
+        let runs = routes(&Board::from_scene(&scene), Catalogue::shared());
+        let (_, trigger) = &runs[0];
+        assert_eq!(trigger.outcome, Outcome::Released);
+        assert_eq!(trigger.steps.last().map(|s| s.tile), Some(1));
+        let (start, freed) = &runs[1];
+        assert_eq!(*start, 2);
+        assert_eq!(freed.released_by, Some(0));
+        assert_eq!(freed.outcome, Outcome::Finished);
+        let hit = trigger.steps.last().unwrap().time;
+        assert!(freed.steps[0].time >= hit + 1.0, "{:?}", freed.steps);
+    }
+
     /// The starter rolls into the flip's side 0 at table level, and a goal
     /// rail stacked above the starter waits for the flipped marble.
     fn flip_board() -> Board {
@@ -1996,6 +2063,7 @@ mod tests {
             exits: BTreeMap::new(),
             grooves: BTreeMap::new(),
             spans,
+            ropes: Vec::new(),
         };
         let runs = routes(&Board::from_scene(&scene), Catalogue::shared());
         assert_eq!(

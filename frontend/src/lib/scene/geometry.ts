@@ -66,6 +66,17 @@ export function grooveHeight(scene: Scene, tile: SceneTile): number {
   return levelHeight(tile.level) + (heights.length ? Math.min(...heights) : 0.27);
 }
 
+/**
+ * Top of a zipline mast, where the rope is tied: towards local side 3, which
+ * on both the start and the end piece faces the other one.
+ */
+export function zipMastTop(scene: Scene, tile: SceneTile): Vec3 {
+  const [cx, cz] = cellCentre(tile.cell);
+  const [dx, dz] = sideDirection(worldSide(3, tile.rotation));
+  const mast = tile.kind === 'ZiplineStart' ? 4.2 : 3.0;
+  return [cx + dx * 0.9, grooveHeight(scene, tile) + mast, cz + dz * 0.9];
+}
+
 export type Family =
   | 'start'
   | 'finish'

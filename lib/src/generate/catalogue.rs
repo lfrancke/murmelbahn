@@ -14,6 +14,8 @@
 //! and releases it at the top. A kind's `reset_seconds` is how long the
 //! piece needs after a marble before it takes the next one, about 3.5 for a
 //! cascade. The flow model does not time marbles, so nothing reads it yet.
+//! A kind's `rope` is a zipline: a marble rolling in sets a weight off along
+//! the rope to the paired end piece, which lets out the marble waiting there.
 
 use std::collections::HashMap;
 
@@ -87,6 +89,21 @@ pub struct Bridge {
     pub height: f32,
     pub lowest: f32,
     pub unfold: Unfold,
+}
+
+/// A zipline start: a marble rolling in through `from` knocks the weight off,
+/// which runs along the rope to the `end` piece `cells` cells away over local
+/// side `toward` and knocks the marble waiting there out through the end's
+/// local side `out`, `seconds` after the hit. The arriving marble stays, and
+/// the zipline works once.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Rope {
+    pub from: u8,
+    pub toward: u8,
+    pub cells: i32,
+    pub end: TileKind,
+    pub out: u8,
+    pub seconds: f32,
 }
 
 /// Which marble the bridge carries across.
@@ -165,6 +182,7 @@ pub struct TileSpec {
     /// the piece with because the piece drives it: a cannon's magnet, a lift.
     pub boost: Option<f32>,
     pub bridge: Option<Bridge>,
+    pub rope: Option<Rope>,
 }
 
 impl TileSpec {
@@ -323,6 +341,9 @@ impl Catalogue {
                     spec.rests.push(bridge.from);
                 }
                 spec.bridge = Some(bridge);
+            }
+            if let Some(r) = entry.get("rope") {
+                spec.rope = Some(serde_json::from_value(r.clone()).expect("rope is valid"));
             }
             if let Some(l) = entry.get("lifts") {
                 spec.lifts = serde_json::from_value(l.clone()).expect("lifts are valid");

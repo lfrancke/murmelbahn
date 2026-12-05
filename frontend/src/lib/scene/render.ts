@@ -15,7 +15,8 @@ import {
   levelHeight,
   marblePath,
   sideDirection,
-  worldSide
+  worldSide,
+  zipMastTop
 } from './geometry';
 import type { Scene, SceneExit, SceneResponse, SceneTile } from './types';
 import { COLOURS, FAMILY_COLOURS, MARBLE_COLOURS } from './palette';
@@ -411,6 +412,20 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
     }
   }
 
+  // Zipline ropes, from mast top to mast top.
+  for (const rope of scene.ropes ?? []) {
+    if (only && !only.tiles.has(rope.start)) continue;
+    const a = zipMastTop(scene, scene.tiles[rope.start]);
+    const b = zipMastTop(scene, scene.tiles[rope.end]);
+    const curve = new THREE.LineCurve3(new THREE.Vector3(...a), new THREE.Vector3(...b));
+    batch.add(
+      new THREE.TubeGeometry(curve, 1, 0.06, 6),
+      mats.standard(0xd8d2c4, { roughness: 0.6 }),
+      undefined,
+      false
+    );
+  }
+
   batch.flush(group, edgeMat);
   return { group, pick };
 }
@@ -486,8 +501,48 @@ function addTile(scene: Scene, tile: SceneTile, mats: Materials, batch: Batch): 
     batch.add(cup, grooveMat, at(cx, y + 0.003, cz), false);
   }
 
-  const feature = addMechanism(tile, exits, fam, cx, cz, base, top, high, colour, mats, batch);
+  const feature = tile.kind.startsWith('Zipline')
+    ? addZipline(scene, tile, base + top, colour, mats, batch)
+    : addMechanism(tile, exits, fam, cx, cz, base, top, high, colour, mats, batch);
   return Math.max(top, feature - base);
+}
+
+/**
+ * A zipline mast standing on the tile's deck at `y`. The start's mast holds
+ * the heavy weight ball under the rope; the end's has the stop the weight
+ * runs into and the marble it knocks out through local side 0.
+ */
+function addZipline(
+  scene: Scene,
+  tile: SceneTile,
+  y: number,
+  colour: number,
+  mats: Materials,
+  batch: Batch
+): number {
+  const mat = mats.standard(lighten(colour, 0.25), { roughness: 0.35 });
+  const dark = mats.standard(COLOURS.tile, { roughness: 0.5 });
+  const steel = mats.standard(0x8a9096, { roughness: 0.3, metalness: 0.7 });
+  const [tx, ty, tz] = zipMastTop(scene, tile);
+  const h = ty - y;
+  const mast = new THREE.CylinderGeometry(0.16, 0.2, h, 10);
+  batch.add(mast, dark, at(tx, y + h / 2, tz));
+  batch.add(new THREE.BoxGeometry(0.7, 0.25, 0.7), mat, at(tx, y + 0.12, tz));
+  batch.add(new THREE.SphereGeometry(0.14, 10, 8), mat, at(tx, ty, tz));
+  const [cx, cz] = cellCentre(tile.cell);
+  if (tile.kind === 'ZiplineStart') {
+    batch.add(new THREE.SphereGeometry(0.5, 18, 12), steel, at(tx, ty - 0.75, tz));
+  } else {
+    const [dx, dz] = sideDirection(worldSide(0, tile.rotation));
+    const marble = mats.standard(0xd9dee2, { roughness: 0.15, metalness: 0.6 });
+    batch.add(
+      new THREE.SphereGeometry(0.34, 16, 10),
+      marble,
+      at(cx + dx * 0.4, y + 0.3, cz + dz * 0.4)
+    );
+    batch.add(new THREE.BoxGeometry(0.5, 0.5, 0.5), mat, at(tx, ty - 0.4, tz));
+  }
+  return ty + 0.2;
 }
 
 /**

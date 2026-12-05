@@ -496,5 +496,16 @@
       }
     ],
     "start_state": 0
+  },
+  "ZiplineStart": {
+    "rope": {
+      "from": 0,
+      "toward": 3,
+      "cells": 4,
+      "end": "ZiplineEnd",
+      "out": 0,
+      "seconds": 1.0
+    },
+    "transitions": []
   }
 }

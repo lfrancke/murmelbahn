@@ -1,7 +1,7 @@
 // Shape of `GET /api/course/{code}/scene`. Cells are axial `[x, y]`, heights
 // are counts of small stackers unless a field says world units.
 
-export const SCENE_VERSION = 9;
+export const SCENE_VERSION = 11;
 
 export interface SceneExit {
   side: number;
@@ -73,6 +73,13 @@ export interface SceneSpan {
   ends: [SceneRailEnd, SceneRailEnd];
 }
 
+export interface SceneRope {
+  /** The zipline start. */
+  start: number;
+  /** The end piece its rope runs to. */
+  end: number;
+}
+
 export interface Scene {
   version: number;
   layers: SceneLayer[];
@@ -85,6 +92,8 @@ export interface Scene {
   grooves: Record<string, [number, number][]>;
   /** Bridges unfolded onto the piece at their far end, drawn like a rail. */
   spans?: SceneSpan[];
+  /** Ziplines: each start with the end piece its rope runs to. */
+  ropes?: SceneRope[];
 }
 
 export interface MarbleStep {

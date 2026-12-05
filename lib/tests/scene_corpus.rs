@@ -2,11 +2,12 @@
 //! tile in its cell, at that exit's height, and no two tiles with exits share
 //! a cell and level, under the rotation rule in `generate::flow::world_side`.
 //! A handful of rail ends in the corpus sit several stackers away from any
-//! tile, so up to 0.1% may miss. The fixtures are local-only, so the test
-//! skips when they are absent.
+//! tile, so up to 0.1% may miss. Every zipline start finds its end piece.
+//! The fixtures are local-only, so the tests skip when they are absent.
 
 use murmelbahn_lib::app::BillOfMaterials;
 use murmelbahn_lib::app::course::SavedCourse;
+use murmelbahn_lib::app::layer::TileKind;
 use murmelbahn_lib::app::scene::{SMALL_STACKER_HEIGHT, Scene};
 use murmelbahn_lib::generate::catalogue::Catalogue;
 use std::collections::HashMap;
@@ -132,4 +133,48 @@ fn rail_ends_sit_on_tile_exits_at_their_height() {
         misses.len() * 1000 <= ends,
         "too many rail ends off a tile exit"
     );
+}
+
+#[test]
+fn every_zipline_start_has_its_end_piece() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/test-data");
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        eprintln!("tests/test-data not present, skipping");
+        return;
+    };
+    let (mut starts, mut ropes) = (0, 0);
+    let mut unpaired: Vec<String> = Vec::new();
+    for path in entries.flatten().map(|e| e.path()) {
+        let Ok(course) = SavedCourse::from_path(&path) else {
+            continue;
+        };
+        let scene = Scene::from_course(&course.course);
+        let s = scene
+            .tiles
+            .iter()
+            .filter(|t| t.kind == TileKind::ZiplineStart)
+            .count();
+        starts += s;
+        ropes += scene.ropes.len();
+        let mut ends: Vec<usize> = scene.ropes.iter().map(|r| r.end).collect();
+        ends.sort_unstable();
+        ends.dedup();
+        assert_eq!(
+            ends.len(),
+            scene.ropes.len(),
+            "{}: shared end",
+            path.display()
+        );
+        if scene.ropes.len() != s {
+            unpaired.push(format!(
+                "{}: {s} starts, {} ropes",
+                path.display(),
+                scene.ropes.len()
+            ));
+        }
+    }
+    eprintln!("{ropes} of {starts} zipline starts paired: {unpaired:#?}");
+    // A piece showcase and a course without an end piece leave three starts
+    // unpaired.
+    assert!(ropes * 100 >= starts * 95, "{unpaired:#?}");
 }
