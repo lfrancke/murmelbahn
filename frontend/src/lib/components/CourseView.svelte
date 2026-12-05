@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import type { SceneResponse } from '$lib/scene/types';
   import type { CourseView, HoverInfo } from '$lib/scene/render';
-  import { marbleLines, routeSummary } from '$lib/scene/route';
+  import { marbleGroups, routeSummary } from '$lib/scene/route';
   import { MARBLE_COLOURS, css } from '$lib/scene/palette';
   import { pieceLabel } from '$lib/scene/names';
 
@@ -15,7 +15,7 @@
   let hover = $state<HoverInfo | null>(null);
   const route = $derived(routeSummary(data));
   const hasMarbles = $derived(route.rollable);
-  const lines = $derived(marbleLines(data));
+  const groups = $derived(marbleGroups(data));
   let highlighted = $state<number | null>(null);
 
   function toggleRoute(index: number) {
@@ -122,31 +122,34 @@
   </div>
 </figure>
 
-{#if !hero && lines.length > 0}
+{#if !hero && groups.length > 0}
   <section class="marbles" aria-labelledby="marbles-title">
     <h3 id="marbles-title">Marbles</h3>
-    <ul>
-      {#each lines as line (line.index)}
-        <li>
-          <button
-            type="button"
-            aria-pressed={highlighted === line.index}
-            disabled={!view}
-            onclick={() => toggleRoute(line.index)}
-          >
-            <span
-              class="swatch"
-              aria-hidden="true"
-              style:background={css(MARBLE_COLOURS[line.index % MARBLE_COLOURS.length])}
-            ></span>
-            <span class="text">
-              <strong>{line.label}</strong>
-              <span class:ok={line.ok}>{line.outcome}</span>
-            </span>
-          </button>
-        </li>
-      {/each}
-    </ul>
+    {#each groups as group (group.title)}
+      {#if groups.length > 1}<h4>{group.title}</h4>{/if}
+      <ul>
+        {#each group.lines as line (line.index)}
+          <li>
+            <button
+              type="button"
+              aria-pressed={highlighted === line.index}
+              disabled={!view}
+              onclick={() => toggleRoute(line.index)}
+            >
+              <span
+                class="swatch"
+                aria-hidden="true"
+                style:background={css(MARBLE_COLOURS[line.index % MARBLE_COLOURS.length])}
+              ></span>
+              <span class="text">
+                <strong>{line.label}</strong>
+                <span class:ok={line.ok}>{line.outcome}</span>
+              </span>
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/each}
     <p class="hint">Pick a marble to highlight its route in the model.</p>
   </section>
 {/if}
@@ -369,6 +372,13 @@
   .marbles .hint {
     margin: 0.4rem 0 0;
     font-size: 0.85rem;
+    color: var(--color-ink-soft);
+  }
+  .marbles h4 {
+    margin: 0.75rem 0 0.25rem;
+    font: 700 0.85rem var(--font-display);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     color: var(--color-ink-soft);
   }
 </style>

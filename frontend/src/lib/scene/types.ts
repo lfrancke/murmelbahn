@@ -1,7 +1,7 @@
 // Shape of `GET /api/course/{code}/scene`. Cells are axial `[x, y]`, heights
 // are counts of small stackers unless a field says world units.
 
-export const SCENE_VERSION = 5;
+export const SCENE_VERSION = 6;
 
 export interface SceneExit {
   side: number;
@@ -112,6 +112,8 @@ export interface Marble {
     stop?: Stop | null;
     /** Index in `marbles` of the run whose marble set this one free. */
     released_by?: number | null;
+    /** Place among the marbles its start releases one after another, from 0. */
+    sequence?: number;
   };
 }
 

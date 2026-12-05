@@ -155,7 +155,7 @@ describe('marbleLines', () => {
     });
     expect(lines[0]).toMatchObject({ label: 'Marble 1', ok: true });
     expect(lines[0].outcome).toContain('Splash');
-    expect(lines[1].label).toBe('Marble 2, released by the Splash,');
+    expect(lines[1].label).toBe('Released by the Splash,');
     expect(lines[1].outcome).toBe(
       'stops: the marble reaches the Turntable, which this site does not model yet.'
     );
@@ -180,5 +180,56 @@ describe('stopReason', () => {
     expect(texts[1]).toContain('Catch');
     expect(new Set(texts).size).toBe(shapes.length);
     expect(texts.every((t) => t !== 'The marble stops here.')).toBe(true);
+  });
+});
+
+describe('marbleGroups', () => {
+  it('numbers marbles per start and keeps released marbles with their start', async () => {
+    const { marbleGroups } = await import('./route');
+    const tile = (kind: string) => ({
+      kind,
+      cell: [0, 0] as [number, number],
+      level: 0,
+      stackers: 0,
+      rotation: 0,
+      retainer: null,
+      holder: 1
+    });
+    const run = (
+      outcome: 'Finished' | 'Released' | 'Lost',
+      sequence: number,
+      released_by: number | null,
+      last: number
+    ) => ({
+      outcome,
+      sequence,
+      released_by,
+      steps: [{ tile: last, entered: null, left: null }]
+    });
+    const groups = marbleGroups({
+      code: 'X',
+      title: '',
+      scene: {
+        version: 6,
+        layers: [],
+        tiles: [tile('Starter'), tile('Splash'), tile('GoalBasin'), tile('Starter')],
+        pillars: [],
+        walls: [],
+        rails: [],
+        connectors: [],
+        exits: {},
+        grooves: {}
+      },
+      marbles: [
+        { start: 0, run: run('Released', 0, null, 1) },
+        { start: 1, run: run('Finished', 0, 0, 2) },
+        { start: 0, run: run('Finished', 1, null, 2) },
+        { start: 3, run: run('Lost', 0, null, 3) }
+      ]
+    });
+    expect(groups.map((g) => [g.title, g.lines.map((l) => l.label)])).toEqual([
+      ['Start 1', ['Marble 1', 'Released by the Splash,', 'Marble 2']],
+      ['Start 2', ['Marble 1']]
+    ]);
   });
 });

@@ -24,6 +24,8 @@ import type { BuildStep } from './steps';
 
 const TILE_RADIUS = CELL_RADIUS * 0.94;
 const MARBLE_SPEED = 10;
+/** Distance between one marble arriving and the next leaving the same start. */
+const MARBLE_GAP = 6;
 const GROOVE_WIDTH = 0.62;
 
 function hexPrism(radius: number, height: number): THREE.BufferGeometry {
@@ -826,12 +828,21 @@ export function createCourseView(
   // Marbles and their routes
   const tracks: Track[] = [];
   const routeTubes: { route: THREE.Mesh; strong: THREE.Mesh }[] = [];
-  // A released marble sets off when the marble that freed it arrives.
+  // A released marble sets off when the marble that freed it arrives. The
+  // marbles of one start set off one after another, each once the one before
+  // has run its way.
   const endsAt: number[] = [];
+  const startFree = new Map<number, number>();
   data.marbles.forEach((marble, i) => {
     const by = marble.run.released_by;
-    const delay = by !== null && by !== undefined ? (endsAt[by] ?? 0) : 0;
+    const delay =
+      by !== null && by !== undefined
+        ? (endsAt[by] ?? 0)
+        : (marble.run.sequence ?? 0) > 0
+          ? (startFree.get(marble.start) ?? 0)
+          : 0;
     endsAt[i] = delay;
+    if (by === null || by === undefined) startFree.set(marble.start, delay + MARBLE_GAP);
     const path = marblePath(data.scene, marble);
     if (path.length < 2) return;
     const colour = MARBLE_COLOURS[i % MARBLE_COLOURS.length];
@@ -877,6 +888,7 @@ export function createCourseView(
       lengths.push(lengths[k - 1] + points[k].distanceTo(points[k - 1]));
     const total = lengths[lengths.length - 1];
     endsAt[i] = delay + total;
+    if (by === null || by === undefined) startFree.set(marble.start, delay + total + MARBLE_GAP);
     mesh.visible = delay === 0;
     tracks.push({ mesh, points, lengths, total, delay });
   });

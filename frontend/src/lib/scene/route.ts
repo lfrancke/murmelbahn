@@ -39,7 +39,9 @@ export function stopReason(stop: Stop): string {
 export function routeSummary(data: SceneResponse): RouteSummary {
   const marbles = data.marbles;
   const finished = marbles.filter((m) => m.run.outcome === 'Finished').length;
-  const starts = marbles.filter((m) => m.run.released_by == null).length;
+  const starts = marbles.filter(
+    (m) => m.run.released_by == null && (m.run.sequence ?? 0) === 0
+  ).length;
   const lastKind = (m: (typeof marbles)[number] | undefined) => {
     const last = m?.run.steps[m.run.steps.length - 1];
     return last ? (data.scene.tiles[last.tile]?.kind ?? null) : null;
@@ -65,7 +67,7 @@ export function routeSummary(data: SceneResponse): RouteSummary {
 
 export interface MarbleLine {
   index: number;
-  /** "Marble 2" or "Marble 3, released by the Splash,". */
+  /** "Marble 2" (its place among its start's marbles) or "Released by the Splash,". */
   label: string;
   /** What happens to the marble, as a sentence fragment after the label. */
   outcome: string;
@@ -85,8 +87,8 @@ export function marbleLines(data: SceneResponse): MarbleLine[] {
     const triggerKind = triggerTile ? data.scene.tiles[triggerTile.tile]?.kind : undefined;
     const label =
       by != null
-        ? `Marble ${index + 1}, released by the ${triggerKind ? pieceLabel(triggerKind) : 'piece it waits in'},`
-        : `Marble ${index + 1}`;
+        ? `Released by the ${triggerKind ? pieceLabel(triggerKind) : 'piece it waited in'},`
+        : `Marble ${(m.run.sequence ?? 0) + 1}`;
     const last = m.run.steps[m.run.steps.length - 1];
     const lastKind = last ? data.scene.tiles[last.tile]?.kind : undefined;
     const run = m.run;
@@ -108,4 +110,33 @@ export function marbleLines(data: SceneResponse): MarbleLine[] {
     }
     return { index, label, outcome, ok };
   });
+}
+
+export interface MarbleGroup {
+  /** "Start 1", numbered in the order the starts appear. */
+  title: string;
+  lines: MarbleLine[];
+}
+
+/**
+ * Marble lines grouped by the start they come from. A released marble goes
+ * with the start of the marble that set it free.
+ */
+export function marbleGroups(data: SceneResponse): MarbleGroup[] {
+  const lines = marbleLines(data);
+  const origin = (i: number): number => {
+    let at = i;
+    for (let guard = 0; guard < data.marbles.length; guard++) {
+      const by = data.marbles[at]?.run.released_by;
+      if (by == null) return data.marbles[at].start;
+      at = by;
+    }
+    return data.marbles[i].start;
+  };
+  const groups = new Map<number, MarbleLine[]>();
+  lines.forEach((line) => {
+    const start = origin(line.index);
+    groups.set(start, [...(groups.get(start) ?? []), line]);
+  });
+  return [...groups.values()].map((lines, n) => ({ title: `Start ${n + 1}`, lines }));
 }
