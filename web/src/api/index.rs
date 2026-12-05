@@ -1,10 +1,11 @@
 use crate::AppState;
+use crate::course_repo::{CourseFacts, LoadedIndex};
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use metrics::counter;
-use murmelbahn_lib::physical::{CourseIndex, Element};
+use murmelbahn_lib::physical::Element;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -12,7 +13,7 @@ use std::sync::Arc;
 use tracing::warn;
 
 /// Bumped when the shape of the index response changes.
-const INDEX_VERSION: u32 = 1;
+const INDEX_VERSION: u32 = 2;
 
 #[derive(Serialize)]
 struct IndexResponse<'a> {
@@ -26,6 +27,8 @@ struct IndexEntry<'a> {
     title: &'a str,
     pieces: i32,
     parts: &'a HashMap<Element, i32>,
+    #[serde(flatten)]
+    facts: Option<&'a CourseFacts>,
 }
 
 /// The parts index as served: its JSON body and an ETag derived from it, so
@@ -37,7 +40,8 @@ pub struct ServedIndex {
 }
 
 impl ServedIndex {
-    fn new(index: &CourseIndex) -> ServedIndex {
+    fn new(loaded: &LoadedIndex) -> ServedIndex {
+        let index = &loaded.index;
         let response = IndexResponse {
             version: INDEX_VERSION,
             courses: index
@@ -48,6 +52,7 @@ impl ServedIndex {
                     title: &c.title,
                     pieces: c.pieces,
                     parts: &c.bom.elements,
+                    facts: loaded.facts.get(&c.code),
                 })
                 .collect(),
         };

@@ -2,10 +2,16 @@ use metrics::counter;
 use std::time::{Duration, Instant};
 
 use murmelbahn_lib::app::course::SavedCourse;
+use murmelbahn_lib::app::layer::{LayerKind, TileKind};
+use murmelbahn_lib::app::scene::Scene;
 use murmelbahn_lib::common::CourseCode;
+use murmelbahn_lib::generate::catalogue::Catalogue;
+use murmelbahn_lib::generate::flow::{Board, Outcome, routes};
 use murmelbahn_lib::physical::CourseIndex;
+use serde::Serialize;
 use snafu::{ResultExt, Snafu};
 use sqlx::{Pool, Postgres};
+use std::collections::HashMap;
 use tracing::{debug, info};
 
 #[derive(Debug, Snafu)]
@@ -123,27 +129,130 @@ impl CourseRepo {
     }
 
     /// Reads every stored course into a parts index.
-    pub async fn load_index(&self) -> Result<CourseIndex, Error> {
-        let rows: Vec<(String, Vec<u8>)> =
-            sqlx::query_as("SELECT code, serialized_bytes FROM courses ORDER BY created_at")
-                .fetch_all(&self.db)
-                .await
-                .context(DatabaseSnafu)?;
-        let index = tokio::task::spawn_blocking(move || {
-            let mut index = CourseIndex::default();
-            for (code, bytes) in rows {
-                match SavedCourse::from_bytes(&bytes) {
-                    Ok(course) => {
-                        index.add(&code, course);
-                    }
-                    Err(e) => info!("Skipping course '{code}' in the parts index: {e}"),
-                }
+    pub async fn load_index(&self) -> Result<LoadedIndex, Error> {
+        let rows: Vec<(String, Vec<u8>, Option<String>)> = sqlx::query_as(
+            "SELECT code, serialized_bytes, to_char(created_at, 'YYYY-MM-DD') \
+             FROM courses ORDER BY created_at",
+        )
+        .fetch_all(&self.db)
+        .await
+        .context(DatabaseSnafu)?;
+        let loaded = tokio::task::spawn_blocking(move || {
+            let mut loaded = LoadedIndex::default();
+            for (code, bytes, added) in rows {
+                loaded.add(&code, &bytes, added);
             }
-            index
+            loaded
         })
         .await
         .context(IndexTaskSnafu)?;
-        info!("Parts index holds {} courses", index.len());
-        Ok(index)
+        info!("Parts index holds {} courses", loaded.index.len());
+        Ok(loaded)
+    }
+}
+
+/// Facts about a course shown in the course list, worked out once when the
+/// index loads so the list can filter without loading each course.
+#[derive(Clone, Debug, Serialize)]
+pub struct CourseFacts {
+    /// Save format, such as `Pro2020` or `SkyTrax`.
+    pub format: String,
+    /// Day the course was stored, `YYYY-MM-DD`.
+    pub added: Option<String>,
+    pub plates: usize,
+    /// Clear layers.
+    pub layers: usize,
+    /// Highest point of any piece, in small stackers.
+    pub height: i32,
+    pub starts: usize,
+    pub marbles: usize,
+    /// Marbles that reach a finish in the simulation.
+    pub finishing: usize,
+    /// A marble reaches a finish or comes to rest where the course ends.
+    pub complete: bool,
+    pub power: bool,
+    pub skytrax: bool,
+}
+
+/// Kinds only Power sets contain.
+const POWER_KINDS: [&str; 7] = [
+    "Controller",
+    "DomeStarter",
+    "DropdownSwitch",
+    "Elevator",
+    "FinishTrigger",
+    "Lever",
+    "Trigger",
+];
+
+impl CourseFacts {
+    pub fn of(course: &SavedCourse, added: Option<String>) -> CourseFacts {
+        let scene = Scene::from_course(&course.course);
+        let runs = routes(&Board::from_scene(&scene), Catalogue::shared());
+        let kinds: Vec<String> = scene
+            .tiles
+            .iter()
+            .map(|t| format!("{:?}", t.kind))
+            .collect();
+        let base =
+            |kind: &LayerKind| matches!(kind, LayerKind::BaseLayerPiece | LayerKind::BaseLayer);
+        let height = scene
+            .tiles
+            .iter()
+            .map(|t| {
+                let tower = matches!(
+                    t.kind,
+                    TileKind::StackerTowerClosed | TileKind::StackerTowerOpened
+                );
+                t.level + if tower { 14 } else { 1 }
+            })
+            .max()
+            .unwrap_or(0);
+        CourseFacts {
+            format: format!("{:?}", course.header.version),
+            added,
+            plates: scene.layers.iter().filter(|l| base(&l.kind)).count(),
+            layers: scene.layers.iter().filter(|l| !base(&l.kind)).count(),
+            height,
+            starts: runs
+                .iter()
+                .filter(|(_, r)| r.released_by.is_none() && r.sequence == 0)
+                .map(|(start, _)| *start)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            marbles: runs.len(),
+            finishing: runs
+                .iter()
+                .filter(|(_, r)| r.outcome == Outcome::Finished)
+                .count(),
+            complete: runs.iter().any(|(_, r)| {
+                r.outcome == Outcome::Finished || (r.outcome == Outcome::Rest && r.stop.is_none())
+            }),
+            power: kinds.iter().any(|k| POWER_KINDS.contains(&k.as_str())),
+            skytrax: kinds.iter().any(|k| k.starts_with("Kst")),
+        }
+    }
+}
+
+/// The parts index together with the course list facts, keyed by code.
+#[derive(Default)]
+pub struct LoadedIndex {
+    pub index: CourseIndex,
+    pub facts: HashMap<String, CourseFacts>,
+}
+
+impl LoadedIndex {
+    /// Adds a stored course. Courses that do not parse, or whose parts do
+    /// not map to physical pieces, are left out.
+    pub fn add(&mut self, code: &str, bytes: &[u8], added: Option<String>) {
+        match SavedCourse::from_bytes(bytes) {
+            Ok(course) => {
+                let facts = CourseFacts::of(&course, added);
+                if self.index.add(code, course) {
+                    self.facts.insert(code.to_string(), facts);
+                }
+            }
+            Err(e) => info!("Skipping course '{code}' in the parts index: {e}"),
+        }
     }
 }
