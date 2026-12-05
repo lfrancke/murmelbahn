@@ -79,3 +79,21 @@ describe('sets', () => {
     expect(setCategory('advent_2022')).toBe('Advent calendars');
   });
 });
+
+describe('pieces', () => {
+  it('finds courses by piece name, most of it first', async () => {
+    const { coursesWithPiece, piecesInIndex, pieceSlug } = await import('./pieces');
+    const index: CourseIndex = {
+      version: 1,
+      courses: [
+        { code: 'A', title: 'One', pieces: 10, parts: { Cascade: 1, Curve: 5 } },
+        { code: 'B', title: 'Two', pieces: 20, parts: { Cascade: 3 } },
+        { code: 'C', title: 'Three', pieces: 5, parts: { Curve: 2 } }
+      ]
+    };
+    const slug = pieceSlug('Scoop');
+    expect(coursesWithPiece(index, slug).courses.map((c) => c.code)).toEqual(['B', 'A']);
+    expect(piecesInIndex(index).find((p) => p.slug === slug)?.courses).toBe(2);
+    expect(coursesWithPiece(index, 'nothing').label).toBeNull();
+  });
+});

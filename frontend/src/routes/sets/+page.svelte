@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pieceSlug } from '$lib/pieces';
   import { groupSets } from '$lib/sets';
   let { data } = $props();
   const groups = $derived(groupSets(data.sets));
@@ -32,7 +33,10 @@
             <thead><tr><th>Piece</th><th>Count</th></tr></thead>
             <tbody>
               {#each set.pieces as piece (piece.label)}
-                <tr><td>{piece.label}</td><td>{piece.count}</td></tr>
+                <tr>
+                  <td><a href={`/pieces/${pieceSlug(piece.label)}`}>{piece.label}</a></td>
+                  <td>{piece.count}</td>
+                </tr>
               {/each}
             </tbody>
           </table>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pieceSlug } from '$lib/pieces';
   let { data } = $props();
   const top = $derived(Math.max(1, ...data.popular.map((p) => p.courses)));
 </script>
@@ -18,7 +19,7 @@
   <ol class="bars">
     {#each data.popular as p (p.label)}
       <li>
-        <span class="label">{p.label}</span>
+        <a class="label" href={`/pieces/${pieceSlug(p.label)}`}>{p.label}</a>
         <span class="bar" style:width={`${(p.courses / top) * 100}%`}></span>
         <span class="value">{p.courses} courses · {p.pieces} pieces</span>
       </li>

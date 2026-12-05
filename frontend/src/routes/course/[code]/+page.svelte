@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pieceSlug } from '$lib/pieces';
   import { jsonLdScript } from '$lib/jsonld';
   import { page } from '$app/state';
   import CourseView from '$lib/components/CourseView.svelte';
@@ -63,7 +64,10 @@
             <h3>{section.title}</h3>
             <ul>
               {#each section.rows as row (row.label)}
-                <li><span class="n">{row.count}</span> {row.label}</li>
+                <li>
+                  <span class="n">{row.count}</span>
+                  <a href={`/pieces/${pieceSlug(row.label)}`}>{row.label}</a>
+                </li>
               {/each}
             </ul>
           </div>
