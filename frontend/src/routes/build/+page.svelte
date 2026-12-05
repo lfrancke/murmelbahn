@@ -12,6 +12,7 @@
     type CourseIndex,
     type Inventory
   } from '$lib/inventory';
+  import { groupSets } from '$lib/sets';
 
   let { data } = $props();
 
@@ -36,33 +37,26 @@
       partLabel(a).localeCompare(partLabel(b))
     )
   );
-  // Starter sets first, since nearly everyone owns one. The order is fixed
-  // when the page loads so rows do not jump while counting.
-  const rank = (id: string) => (id.includes('starter') ? 0 : id.startsWith('action') ? 2 : 1);
-  let order = $state<string[]>([]);
-  const shown = $derived(
-    [...data.sets]
-      .sort(
-        (a, b) =>
-          order.indexOf(a.id) - order.indexOf(b.id) ||
-          rank(a.id) - rank(b.id) ||
-          a.name.localeCompare(b.name)
-      )
-      .filter((s) => {
-        const q = filter.trim().toLowerCase();
-        return !q || s.name.toLowerCase().includes(q) || s.german?.toLowerCase().includes(q);
-      })
-  );
+  // Boxes owned when the page loads come first. The grouping is fixed at
+  // load so rows do not jump while counting.
+  let ownedAtLoad = $state<string[]>([]);
+  const groups = $derived.by(() => {
+    const q = filter.trim().toLowerCase();
+    const match = (s: (typeof data.sets)[number]) =>
+      !q || s.name.toLowerCase().includes(q) || s.german?.toLowerCase().includes(q);
+    const owned = data.sets.filter((s) => ownedAtLoad.includes(s.id) && match(s));
+    const rest = data.sets.filter((s) => !ownedAtLoad.includes(s.id) && match(s));
+    return [
+      ...(owned.length ? [{ category: 'Your boxes', sets: owned }] : []),
+      ...groupSets(rest)
+    ];
+  });
   let newPart = $state('');
 
   onMount(() => {
     inv = loadInventory();
     loaded = true;
-    // Boxes already owned go to the top.
-    order = [
-      ...Object.keys(inv.sets),
-      ...data.sets.map((s) => s.id).filter((id) => !(id in inv.sets))
-    ];
+    ownedAtLoad = Object.keys(inv.sets);
     fetch('/api/courses/index')
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((j: CourseIndex) => (index = j))
@@ -131,7 +125,9 @@
       <input type="search" placeholder="Find a box" bind:value={filter} />
     </label>
     <ul class="set-list">
-      {#each shown as s (s.id)}
+      {#each groups as g (g.category)}
+        <li class="group" aria-hidden="true">{g.category}</li>
+        {#each g.sets as s (s.id)}
         {@const n = inv.sets[s.id] ?? 0}
         <li class:owned={n > 0}>
           <div class="set-name">
@@ -151,6 +147,7 @@
             >
           </div>
         </li>
+        {/each}
       {:else}
         <li class="empty">No box matches “{filter}”.</li>
       {/each}
@@ -366,6 +363,15 @@
     gap: 0.75rem;
     padding: 0.45rem 0.4rem;
     border-bottom: 1px solid rgb(243 237 224 / 0.08);
+  }
+  .set-list li.group {
+    display: block;
+    border: 0;
+    padding: 1rem 0.4rem 0.25rem;
+    color: var(--color-brass);
+    font: 600 0.8rem var(--font-display);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
   .set-list li.owned .set-name span {
     color: var(--color-brass);

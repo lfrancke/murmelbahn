@@ -68,3 +68,14 @@ describe('inventory', () => {
     ]);
   });
 });
+
+describe('sets', () => {
+  it('sorts sets into families', async () => {
+    const { setCategory } = await import('./sets');
+    expect(setCategory('starter_xxl')).toBe('Starter sets');
+    expect(setCategory('pro_starter_giant')).toBe('Starter sets');
+    expect(setCategory('power_action_lever')).toBe('Action pieces');
+    expect(setCategory('pro_ext_vertical')).toBe('Extensions');
+    expect(setCategory('advent_2022')).toBe('Advent calendars');
+  });
+});
