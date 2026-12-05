@@ -269,7 +269,8 @@ impl Physics {
         lift: 1.2,
         release: 1.2,
         landing_keep: 0.5,
-        trampoline_keep: 0.7,
+        // The app loses W9BMEOC56C on the climb from trampoline 229 to 220. 0.55 clears it.
+        trampoline_keep: 0.5,
     };
 }
 
