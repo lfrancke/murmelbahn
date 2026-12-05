@@ -2132,6 +2132,26 @@ mod tests {
     }
 
     #[test]
+    fn a_mixer_sends_successive_marbles_out_of_its_low_exits_in_turn() {
+        // A dome starter feeds the top entrance on side 0 of an offset mixer;
+        // goal basins sit at its low exits on world sides 1, 3 and 5.
+        let b = board(vec![
+            tile(TileKind::DomeStarter, (0, -1), 3, 7),
+            tile(TileKind::MixerOffsetExits, (0, 0), 0, 0),
+            tile(TileKind::GoalBasin, (1, -1), 0, 0),
+            tile(TileKind::GoalBasin, (0, 1), 0, 0),
+            tile(TileKind::GoalBasin, (-1, 0), 0, 0),
+        ]);
+        let runs = routes(&b, Catalogue::shared());
+        let ends: Vec<Option<usize>> = runs
+            .iter()
+            .map(|(_, r)| r.steps.last().map(|s| s.tile))
+            .collect();
+        assert_eq!(ends, vec![Some(2), Some(4), Some(3)]);
+        assert!(runs.iter().all(|(_, r)| r.outcome == Outcome::Finished));
+    }
+
+    #[test]
     fn a_starter_sends_one_marble_out_of_each_attached_gate() {
         // Gates face world sides 0, 4 and 2. Goals sit at sides 0 and 2;
         // side 4 has nothing attached, so that gate stays empty.

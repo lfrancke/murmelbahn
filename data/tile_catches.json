@@ -342,5 +342,159 @@
         "to": 0
       }
     ]
+  },
+  "MixerOffsetExits": {
+    "transitions": [
+      {
+        "from": 0,
+        "to": 1,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": 0,
+        "to": 5,
+        "state": 1,
+        "next": 2
+      },
+      {
+        "from": 0,
+        "to": 3,
+        "state": 2,
+        "next": 0
+      },
+      {
+        "from": 2,
+        "to": 1,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": 2,
+        "to": 5,
+        "state": 1,
+        "next": 2
+      },
+      {
+        "from": 2,
+        "to": 3,
+        "state": 2,
+        "next": 0
+      },
+      {
+        "from": 4,
+        "to": 1,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": 4,
+        "to": 5,
+        "state": 1,
+        "next": 2
+      },
+      {
+        "from": 4,
+        "to": 3,
+        "state": 2,
+        "next": 0
+      },
+      {
+        "from": "M",
+        "to": 1,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": "M",
+        "to": 5,
+        "state": 1,
+        "next": 2
+      },
+      {
+        "from": "M",
+        "to": 3,
+        "state": 2,
+        "next": 0
+      }
+    ],
+    "start_state": 0
+  },
+  "MixerSameExits": {
+    "transitions": [
+      {
+        "from": 1,
+        "to": 1,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": 1,
+        "to": 5,
+        "state": 1,
+        "next": 2
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "state": 2,
+        "next": 0
+      },
+      {
+        "from": 3,
+        "to": 1,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": 3,
+        "to": 5,
+        "state": 1,
+        "next": 2
+      },
+      {
+        "from": 3,
+        "to": 3,
+        "state": 2,
+        "next": 0
+      },
+      {
+        "from": 5,
+        "to": 1,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": 5,
+        "to": 5,
+        "state": 1,
+        "next": 2
+      },
+      {
+        "from": 5,
+        "to": 3,
+        "state": 2,
+        "next": 0
+      },
+      {
+        "from": "M",
+        "to": 1,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": "M",
+        "to": 5,
+        "state": 1,
+        "next": 2
+      },
+      {
+        "from": "M",
+        "to": 3,
+        "state": 2,
+        "next": 0
+      }
+    ],
+    "start_state": 0
   }
 }
