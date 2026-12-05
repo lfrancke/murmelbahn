@@ -38,6 +38,8 @@ export function stopReason(stop: Stop, lang: Lang = 'en'): string {
       return m.tooSlow;
     case 'RestBeforeFinish':
       return m.restBeforeFinish(pieceLabel(stop.kind, lang));
+    case 'Collision':
+      return m.collision(stop.with + 1);
     default:
       return m.stops;
   }

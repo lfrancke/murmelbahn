@@ -118,6 +118,7 @@ const en = {
     tooSlow: 'The marble runs out of speed before it gets to the next piece.',
     restBeforeFinish: (piece: string) =>
       `The marble comes to rest in the ${piece} before reaching the finish.`,
+    collision: (other: number) => `The marble runs into marble ${other} and both stop.`,
     stops: 'The marble stops here.',
     stopsAt: (piece: string) => `The marble stops at the ${piece}.`,
     noStart: 'No start piece in this course.',
@@ -542,6 +543,7 @@ const de: Messages = {
     tooSlow: 'Die Kugel wird zu langsam, bevor sie das nächste Bauteil erreicht.',
     restBeforeFinish: (piece) =>
       `Die Kugel bleibt im Baustein „${piece}“ liegen, bevor sie das Ziel erreicht.`,
+    collision: (other) => `Die Kugel stößt mit Kugel ${other} zusammen, beide bleiben stehen.`,
     stops: 'Hier bleibt die Kugel stehen.',
     stopsAt: (piece) => `Die Kugel bleibt am Baustein „${piece}“ stehen.`,
     noStart: 'Diese Bahn hat keinen Start.',
