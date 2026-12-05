@@ -94,6 +94,11 @@ pub enum GenerateError {
         complete: usize,
         rejected: BTreeMap<Rejection, usize>,
     },
+
+    /// The deadline passed before all attempts were made. No partial result
+    /// is returned, because it would depend on the machine's speed.
+    #[snafu(display("generating did not finish in time"))]
+    TimedOut,
 }
 
 /// Seed of attempt `attempt` in a run started from `seed`.
@@ -133,6 +138,19 @@ pub fn generate_all(
     attempts: u64,
     target_tiles: usize,
 ) -> Result<Generation, GenerateError> {
+    generate_all_until(stock, required, seed, attempts, target_tiles, None)
+}
+
+/// [`generate_all`] that gives up with [`GenerateError::TimedOut`] once
+/// `deadline` has passed, checked before every attempt.
+pub fn generate_all_until(
+    stock: &BillOfMaterials,
+    required: &[TileKind],
+    seed: u64,
+    attempts: u64,
+    target_tiles: usize,
+    deadline: Option<std::time::Instant>,
+) -> Result<Generation, GenerateError> {
     check_required(stock, required)?;
     let cat = Catalogue::shared();
     let mut generation = Generation {
@@ -142,6 +160,9 @@ pub fn generate_all(
     };
     let mut seen = HashSet::new();
     for attempt in 0..attempts {
+        if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+            return Err(GenerateError::TimedOut);
+        }
         let s = attempt_seed(seed, attempt);
         // Varying the size spreads the results between short and long courses.
         let target = target_tiles + (attempt as usize % 8);
@@ -383,6 +404,16 @@ mod tests {
         let second = bytes(generate_all(&stock, &[], 11, 300, 12).expect("runs"));
         assert!(!first.is_empty());
         assert_eq!(first, second);
+    }
+
+    #[test]
+    fn a_passed_deadline_stops_without_a_partial_result() {
+        let stock = starter_stock();
+        let past = std::time::Instant::now();
+        assert!(matches!(
+            generate_all_until(&stock, &[], 11, 300, 12, Some(past)),
+            Err(GenerateError::TimedOut)
+        ));
     }
 
     #[test]
