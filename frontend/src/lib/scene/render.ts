@@ -359,7 +359,9 @@ function addTile(scene: Scene, tile: SceneTile, mats: Materials, batch: Batch): 
 
   const low = exits.length ? Math.min(...exits.map((e) => e.height)) : 0.27;
   const high = exits.length ? Math.max(...exits.map((e) => e.height)) : 0.27;
-  const top = Math.max(0.32, low + 0.1);
+  // Pieces whose only exits sit high up (the Transfer's bowl) keep a flat
+  // base; their raised part is drawn as a mechanism.
+  const top = low > 1 ? 0.32 : Math.max(0.32, low + 0.1);
   const body = hexPrism(TILE_RADIUS, top);
   const bodyColour = fam === 'holder' ? COLOURS.balcony : COLOURS.tile;
   batch.add(body, mats.standard(bodyColour, { roughness: 0.6 }), at(cx, base, cz));
@@ -391,7 +393,9 @@ function addTile(scene: Scene, tile: SceneTile, mats: Materials, batch: Batch): 
     const pb = exitPoint(tile.cell, worldSide(b, tile.rotation), y);
     groove(curvePoints(pa, [cx, y, cz], pb));
   }
-  const spokes = [...new Set(exits.map((e) => e.side))].filter((s) => !paired.has(s));
+  const spokes = [...new Set(exits.filter((e) => e.height < 1).map((e) => e.side))].filter(
+    (s) => !paired.has(s)
+  );
   for (const s of spokes)
     groove([exitPoint(tile.cell, worldSide(s, tile.rotation), y), [cx, y, cz]]);
   if (spokes.length > 0) {
@@ -427,6 +431,29 @@ function addMechanism(
   const y = base + top;
   const kind = tile.kind;
 
+  if (kind === 'Transfer') {
+    // A stick on a pivot with a small bowl on top, leaning towards local side
+    // 0 where the marble lands; it tips over towards side 3 to hand it on.
+    const [ix, iz] = sideDirection(worldSide(0, tile.rotation));
+    const angle = Math.atan2(iz, ix);
+    const height = 3.6;
+    const stick = new THREE.CylinderGeometry(0.09, 0.09, height, 8);
+    stick.translate(0, height / 2, 0);
+    stick.rotateZ(-0.32);
+    const bowl = new THREE.CylinderGeometry(0.45, 0.2, 0.3, 16, 1, true);
+    bowl.translate(0, height + 0.1, 0);
+    bowl.rotateZ(-0.32);
+    const pivot = new THREE.BoxGeometry(0.6, 0.35, 0.6);
+    pivot.translate(0, 0.17, 0);
+    const m = new THREE.Matrix4()
+      .makeTranslation(x, y, z)
+      .multiply(new THREE.Matrix4().makeRotationY(-angle));
+    const solid = mats.standard(lighten(colour, 0.25), { roughness: 0.35, side: THREE.DoubleSide });
+    batch.add(pivot, dark, m);
+    batch.add(stick, solid, m);
+    batch.add(bowl, solid, m);
+    return y + height + 0.4;
+  }
   if (kind === 'Cascade') {
     // A lift arm on a post: the scoop at the low end takes the marble in at
     // local side 0, the arm swings it up and releases it over side 3, and two
