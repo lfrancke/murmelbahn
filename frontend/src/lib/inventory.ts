@@ -33,6 +33,8 @@ export interface CourseCheck {
   course: IndexedCourse;
   missing: [string, number][];
   missingTotal: number;
+  /** Missing part, the part standing in for it, and how many were replaced. */
+  swaps: [string, string, number][];
 }
 
 export function emptyInventory(): Inventory {
@@ -96,18 +98,53 @@ export function totalParts(inv: Inventory, setContents: Record<string, Parts>): 
   return out;
 }
 
+/**
+ * Stand-ins for a missing part, tried in order: the part that can replace it
+ * and how many of that part one missing piece takes. Only swaps that always
+ * work are listed. Towers and basic tiles are not, since the marble's way
+ * through them differs.
+ */
+const SUBSTITUTES: Record<string, [string, number][]> = {
+  Stacker: [
+    ['LightStacker', 1],
+    ['StackerSmall', 2],
+    ['LightStackerSmall', 2]
+  ],
+  LightStacker: [
+    ['Stacker', 1],
+    ['LightStackerSmall', 2],
+    ['StackerSmall', 2]
+  ],
+  StackerSmall: [['LightStackerSmall', 1]],
+  LightStackerSmall: [['StackerSmall', 1]]
+};
+
 export function checkCourse(have: Parts, course: IndexedCourse): CourseCheck {
-  const missing: [string, number][] = [];
-  let missingTotal = 0;
+  const spare: Parts = { ...have };
+  const short: Parts = {};
   for (const [part, need] of Object.entries(course.parts)) {
-    const short = need - (have[part] ?? 0);
-    if (short > 0) {
-      missing.push([part, short]);
-      missingTotal += short;
-    }
+    const left = (spare[part] ?? 0) - need;
+    spare[part] = Math.max(0, left);
+    if (left < 0) short[part] = -left;
   }
-  missing.sort((a, b) => b[1] - a[1]);
-  return { course, missing, missingTotal };
+  const swaps: [string, string, number][] = [];
+  for (const [part, missing] of Object.entries(short)) {
+    let open = missing;
+    for (const [sub, per] of SUBSTITUTES[part] ?? []) {
+      const usable = Math.min(open, Math.floor((spare[sub] ?? 0) / per));
+      if (usable > 0) {
+        spare[sub] -= usable * per;
+        open -= usable;
+        swaps.push([part, sub, usable]);
+      }
+    }
+    short[part] = open;
+  }
+  const missing = Object.entries(short)
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1]);
+  const missingTotal = missing.reduce((sum, [, n]) => sum + n, 0);
+  return { course, missing, missingTotal, swaps };
 }
 
 /** Courses buildable now, and those missing at most `maxMissing` pieces. */

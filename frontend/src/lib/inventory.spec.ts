@@ -23,6 +23,15 @@ const index: CourseIndex = {
 };
 
 describe('inventory', () => {
+  it('builds stacks from small stackers when large ones run out', async () => {
+    const { checkCourse } = await import('./inventory');
+    const course = { code: 'S', title: '', pieces: 4, parts: { Stacker: 3 } };
+    const c = checkCourse({ Stacker: 1, StackerSmall: 5 }, course);
+    expect(c.missingTotal).toBe(0);
+    expect(c.swaps).toEqual([['Stacker', 'StackerSmall', 2]]);
+    expect(checkCourse({ Stacker: 1, StackerSmall: 3 }, course).missing).toEqual([['Stacker', 1]]);
+  });
+
   it('reads the earlier set-only format', () => {
     expect(parseInventory({ starter: 2, extra: 0 })).toEqual({
       version: 1,

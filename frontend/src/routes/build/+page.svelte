@@ -242,6 +242,13 @@
               <li>
                 <a href={`/course/${c.course.code}`}>{c.course.title || c.course.code}</a>
                 <small>{c.course.code} · {c.course.pieces} pieces</small>
+                {#if c.swaps.length}
+                  <span class="swap">
+                    {c.swaps
+                      .map(([p, sub, n]) => `${partLabel(sub)} for ${n}× ${partLabel(p)}`)
+                      .join(', ')}
+                  </span>
+                {/if}
               </li>
             {/each}
           </ul>
@@ -502,6 +509,10 @@
   .courses a {
     color: var(--color-ivory);
     font-weight: 600;
+  }
+  .swap {
+    color: var(--color-muted);
+    font-size: 0.85rem;
   }
   .missing {
     color: var(--color-brass);
