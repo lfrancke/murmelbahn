@@ -18,7 +18,8 @@ export const load: PageServerLoad = async ({ params, fetch }) => {
   // omit the date rather than showing 1970-01-01.
   const ts = saved.course.meta_data.creation_timestamp;
   const rawTitle = saved.course.meta_data.title.trim();
-  const title = rawTitle.length > 0 ? rawTitle : code;
+  const sceneTitle = scene?.title.trim() ?? '';
+  const title = rawTitle || sceneTitle || code;
   const created = ts > 0 ? new Date(ts).toISOString().slice(0, 10) : null;
   const sections = bomSections(bom);
 

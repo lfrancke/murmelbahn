@@ -242,7 +242,10 @@
                 {#if c.swaps.length}
                   <span class="swap">
                     {c.swaps
-                      .map(([p, sub, n]) => `${partLabel(sub)} for ${n}× ${partLabel(p)}`)
+                      .map(
+                        ([p, sub, n]) =>
+                          `Uses ${n * (sub.includes('Small') && !p.includes('Small') ? 2 : 1)}× ${partLabel(sub)} in place of ${n}× ${partLabel(p)}`
+                      )
                       .join(', ')}
                   </span>
                 {/if}
@@ -517,6 +520,7 @@
     font-weight: 600;
   }
   .swap {
+    text-align: left;
     color: var(--color-muted);
     font-size: 0.85rem;
   }

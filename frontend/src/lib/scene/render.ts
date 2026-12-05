@@ -582,7 +582,10 @@ function setDimmed(group: THREE.Group, on: boolean) {
     if (!faded) {
       faded = original.clone();
       faded.transparent = true;
-      faded.opacity = Math.min(original.opacity, 0.3);
+      faded.opacity = Math.min(original.opacity, 0.55);
+      if ('color' in faded && faded.color instanceof THREE.Color) {
+        faded.color.lerp(new THREE.Color(0x8a9590), 0.5);
+      }
       faded.depthWrite = false;
       dimmed.set(original, faded);
     }

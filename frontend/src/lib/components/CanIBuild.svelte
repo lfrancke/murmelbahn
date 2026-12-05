@@ -51,9 +51,10 @@
     <p class="yes"><span class="dot ok"></span>You can build this course with your boxes.</p>
   {:else if state.kind === 'checked'}
     <p>
-      <span class="dot"></span>{state.check.missingTotal}
+      <span class="dot"></span>With your boxes you are {state.check.missingTotal}
       {state.check.missingTotal === 1 ? 'piece' : 'pieces'} short:
-      {state.check.missing.map(([p, n]) => `${n}× ${partLabel(p)}`).join(', ')}
+      {state.check.missing.map(([p, n]) => `${n}× ${partLabel(p)}`).join(', ')}.
+      <a href="/build">Which box would help most?</a>
     </p>
   {/if}
 </div>

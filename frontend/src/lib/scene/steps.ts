@@ -12,6 +12,19 @@ export function stackLabel(small: number): string {
   return `${parts.join(' + ')} ${large + (small % 2) === 1 ? 'stacker' : 'stackers'}`;
 }
 
+/** What a tile without stackers stands on, for "on the base plate". */
+function supportLabel(scene: Scene, holder: number): string {
+  const layer = scene.layers.find((l) => l.id === holder);
+  if (layer) {
+    return layer.kind === 'BaseLayerPiece' || layer.kind === 'BaseLayer'
+      ? 'the base plate'
+      : 'the clear layer';
+  }
+  if (scene.walls.some((w) => w.balconies.some((b) => b.id === holder))) return 'the balcony';
+  const tile = scene.tiles.find((t) => t.retainer === holder);
+  return tile ? `the ${pieceLabel(tile.kind)}` : '';
+}
+
 /** Short stack notation for plans: "3L+1S". */
 export function stackShort(small: number): string {
   if (small <= 0) return '';
@@ -145,7 +158,7 @@ export function buildSteps(scene: Scene): BuildStep[] {
       .map((i) => ({
         tile: i,
         label: pieceLabel(scene.tiles[i].kind),
-        stack: stackLabel(scene.tiles[i].stackers)
+        stack: stackLabel(scene.tiles[i].stackers) || supportLabel(scene, scene.tiles[i].holder)
       }))
       .concat(
         current.pillars.map((i) => ({
