@@ -464,7 +464,8 @@
     letter-spacing: -0.015em;
   }
   .big-number strong {
-    margin: 0 0.6rem 0 0.35rem;
+    margin: -0.3em 0.3rem -0.3em 0;
+    padding: 0.3em 0.6em;
     font-weight: 850;
   }
   .tab-row {

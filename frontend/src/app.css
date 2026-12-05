@@ -170,14 +170,16 @@ textarea {
   position: relative;
   z-index: 0;
   display: inline-block;
+  padding: 0.6em 1.3em;
+  margin: -0.5em 0;
 }
 
 .circled::before {
   content: '';
   position: absolute;
   z-index: -1;
-  inset: -0.45em -0.6em -0.4em -0.55em;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 60' preserveAspectRatio='none'%3E%3Cpath d='M118 6C70 2 14 9 6 30c-7 19 52 27 104 25 47-2 86-11 84-28C192 10 150 4 96 7' fill='none' stroke='%23ec5a24' stroke-width='3.2' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E")
+  inset: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 60' preserveAspectRatio='none'%3E%3Cpath d='M112 5C58 3 6 11 5 31c-1 18 48 25 100 24 52-1 92-9 91-26C195 12 160 4 92 8' fill='none' stroke='%23ec5a24' stroke-width='3.2' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E")
     center / 100% 100% no-repeat;
   pointer-events: none;
 }
