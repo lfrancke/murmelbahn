@@ -1,17 +1,11 @@
-use chrono::{DateTime, NaiveDateTime};
-use futures::TryStreamExt;
 use metrics::counter;
-use serde::Serialize;
 use std::time::{Duration, Instant};
 
-use murmelbahn_lib::app::BillOfMaterials as AppBillOfMaterials;
 use murmelbahn_lib::app::course::SavedCourse;
 use murmelbahn_lib::common::CourseCode;
-use murmelbahn_lib::physical::{
-    BillOfMaterials as PhysicalBillOfMaterials, CourseIndex, Inventory, SetRepo,
-};
+use murmelbahn_lib::physical::CourseIndex;
 use snafu::{ResultExt, Snafu};
-use sqlx::{Pool, Postgres, Row};
+use sqlx::{Pool, Postgres};
 use tracing::{debug, info};
 
 #[derive(Debug, Snafu)]
@@ -21,13 +15,6 @@ pub enum Error {
     Download {
         source: murmelbahn_lib::app::download::Error,
     },
-    #[snafu(display("Deserialization failed for course with code '{}': {}", code, source))]
-    Deserialization {
-        code: String,
-        source: murmelbahn_lib::app::course::Error,
-    },
-    #[snafu(display("Invalid course metadata: {}", message))]
-    InvalidMetadata { message: String },
 }
 
 pub struct CourseRepo {
@@ -38,16 +25,6 @@ pub struct CourseRepo {
 
 /// Least time between two requests to the Ravensburger API.
 const DOWNLOAD_INTERVAL: Duration = Duration::from_secs(1);
-
-#[derive(Serialize)]
-pub struct StoredCourseMetadata {
-    pub date_added_to_db: NaiveDateTime,
-    /// This is extracted from the metadata of the file itself
-    pub creation_timestamp: NaiveDateTime,
-    /// This is extracted from the metadata of the file itself
-    pub title: String,
-    pub course_code: String,
-}
 
 impl CourseRepo {
     pub fn new(db: Pool<Postgres>) -> CourseRepo {
@@ -164,93 +141,5 @@ impl CourseRepo {
         .expect("index task does not panic");
         info!("Parts index holds {} courses", index.len());
         Ok(index)
-    }
-
-    /// This checks all courses in the database against the inventory provided and returns all those
-    /// that can be built with the inventory.
-    pub async fn process_all(
-        &self,
-        repo: &SetRepo,
-        inventory: Inventory,
-    ) -> Result<Vec<StoredCourseMetadata>, Error> {
-        let mut rows = sqlx::query(
-            "SELECT code, serialized_bytes, created_at FROM courses ORDER BY created_at",
-        )
-        .fetch(&self.db);
-
-        let summarized_inventory =
-            PhysicalBillOfMaterials::from_inventory(&inventory, repo).unwrap();
-
-        let mut courses = Vec::new();
-        while let Ok(Some(row)) = rows.try_next().await {
-            let code: String = match row.try_get("code") {
-                Ok(c) => c,
-                Err(e) => {
-                    info!("Failed to get 'code', skipping: {}", e);
-                    continue;
-                }
-            };
-
-            let bytes: Vec<u8> = match row.try_get("serialized_bytes") {
-                Ok(b) => b,
-                Err(e) => {
-                    info!(
-                        "Failed to get 'serialized_bytes' for code '{}', skipping: {}",
-                        code, e
-                    );
-                    continue;
-                }
-            };
-
-            let created_at: NaiveDateTime = match row.try_get("created_at") {
-                Ok(c) => c,
-                Err(e) => {
-                    info!(
-                        "Failed to get 'created_at' for code '{}', skipping: {}",
-                        code, e
-                    );
-                    continue;
-                }
-            };
-
-            match SavedCourse::from_bytes(&bytes)
-                .context(DeserializationSnafu { code: code.clone() })
-                .and_then(|saved_course| {
-                    let course = saved_course.course;
-                    let metadata = course.meta_data().clone();
-                    let app_bom = AppBillOfMaterials::from(course);
-                    let physical_bom =
-                        PhysicalBillOfMaterials::try_from(app_bom).map_err(|_| {
-                            Error::InvalidMetadata {
-                                message: "Invalid PhysicalBillOfMaterials".to_string(),
-                            }
-                        })?;
-                    Ok((metadata, physical_bom))
-                }) {
-                Ok((metadata, physical_bom)) => {
-                    let diff_bom = summarized_inventory.subtract(&physical_bom);
-                    if !diff_bom.any_missing() {
-                        courses.push(StoredCourseMetadata {
-                            date_added_to_db: created_at,
-                            creation_timestamp: DateTime::from_timestamp_millis(
-                                metadata.creation_timestamp as i64,
-                            )
-                            .unwrap_or_else(|| {
-                                info!("Invalid timestamp for course code {}", code);
-                                DateTime::from_timestamp(0, 0).unwrap()
-                            })
-                            .naive_utc(),
-                            title: metadata.title,
-                            course_code: code,
-                        });
-                    }
-                }
-                Err(e) => {
-                    info!("Failed to process course '{}': {}", code, e);
-                }
-            }
-        }
-
-        Ok(courses)
     }
 }

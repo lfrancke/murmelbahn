@@ -1,14 +1,12 @@
-mod buildable;
 mod course;
 pub mod index;
 mod set;
 
 use crate::AppState;
 use axum::Router;
-use axum::routing::{get, post};
+use axum::routing::get;
 use std::sync::Arc;
 
-use buildable::buildable;
 use course::{course_bom, course_dump, course_raw_download, course_scene};
 use set::set_list;
 
@@ -26,7 +24,6 @@ pub fn router(state: Arc<AppState>) -> Router {
         .with_state(state.clone());
 
     Router::new()
-        .route("/buildable", post(buildable))
         .route("/courses/index", get(index::course_index))
         .with_state(state)
         .nest("/course", course_routes)

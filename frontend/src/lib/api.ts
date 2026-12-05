@@ -32,17 +32,7 @@ export interface SavedCourse {
   course: { meta_data: { title: string; creation_timestamp: number } };
 }
 
-export interface BuildableCourse {
-  course_code: string;
-  title: string;
-  date_added_to_db: string;
-  creation_timestamp: string;
-}
 
-export interface Inventory {
-  sets: Record<string, number>;
-  extra_elements: Record<string, number>;
-}
 
 async function getJson<T>(path: string, fetcher: typeof fetch): Promise<T | null> {
   const res = await fetcher(`${BASE}${path}`);
@@ -71,18 +61,6 @@ export async function fetchSets(fetcher: typeof fetch): Promise<SetList> {
   return (await getJson<SetList>('/api/set/list', fetcher)) ?? {};
 }
 
-export async function fetchBuildable(
-  inventory: Inventory,
-  fetcher: typeof fetch
-): Promise<BuildableCourse[]> {
-  const res = await fetcher(`${BASE}/api/buildable`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(inventory)
-  });
-  if (!res.ok) throw new Error(`buildable returned ${res.status}`);
-  return (await res.json()) as BuildableCourse[];
-}
 
 export function englishName(set: SetInfo): string {
   return set.names.find((n) => n.language_code === 'en')?.name ?? set.names[0]?.name ?? set.id;
