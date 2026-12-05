@@ -27,7 +27,7 @@ fn main() {
             catalogue.set_bounces(&kind, sides);
         }
     }
-    // PHYSICS="start=0.6,tile=0.04,rail=0.004,bounce=0.8,caught=0.6,lift=0.6,release=0.6"
+    // PHYSICS="start=0.6,tile=0.04,rail=0.004,bounce=0.8,caught=0.6,lift=0.6,release=0.6,trampoline=0.7"
     // tries other speed constants.
     if let Ok(spec) = std::env::var("PHYSICS") {
         let p = &mut catalogue.physics;
@@ -43,6 +43,7 @@ fn main() {
                 "lift" => p.lift = value,
                 "release" => p.release = value,
                 "landing" => p.landing_keep = value,
+                "trampoline" => p.trampoline_keep = value,
                 other => panic!("unknown physics key {other}"),
             }
         }

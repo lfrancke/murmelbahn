@@ -10,7 +10,7 @@ use crate::app::course::Course;
 use crate::app::layer::TileKind;
 use crate::app::placement::SIDE_OFFSETS;
 use crate::app::scene::{CELL_RADIUS, EXIT_DISTANCE, SMALL_STACKER_HEIGHT, Scene, SceneRailEnd};
-use crate::generate::catalogue::{Catalogue, Port, Throw, Transition};
+use crate::generate::catalogue::{Catalogue, Port, Throw, TileSpec, Transition};
 
 pub type Cell = (i32, i32);
 
@@ -448,6 +448,9 @@ struct Marble {
     entered: Option<u8>,
     /// Height a lift lets the marble out at, for the side it leaves through.
     lifted: Option<f32>,
+    /// On a trampoline: how far the marble dropped onto its mat, in world
+    /// units.
+    bounce: Option<f32>,
     /// A marble that bounces back can run the same stretch again with the
     /// same switch positions, which would repeat forever.
     seen: HashSet<Visit>,
@@ -466,6 +469,7 @@ impl Marble {
             out,
             entered: None,
             lifted: None,
+            bounce: None,
             seen: HashSet::new(),
             moves: 0,
             time,
@@ -487,6 +491,7 @@ impl Marble {
         let mut out = self.out;
         let mut entered = self.entered;
         let mut lifted = self.lifted;
+        let mut bounce = self.bounce;
         let time = self.time;
         let mut len = TILE_PATH;
         let seen = &mut self.seen;
@@ -500,6 +505,7 @@ impl Marble {
                 self.out = out;
                 self.entered = entered;
                 self.lifted = lifted;
+                self.bounce = bounce;
                 self.time = time + dt;
                 return Advance::Moved;
             }};
@@ -568,6 +574,53 @@ impl Marble {
                 ));
             }
         };
+        if let Some(drop) = bounce {
+            // The mat sends the marble back up a share of the height it fell,
+            // and it keeps the speed it flies on with.
+            steps.push(Step {
+                tile: current,
+                entered,
+                left: Some(side),
+                flight: true,
+                time: rounded(time),
+            });
+            let mat = cat
+                .get(&t.kind)
+                .and_then(|s| s.trampoline.as_ref())
+                .map_or(0.0, |m| m.mat);
+            let rise = physics.trampoline_keep * drop.max(0.0);
+            let apex = t.height as f32 * SMALL_STACKER_HEIGHT + mat + rise;
+            let speed = energy.max(0.0).sqrt();
+            let range = move |groove: f32| {
+                (groove < apex - STEP_TOLERANCE)
+                    .then(|| 2.0 * speed * (rise.sqrt() + (apex - groove).sqrt()))
+            };
+            let Some((land, y, to, state)) = fly(board, cat, t.cell, side, 0.0, 4, &range, states)
+            else {
+                return Advance::Done(Run::ended(
+                    Outcome::Lost,
+                    steps,
+                    Some(Stop::NothingAttached { side }),
+                ));
+            };
+            if let Some((target, next_state)) = state {
+                states.insert(target, next_state);
+            }
+            len += rail_length(t.cell, board.tiles[land].cell, 0.0) + 2.0 * EXIT_DISTANCE;
+            if is_trampoline(cat, land, board) {
+                bounce = Some(apex - y);
+                inside = None;
+            } else {
+                bounce = None;
+                energy = (energy + apex - y) * physics.landing_keep;
+                inside = Some(y);
+            }
+            lifted = None;
+            current = land;
+            entered = Some((side + 3) % 6);
+            out = to;
+            moved!(len);
+        }
         steps.push(Step {
             tile: current,
             entered,
@@ -676,7 +729,9 @@ impl Marble {
         };
         let Some((idx, n, forced, arrive)) = next else {
             if let (None, Some(l)) = (via_rail, leave) {
-                if let Some((land, y, to, state)) = fly(board, cat, t.cell, side, l, energy, states)
+                let range = throw_range(l, energy);
+                if let Some((land, y, to, state)) =
+                    fly(board, cat, t.cell, side, EXIT_DISTANCE, 3, &range, states)
                 {
                     len += CELL_RADIUS * 3f32.sqrt();
                     if let Some(step) = steps.last_mut() {
@@ -685,8 +740,14 @@ impl Marble {
                     if let Some((target, next_state)) = state {
                         states.insert(target, next_state);
                     }
-                    energy = (energy + l - y) * physics.landing_keep;
-                    inside = Some(y);
+                    if is_trampoline(cat, land, board) {
+                        bounce = Some(l - y);
+                        inside = None;
+                        energy *= physics.landing_keep;
+                    } else {
+                        energy = (energy + l - y) * physics.landing_keep;
+                        inside = Some(y);
+                    }
                     lifted = None;
                     current = land;
                     entered = Some((side + 3) % 6);
@@ -860,59 +921,61 @@ impl Marble {
     }
 }
 
-/// Where a marble lands that leaves `cell` through world side `side` at
-/// height `from` with speed `energy` and nothing to roll into: the highest
-/// piece below it, up to three cells on in the direction it flies, that its
-/// arc reaches. The marble flies `2 * sqrt(energy * drop)` world units before
-/// it has fallen `drop`, the range of a horizontal throw. It lands entering
-/// through the side facing back and goes on along that piece's path from
-/// there, or along a path out of the side it flies towards. Returns the
-/// piece, its groove height, the port the marble leaves it through and a
-/// switch position to set.
-#[allow(clippy::type_complexity)]
+/// Where a marble lands that flies off `cell` towards world side `side`,
+/// starting `origin` world units from the cell centre, with nothing to roll
+/// into: the highest piece below it, up to `cells` cells on in the direction
+/// it flies, that its arc reaches. `range` gives how far the marble flies
+/// before it is down at a groove height, or `None` where the arc stays
+/// below that height. It lands entering through the side facing back and
+/// goes on along that piece's path from there, or along a path out of the
+/// side it flies towards. A trampoline takes it on its mat. Returns the
+/// piece, its groove or mat height, the port the marble leaves it through
+/// and a switch position to set.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn fly(
     board: &Board,
     cat: &Catalogue,
     cell: Cell,
     side: u8,
-    from: f32,
-    energy: f32,
+    origin: f32,
+    cells: u32,
+    range: &dyn Fn(f32) -> Option<f32>,
     states: &HashMap<usize, i32>,
 ) -> Option<(usize, f32, Port, Option<(usize, i32)>)> {
     let pitch = CELL_RADIUS * 3f32.sqrt();
     let mut target = cell;
-    for k in 1..=3 {
+    for k in 1..=cells {
         target = neighbour(target, side);
         // A slow marble drops just past the edge, into the next cell.
         let near = if k == 1 {
             0.0
         } else {
-            k as f32 * pitch - EXIT_DISTANCE - pitch / 2.0
+            k as f32 * pitch - origin - pitch / 2.0
         };
-        let far = k as f32 * pitch - EXIT_DISTANCE + pitch / 2.0;
+        let far = k as f32 * pitch - origin + pitch / 2.0;
         let back = (side + 3) % 6;
         let landing = board
             .tiles_at(target)
             .filter_map(|(i, n)| {
-                let lowest = cat
-                    .get(&n.kind)?
-                    .exits
-                    .iter()
-                    .map(|e| e.height)
-                    .reduce(f32::min)?;
+                let spec = cat.get(&n.kind)?;
+                let lowest = match &spec.trampoline {
+                    Some(t) => t.mat,
+                    None => spec.exits.iter().map(|e| e.height).reduce(f32::min)?,
+                };
                 let groove = n.height as f32 * SMALL_STACKER_HEIGHT + lowest;
-                let drop = from - groove;
-                (drop > STEP_TOLERANCE).then_some((i, n, groove, drop))
+                range(groove).map(|r| (i, n, groove, r))
             })
             .max_by(|a, b| a.2.total_cmp(&b.2));
-        let Some((i, n, groove, drop)) = landing else {
+        let Some((i, n, groove, range)) = landing else {
             continue;
         };
-        let range = 2.0 * (energy.max(0.0) * drop).sqrt();
         if range < near || range > far {
             continue;
         }
         let spec = cat.get(&n.kind)?;
+        if spec.trampoline.is_some() {
+            return Some((i, groove, trampoline_out(spec, n, side), None));
+        }
         let local_in = local_side(back, n.rotation);
         let state = states
             .get(&i)
@@ -929,6 +992,30 @@ fn fly(
             .map(|t| (i, groove, t.to, None));
     }
     None
+}
+
+/// The side a trampoline throws a marble on over that arrives flying towards
+/// world side `side`: the same way on a flat mat, local side 0 on a tilted
+/// one.
+fn trampoline_out(spec: &TileSpec, tile: &PlacedTile, side: u8) -> Port {
+    match &spec.trampoline {
+        Some(t) if t.tilt > 0.0 => Port::Side(0),
+        _ => Port::Side(local_side(side, tile.rotation)),
+    }
+}
+
+fn is_trampoline(cat: &Catalogue, tile: usize, board: &Board) -> bool {
+    cat.get(&board.tiles[tile].kind)
+        .is_some_and(|s| s.trampoline.is_some())
+}
+
+/// Range of a horizontal throw from height `from` with speed `energy` down
+/// to `groove`: `2 * sqrt(energy * drop)` world units.
+fn throw_range(from: f32, energy: f32) -> impl Fn(f32) -> Option<f32> {
+    move |groove| {
+        let drop = from - groove;
+        (drop > STEP_TOLERANCE).then(|| 2.0 * (energy.max(0.0) * drop).sqrt())
+    }
 }
 
 /// State a catapult keeps once it has thrown its marble.
@@ -1505,6 +1592,7 @@ fn park(
         out: m.marble.out,
         entered: m.marble.entered,
         lifted: m.marble.lifted,
+        bounce: m.marble.bounce,
         seen: HashSet::new(),
         moves: m.marble.moves,
         time: m.marble.time,
@@ -1942,6 +2030,40 @@ mod tests {
             .expect("the second starter sends a marble");
         assert_eq!(second.outcome, Outcome::Rest);
         assert_eq!(second.steps.last().map(|s| s.tile), Some(1));
+    }
+
+    #[test]
+    fn trampolines_throw_a_marble_on_from_one_to_the_next() {
+        // A marble rolls off a raised starter onto a row of trampolines, each
+        // a cell on and a little lower, and the last one throws it into a
+        // goal basin.
+        let b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 12),
+            tile(TileKind::Trampolin0, (0, -1), 0, 4),
+            tile(TileKind::Trampolin0, (0, -2), 0, 3),
+            tile(TileKind::Trampolin0, (0, -3), 0, 1),
+            tile(TileKind::GoalBasin, (0, -4), 3, 0),
+        ]);
+        let run = roll(&b, Catalogue::shared(), 0, 0, &mut HashMap::new());
+        let tiles: Vec<usize> = run.steps.iter().map(|s| s.tile).collect();
+        assert_eq!(tiles, vec![0, 1, 2, 3, 4]);
+        assert_eq!(run.outcome, Outcome::Finished);
+        assert!(run.steps[1..4].iter().all(|s| s.flight));
+    }
+
+    #[test]
+    fn a_tilted_trampoline_throws_over_its_low_side() {
+        // The marble arrives flying towards world side 0, and the tilted mat,
+        // turned to face world side 2, sends it that way instead.
+        let b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 12),
+            tile(TileKind::Trampolin1, (0, -1), 4, 4),
+            tile(TileKind::GoalBasin, neighbour((0, -1), 2), 1, 0),
+        ]);
+        let run = roll(&b, Catalogue::shared(), 0, 0, &mut HashMap::new());
+        let tiles: Vec<usize> = run.steps.iter().map(|s| s.tile).collect();
+        assert_eq!(tiles, vec![0, 1, 2]);
+        assert_eq!(run.steps[1].left, Some(2));
     }
 
     fn catapult_board() -> Board {

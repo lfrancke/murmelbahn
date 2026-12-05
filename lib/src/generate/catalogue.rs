@@ -16,6 +16,8 @@
 //! cascade. The flow model does not time marbles, so nothing reads it yet.
 //! A kind's `rope` is a zipline: a marble rolling in sets a weight off along
 //! the rope to the paired end piece, which lets out the marble waiting there.
+//! A kind's `trampoline` throws a marble that drops onto its mat on in an
+//! arc, towards local side 0 where the mat tilts that way.
 
 use std::collections::HashMap;
 
@@ -106,6 +108,16 @@ pub struct Rope {
     pub seconds: f32,
 }
 
+/// A trampoline's mat, `mat` world units above the underside, tilted down
+/// towards local side 0 by `tilt` degrees. A flat mat throws the marble on
+/// the way it came; a tilted one throws it over side 0. The tilt does not
+/// change how far: over the corpus the same speed fits flat and tilted mats.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Trampoline {
+    pub mat: f32,
+    pub tilt: f32,
+}
+
 /// Which marble the bridge carries across.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -183,6 +195,7 @@ pub struct TileSpec {
     pub boost: Option<f32>,
     pub bridge: Option<Bridge>,
     pub rope: Option<Rope>,
+    pub trampoline: Option<Trampoline>,
 }
 
 impl TileSpec {
@@ -238,6 +251,9 @@ pub struct Physics {
     /// Share of its speed a marble keeps when it lands after flying off an
     /// open side.
     pub landing_keep: f32,
+    /// Share of the height a marble drops onto a trampoline that it bounces
+    /// back up.
+    pub trampoline_keep: f32,
 }
 
 impl Physics {
@@ -253,6 +269,7 @@ impl Physics {
         lift: 1.2,
         release: 1.2,
         landing_keep: 0.5,
+        trampoline_keep: 0.7,
     };
 }
 
@@ -341,6 +358,10 @@ impl Catalogue {
                     spec.rests.push(bridge.from);
                 }
                 spec.bridge = Some(bridge);
+            }
+            if let Some(t) = entry.get("trampoline") {
+                spec.trampoline =
+                    Some(serde_json::from_value(t.clone()).expect("trampoline is valid"));
             }
             if let Some(r) = entry.get("rope") {
                 spec.rope = Some(serde_json::from_value(r.clone()).expect("rope is valid"));

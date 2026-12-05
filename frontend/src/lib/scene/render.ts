@@ -14,6 +14,7 @@ import {
   layerCells,
   levelHeight,
   marblePath,
+  trampolineMat,
   sideDirection,
   worldSide,
   zipMastTop
@@ -588,6 +589,38 @@ function addMechanism(
     batch.add(ring, track, m);
     batch.add(rail, track, m);
     return y + 2 * radius + 0.3;
+  }
+  const trampoline = /^Trampolin(\d)$/.exec(kind);
+  if (trampoline) {
+    // A hex frame with a dark stretched mat. The higher settings stand on a
+    // post and tilt down towards local side 0, where they throw the marble.
+    const setting = Number(trampoline[1]);
+    const matHeight = trampolineMat(kind) ?? 0.35;
+    const tilt = ([0, 4.5, 8.5][setting] ?? 0) * (Math.PI / 180);
+    const [ix, iz] = sideDirection(worldSide(0, tile.rotation));
+    const angle = Math.atan2(iz, ix);
+    const lift = Math.max(base + matHeight - y, 0.05);
+    if (setting > 0) put(new THREE.CylinderGeometry(0.4, 0.5, lift, 10), dark, lift / 2);
+    const frame = new THREE.CylinderGeometry(2.1, 2.2, 0.36, 6, 1, true);
+    frame.rotateY(Math.PI / 6);
+    const rim = flatRing(2.2, 1.6, 0.18);
+    rim.rotateY(Math.PI / 6);
+    const sheet = new THREE.CircleGeometry(1.6, 6);
+    sheet.rotateX(-Math.PI / 2);
+    sheet.rotateY(Math.PI / 6);
+    sheet.translate(0, -0.02, 0);
+    const m = new THREE.Matrix4()
+      .makeTranslation(x, y + lift, z)
+      .multiply(new THREE.Matrix4().makeRotationY(-angle))
+      .multiply(new THREE.Matrix4().makeRotationZ(-tilt));
+    const frameMat = mats.standard(lighten(colour, 0.25), {
+      roughness: 0.35,
+      side: THREE.DoubleSide
+    });
+    batch.add(frame, frameMat, m);
+    batch.add(rim, frameMat, m);
+    batch.add(sheet, mats.standard(COLOURS.groove, { roughness: 0.9 }), m);
+    return y + lift + 0.4;
   }
   if (kind === 'Transfer') {
     // A stick on a pivot with a small bowl on top, leaning towards local side

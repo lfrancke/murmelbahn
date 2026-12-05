@@ -186,16 +186,43 @@ function bezier(a: Vec3, c: Vec3, b: Vec3, steps: number): Vec3[] {
   return out;
 }
 
+/** Height of a trampoline's mat above the tile's underside, or null. */
+export function trampolineMat(kind: string): number | null {
+  const m = /^Trampolin(\d)$/.exec(kind);
+  return m ? ([0.35, 0.88, 1.47][Number(m[1])] ?? 0.35) : null;
+}
+
+/** Share of the drop onto a mat that a trampoline bounces back up. */
+const TRAMPOLINE_KEEP = 0.7;
+
+/** A flight from `a` to `b` that first climbs `rise` above `a`. */
+function arc(a: Vec3, b: Vec3, rise: number): Vec3[] {
+  if (rise <= 0) return bezier(a, [b[0], a[1], b[2]], b, 10);
+  const apex = Math.max(a[1] + rise, b[1]);
+  const c: Vec3 = [(a[0] + b[0]) / 2, 2 * apex - (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  return bezier(a, c, b, 14);
+}
+
 /** Points a marble's centre passes through, in world units. */
 export function marblePath(scene: Scene, marble: Marble): Vec3[] {
   const points: Vec3[] = [];
   const lift = MARBLE_RADIUS;
-  // Exit point a marble flew off from, to draw its arc to the next piece.
+  // Exit point a marble flew off from, to draw its arc to the next piece,
+  // and how high it first climbs when a trampoline threw it.
   let launch: Vec3 | null = null;
+  let rise = 0;
   marble.run.steps.forEach((step, i) => {
     const tile = scene.tiles[step.tile];
     if (!tile) return;
     const [cx, cz] = cellCentre(tile.cell);
+    const mat = trampolineMat(tile.kind);
+    if (mat !== null && launch) {
+      const pad: Vec3 = [cx, levelHeight(tile.level) + mat + lift, cz];
+      points.push(...arc(launch, pad, rise));
+      rise = TRAMPOLINE_KEEP * Math.max(launch[1] + rise - pad[1], 0);
+      launch = step.left === null ? null : pad;
+      return;
+    }
     const floor = grooveHeight(scene, tile) + lift;
     const centre: Vec3 = [cx, floor, cz];
     const at = (side: number) =>
@@ -211,8 +238,9 @@ export function marblePath(scene: Scene, marble: Marble): Vec3[] {
     }
     if (launch) {
       // Leaves level and falls, like a thrown marble.
-      points.push(...bezier(launch, [from[0], launch[1], from[2]], from, 10));
+      points.push(...arc(launch, from, rise));
       launch = null;
+      rise = 0;
     }
     points.push(from);
     if (step.left === null) {

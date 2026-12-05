@@ -507,5 +507,23 @@
       "seconds": 1.0
     },
     "transitions": []
+  },
+  "Trampolin0": {
+    "trampoline": {
+      "mat": 0.35,
+      "tilt": 0
+    }
+  },
+  "Trampolin1": {
+    "trampoline": {
+      "mat": 0.88,
+      "tilt": 4.5
+    }
+  },
+  "Trampolin2": {
+    "trampoline": {
+      "mat": 1.47,
+      "tilt": 8.5
+    }
   }
 }
