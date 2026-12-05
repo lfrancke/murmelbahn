@@ -93,15 +93,15 @@ export type Outcome =
   | 'Unmodelled'
   | 'Looped';
 
-/** Serialised `Stop`: unit variants as strings, the others as one-key objects. */
+/** Serialised `Stop`, tagged by `reason`. */
 export type Stop =
-  | 'RailEnd'
-  | 'Fall'
-  | 'Loop'
-  | { NotModelled: { kind: string } }
-  | { NothingAttached: { side: number } }
-  | { HeightMismatch: { side: number } }
-  | { RestBeforeFinish: { kind: string } };
+  | { reason: 'RailEnd' }
+  | { reason: 'Fall' }
+  | { reason: 'Loop' }
+  | { reason: 'NotModelled'; kind: string }
+  | { reason: 'NothingAttached'; side: number }
+  | { reason: 'HeightMismatch'; side: number }
+  | { reason: 'RestBeforeFinish'; kind: string };
 
 export interface Marble {
   start: number;

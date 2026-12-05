@@ -100,3 +100,85 @@ describe('pieceLabel', () => {
     expect(pieceLabel('SomethingNew')).toBe('Something New');
   });
 });
+
+describe('marbleLines', () => {
+  it('describes finished, released and stopped marbles', async () => {
+    const { marbleLines } = await import('./route');
+    const tile = (kind: string, cell: [number, number]) => ({
+      kind,
+      cell,
+      level: 0,
+      stackers: 0,
+      rotation: 0,
+      retainer: null,
+      holder: 1
+    });
+    const lines = marbleLines({
+      code: 'X',
+      title: '',
+      scene: {
+        version: 5,
+        layers: [],
+        tiles: [tile('Starter', [0, 0]), tile('Splash', [0, -1]), tile('Turntable', [1, -1])],
+        pillars: [],
+        walls: [],
+        rails: [],
+        connectors: [],
+        exits: {},
+        grooves: {}
+      },
+      marbles: [
+        {
+          start: 0,
+          run: {
+            outcome: 'Released',
+            steps: [
+              { tile: 0, entered: null, left: 0 },
+              { tile: 1, entered: 3, left: null }
+            ],
+            released_by: null
+          }
+        },
+        {
+          start: 1,
+          run: {
+            outcome: 'Blocked',
+            steps: [
+              { tile: 1, entered: null, left: 2 },
+              { tile: 2, entered: 5, left: null }
+            ],
+            stop: { reason: 'NotModelled', kind: 'Turntable' },
+            released_by: 0
+          }
+        }
+      ]
+    });
+    expect(lines[0]).toMatchObject({ label: 'Marble 1', ok: true });
+    expect(lines[0].outcome).toContain('Splash');
+    expect(lines[1].label).toBe('Marble 2, released by the Splash,');
+    expect(lines[1].outcome).toBe(
+      'stops: the marble reaches the Turntable, which this site does not model yet.'
+    );
+    expect(lines[1].ok).toBe(false);
+  });
+});
+
+describe('stopReason', () => {
+  it('reads every stop the backend sends, tagged by reason', async () => {
+    const { stopReason } = await import('./route');
+    const shapes = [
+      JSON.parse('{"reason":"NotModelled","kind":"Catapult"}'),
+      JSON.parse('{"reason":"RestBeforeFinish","kind":"Catch"}'),
+      JSON.parse('{"reason":"NothingAttached","side":2}'),
+      JSON.parse('{"reason":"HeightMismatch","side":3}'),
+      JSON.parse('{"reason":"RailEnd"}'),
+      JSON.parse('{"reason":"Fall"}'),
+      JSON.parse('{"reason":"Loop"}')
+    ];
+    const texts = shapes.map((s) => stopReason(s));
+    expect(texts[0]).toContain('Catapult');
+    expect(texts[1]).toContain('Catch');
+    expect(new Set(texts).size).toBe(shapes.length);
+    expect(texts.every((t) => t !== 'The marble stops here.')).toBe(true);
+  });
+});

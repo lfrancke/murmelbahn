@@ -653,6 +653,8 @@ export interface CourseView {
   play(): void;
   /** Puts the marbles back at their starts and rolls them again. */
   restart(): void;
+  /** Emphasises the route of marble `index` and fades the others, or resets for null. */
+  highlightRoute(index: number | null): void;
   pause(): void;
   readonly playing: boolean;
   resetCamera(): void;
@@ -788,6 +790,7 @@ export function createCourseView(
 
   // Marbles and their routes
   const tracks: Track[] = [];
+  const routeTubes: { route: THREE.Mesh; strong: THREE.Mesh }[] = [];
   // A released marble sets off when the marble that freed it arrives.
   const endsAt: number[] = [];
   data.marbles.forEach((marble, i) => {
@@ -808,6 +811,20 @@ export function createCourseView(
       new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.75 })
     );
     world.add(route);
+    // A thicker copy shown while this marble's route is highlighted.
+    const strong = new THREE.Mesh(
+      new THREE.TubeGeometry(
+        new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.1),
+        points.length * 3,
+        0.24,
+        10
+      ),
+      new THREE.MeshBasicMaterial({ color: colour })
+    );
+    strong.visible = false;
+    strong.renderOrder = 5;
+    world.add(strong);
+    routeTubes[i] = { route, strong };
     const mesh = new THREE.Mesh(
       new THREE.SphereGeometry(MARBLE_RADIUS, 32, 16),
       new THREE.MeshPhysicalMaterial({
@@ -1040,6 +1057,7 @@ export function createCourseView(
     }
     built.group.visible = step === null;
     routes.forEach((o) => (o.visible = step === null));
+    applyHighlight(step === null ? highlighted : null);
     stepGroups?.forEach((g, i) => {
       g.model.visible = step !== null && i <= step;
       g.mark.visible = step === i;
@@ -1057,6 +1075,17 @@ export function createCourseView(
     requestRender();
   };
 
+  let highlighted: number | null = null;
+  function applyHighlight(index: number | null) {
+    routeTubes.forEach((t, i) => {
+      if (!t) return;
+      const mat = t.route.material as THREE.MeshBasicMaterial;
+      mat.opacity = index === null ? 0.75 : i === index ? 0 : 0.15;
+      t.strong.visible = i === index;
+    });
+    requestRender();
+  }
+
   const setPlaying = (value: boolean) => {
     playing = value && tracks.length > 0;
     options.onPlayingChange?.(playing);
@@ -1067,6 +1096,10 @@ export function createCourseView(
 
   return {
     setStep,
+    highlightRoute(index: number | null) {
+      highlighted = index;
+      applyHighlight(index);
+    },
     play: () => setPlaying(true),
     restart: () => {
       distance = 0;

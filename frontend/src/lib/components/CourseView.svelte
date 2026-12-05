@@ -2,7 +2,8 @@
   import { onMount } from 'svelte';
   import type { SceneResponse } from '$lib/scene/types';
   import type { CourseView, HoverInfo } from '$lib/scene/render';
-  import { routeSummary } from '$lib/scene/route';
+  import { marbleLines, routeSummary } from '$lib/scene/route';
+  import { MARBLE_COLOURS, css } from '$lib/scene/palette';
   import { pieceLabel } from '$lib/scene/names';
 
   let { data, hero = false }: { data: SceneResponse; hero?: boolean } = $props();
@@ -14,6 +15,13 @@
   let hover = $state<HoverInfo | null>(null);
   const route = $derived(routeSummary(data));
   const hasMarbles = $derived(route.rollable);
+  const lines = $derived(marbleLines(data));
+  let highlighted = $state<number | null>(null);
+
+  function toggleRoute(index: number) {
+    highlighted = highlighted === index ? null : index;
+    view?.highlightRoute(highlighted);
+  }
 
   onMount(() => {
     let disposed = false;
@@ -113,6 +121,35 @@
     {/if}
   </div>
 </figure>
+
+{#if !hero && lines.length > 0}
+  <section class="marbles" aria-labelledby="marbles-title">
+    <h3 id="marbles-title">Marbles</h3>
+    <ul>
+      {#each lines as line (line.index)}
+        <li>
+          <button
+            type="button"
+            aria-pressed={highlighted === line.index}
+            disabled={!view}
+            onclick={() => toggleRoute(line.index)}
+          >
+            <span
+              class="swatch"
+              aria-hidden="true"
+              style:background={css(MARBLE_COLOURS[line.index % MARBLE_COLOURS.length])}
+            ></span>
+            <span class="text">
+              <strong>{line.label}</strong>
+              <span class:ok={line.ok}>{line.outcome}</span>
+            </span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+    <p class="hint">Pick a marble to highlight its route in the model.</p>
+  </section>
+{/if}
 
 <style>
   .course-view {
@@ -268,5 +305,70 @@
   .player span {
     margin-right: 0.3rem;
     font-size: 0.85em;
+  }
+  .marbles {
+    margin-top: 0.9rem;
+    padding-inline: clamp(1rem, 4vw, 3rem);
+  }
+  .marbles h3 {
+    margin: 0 0 0.4rem;
+    font-size: 1.15rem;
+    color: var(--color-ink);
+  }
+  .marbles ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.35rem;
+  }
+  .marbles button {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    width: 100%;
+    min-height: 44px;
+    padding: 0.4rem 0.8rem;
+    text-align: left;
+    background: var(--color-card);
+    color: var(--color-ink);
+    border: 1px solid var(--color-line);
+    border-radius: 0.7rem;
+    cursor: pointer;
+    font: inherit;
+  }
+  .marbles button[aria-pressed='true'] {
+    border-color: var(--color-accent-strong);
+    box-shadow: inset 0 0 0 1px var(--color-accent-strong);
+  }
+  .marbles button:disabled {
+    cursor: default;
+  }
+  .marbles button:focus-visible {
+    outline: 3px solid var(--color-accent-strong);
+    outline-offset: 2px;
+  }
+  .swatch {
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    box-shadow: inset 0 -2px 3px rgb(0 0 0 / 0.25);
+  }
+  .marbles .text {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.4rem;
+  }
+  .marbles .text span {
+    color: var(--color-ink-soft);
+  }
+  .marbles .text span.ok {
+    color: #2f7d4f;
+  }
+  .marbles .hint {
+    margin: 0.4rem 0 0;
+    font-size: 0.85rem;
+    color: var(--color-ink-soft);
   }
 </style>
