@@ -1,13 +1,15 @@
 //! A discrete marble-flow model: a marble moves from tile to tile along the
-//! tiles' paths, through straight rails and between neighbouring tiles. There
-//! is no speed, so it answers "where can a marble go", not "does it make it".
+//! tiles' paths, through straight rails and between neighbouring tiles. Speed
+//! is one number, the height the marble could still climb, so the model
+//! knows a marble cannot roll back up the way it came down, but nothing about
+//! timing or flight.
 
 use std::collections::{HashMap, HashSet};
 
 use crate::app::course::Course;
 use crate::app::layer::TileKind;
 use crate::app::placement::SIDE_OFFSETS;
-use crate::app::scene::{SMALL_STACKER_HEIGHT, Scene, SceneRailEnd};
+use crate::app::scene::{CELL_RADIUS, EXIT_DISTANCE, SMALL_STACKER_HEIGHT, Scene, SceneRailEnd};
 use crate::generate::catalogue::{Catalogue, Port, Transition};
 
 pub type Cell = (i32, i32);
@@ -213,6 +215,11 @@ pub enum Stop {
     HeightMismatch {
         side: u8,
     },
+    /// The marble runs out of speed before it reaches the piece beyond
+    /// `side` (world): the way there climbs more than its speed allows.
+    TooSlow {
+        side: u8,
+    },
     /// A rail leads to a cell without a piece to take the marble.
     RailEnd,
     /// Fell through a piece with nothing below to catch it.
@@ -243,6 +250,10 @@ pub struct Step {
     pub tile: usize,
     pub entered: Option<u8>,
     pub left: Option<u8>,
+    /// The marble leaves through `left` into the air and lands on the next
+    /// step's tile.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub flight: bool,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -298,17 +309,25 @@ pub fn roll(
     let Some(first) = starts.get(choice) else {
         return Run::ended(Outcome::Unmodelled, steps, not_modelled());
     };
-    roll_from(board, cat, start, first.to, states)
+    roll_from(board, cat, start, first.to, cat.physics.start, states)
 }
 
-/// Rolls one marble that leaves tile `start` through `out`.
+/// Rolls one marble that leaves tile `start` through `out` with speed
+/// `energy` (see [`crate::generate::catalogue::Physics`]).
 fn roll_from(
     board: &Board,
     cat: &Catalogue,
     start: usize,
     out: Port,
+    energy: f32,
     states: &mut HashMap<usize, i32>,
 ) -> Run {
+    let physics = cat.physics;
+    let mut energy = energy;
+    // Height the marble is at inside the current piece, where it came in.
+    // Unknown for start pieces and after falls; the marble then leaves with
+    // the speed it has.
+    let mut inside: Option<f32> = None;
     let mut steps = Vec::new();
     let mut current = start;
     let mut out = out;
@@ -333,6 +352,7 @@ fn roll_from(
                     tile: current,
                     entered,
                     left: None,
+                    flight: false,
                 });
                 return Run::ended(Outcome::Finished, steps, None);
             }
@@ -344,6 +364,7 @@ fn roll_from(
                     tile: current,
                     entered,
                     left: None,
+                    flight: false,
                 });
                 match landing {
                     Landing::Through(idx, to) => {
@@ -351,6 +372,8 @@ fn roll_from(
                         entered = None;
                         out = to;
                         lifted = None;
+                        inside = None;
+                        energy = physics.caught;
                         continue;
                     }
                     Landing::Release(idx) => {
@@ -358,6 +381,7 @@ fn roll_from(
                             tile: idx,
                             entered: None,
                             left: None,
+                            flight: false,
                         });
                         return Run::ended(Outcome::Released, steps, None);
                     }
@@ -372,10 +396,29 @@ fn roll_from(
             tile: current,
             entered,
             left: Some(side),
+            flight: false,
         });
 
         let via_rail = board.rails.get(&(t.cell, side)).copied();
         let (cell, in_side) = via_rail.unwrap_or((neighbour(t.cell, side), (side + 3) % 6));
+        let leave = match (via_rail, lifted) {
+            (_, Some(h)) => Some(h),
+            (Some(_), None) => board
+                .rail_heights
+                .get(&(t.cell, side))
+                .copied()
+                .or_else(|| exit_heights(cat, t, side).into_iter().reduce(f32::min)),
+            (None, None) => exit_heights(cat, t, side).into_iter().reduce(f32::min),
+        };
+        if lifted.is_some() {
+            energy = physics.lift;
+        } else if let (Some(h), Some(l)) = (inside, leave) {
+            energy += h - l;
+        }
+        if let Some(boost) = cat.get(&t.kind).and_then(|s| s.boost) {
+            energy = energy.max(boost);
+        }
+        energy -= physics.tile_friction;
         let facing = board
             .tiles_at(cell)
             .any(|(_, n)| !exit_heights(cat, n, in_side).is_empty());
@@ -393,41 +436,70 @@ fn roll_from(
                             .is_some_and(|r| ys.iter().any(|y| (y - r).abs() < STEP_TOLERANCE))
                     })
                     .or_else(|| all.first())
-                    .map(|(i, n, _)| (*i, *n, None))
+                    .map(|(i, n, ys)| {
+                        let y = rail_height
+                            .unwrap_or_else(|| ys.iter().copied().fold(f32::MAX, f32::min));
+                        (*i, *n, None, Some(y))
+                    })
                     // A rail can end above a piece that catches what drops off it.
-                    .or_else(|| rail_height.and_then(|r| caught(board, cat, cell, in_side, r)))
+                    .or_else(|| {
+                        rail_height
+                            .and_then(|r| caught(board, cat, cell, in_side, r))
+                            .map(|(i, n, f)| (i, n, f, None))
+                    })
             }
-            None => lifted
-                .map(|h| vec![h])
-                .unwrap_or_else(|| exit_heights(cat, t, side))
-                .into_iter()
-                .reduce(f32::min)
-                .and_then(|out| {
-                    // A marble rolls into a neighbour whose entry is level with
-                    // or a little below the exit it leaves through, or is
-                    // thrown up into a higher one by a launching exit. Tiles
-                    // with several exits on one side are left through the
-                    // lowest.
-                    let max_drop = MAX_STEP_DOWN as f32 * SMALL_STACKER_HEIGHT + STEP_TOLERANCE;
-                    let local_out = local_side(side, t.rotation);
-                    let rise = cat
-                        .get(&t.kind)
-                        .and_then(|s| s.launches.iter().find(|l| l.side == local_out))
-                        .map_or(STEP_TOLERANCE, |l| l.rise);
-                    let rolled = candidates
-                        .filter_map(|(i, n, ys)| {
-                            ys.into_iter()
-                                .map(|y| out - y)
-                                .filter(|drop| (-rise..=max_drop).contains(drop))
-                                .reduce(|a, b| if a.abs() < b.abs() { a } else { b })
-                                .map(|drop| (drop.abs(), i, n))
-                        })
-                        .min_by(|a, b| a.0.total_cmp(&b.0))
-                        .map(|(_, i, n)| (i, n, None));
-                    rolled.or_else(|| caught(board, cat, cell, in_side, out))
-                }),
+            None => leave.and_then(|out| {
+                // A marble rolls into a neighbour whose entry is level with
+                // or a little below the exit it leaves through, or is
+                // thrown up into a higher one by a launching exit. Tiles
+                // with several exits on one side are left through the
+                // lowest.
+                let max_drop = MAX_STEP_DOWN as f32 * SMALL_STACKER_HEIGHT + STEP_TOLERANCE;
+                let local_out = local_side(side, t.rotation);
+                let rise = cat
+                    .get(&t.kind)
+                    .and_then(|s| s.launches.iter().find(|l| l.side == local_out))
+                    .map_or(STEP_TOLERANCE, |l| l.rise);
+                let rolled = candidates
+                    .filter_map(|(i, n, ys)| {
+                        ys.into_iter()
+                            .map(|y| out - y)
+                            .filter(|drop| (-rise..=max_drop).contains(drop))
+                            .reduce(|a, b| if a.abs() < b.abs() { a } else { b })
+                            .map(|drop| (drop.abs(), i, n, out - drop))
+                    })
+                    .min_by(|a, b| a.0.total_cmp(&b.0))
+                    .map(|(_, i, n, y)| {
+                        // A launcher throws the marble up the height it climbs.
+                        if y > out && rise > STEP_TOLERANCE {
+                            energy += y - out;
+                        }
+                        (i, n, None, Some(y))
+                    });
+                rolled.or_else(|| {
+                    caught(board, cat, cell, in_side, out).map(|(i, n, f)| (i, n, f, None))
+                })
+            }),
         };
-        let Some((idx, n, forced)) = next else {
+        let Some((idx, n, forced, arrive)) = next else {
+            if let (None, Some(l)) = (via_rail, leave) {
+                if let Some((land, y, to, state)) = fly(board, cat, t.cell, side, l, energy, states)
+                {
+                    if let Some(step) = steps.last_mut() {
+                        step.flight = true;
+                    }
+                    if let Some((target, next_state)) = state {
+                        states.insert(target, next_state);
+                    }
+                    energy = (energy + l - y) * physics.landing_keep;
+                    inside = Some(y);
+                    lifted = None;
+                    current = land;
+                    entered = Some((side + 3) % 6);
+                    out = to;
+                    continue;
+                }
+            }
             let stop = match (via_rail, facing) {
                 (Some(_), _) => Stop::RailEnd,
                 (None, true) => Stop::HeightMismatch { side },
@@ -435,12 +507,30 @@ fn roll_from(
             };
             return Run::ended(Outcome::Lost, steps, Some(stop));
         };
+        match (arrive, leave) {
+            (Some(y), Some(l)) => {
+                energy += l - y;
+                if via_rail.is_some() {
+                    energy -= physics.rail_friction * rail_length(t.cell, cell, l - y);
+                }
+                if energy < 0.0 {
+                    return Run::ended(Outcome::Lost, steps, Some(Stop::TooSlow { side }));
+                }
+                inside = Some(y);
+            }
+            // Caught from above: the piece's slope sets the marble going.
+            _ => {
+                energy = physics.caught;
+                inside = None;
+            }
+        }
         let spec = cat.get(&n.kind).unwrap();
         if forced.is_some() && !spec.releases.is_empty() {
             steps.push(Step {
                 tile: idx,
                 entered: Some(in_side),
                 left: None,
+                flight: false,
             });
             return Run::ended(Outcome::Released, steps, None);
         }
@@ -462,6 +552,7 @@ fn roll_from(
         };
         let local_in = local_side(in_side, n.rotation);
         if options.is_empty() && spec.bounces.contains(&local_in) {
+            energy *= physics.bounce_keep;
             current = idx;
             entered = Some(in_side);
             out = Port::Side(local_in);
@@ -473,6 +564,7 @@ fn roll_from(
                 tile: idx,
                 entered: Some(in_side),
                 left: None,
+                flight: false,
             });
             if spec.rests.contains(&local_in) {
                 return Run::ended(Outcome::Rest, steps, None);
@@ -493,6 +585,92 @@ fn roll_from(
         out = chosen.to;
     }
     Run::ended(Outcome::Looped, steps, Some(Stop::Loop))
+}
+
+/// Where a marble lands that leaves `cell` through world side `side` at
+/// height `from` with speed `energy` and nothing to roll into: the highest
+/// piece below it, up to three cells on in the direction it flies, that its
+/// arc reaches. The marble flies `2 * sqrt(energy * drop)` world units before
+/// it has fallen `drop`, the range of a horizontal throw. It lands entering
+/// through the side facing back and goes on along that piece's path from
+/// there, or along a path out of the side it flies towards. Returns the
+/// piece, its groove height, the port the marble leaves it through and a
+/// switch position to set.
+#[allow(clippy::type_complexity)]
+fn fly(
+    board: &Board,
+    cat: &Catalogue,
+    cell: Cell,
+    side: u8,
+    from: f32,
+    energy: f32,
+    states: &HashMap<usize, i32>,
+) -> Option<(usize, f32, Port, Option<(usize, i32)>)> {
+    let pitch = CELL_RADIUS * 3f32.sqrt();
+    let mut target = cell;
+    for k in 1..=3 {
+        target = neighbour(target, side);
+        // A slow marble drops just past the edge, into the next cell.
+        let near = if k == 1 {
+            0.0
+        } else {
+            k as f32 * pitch - EXIT_DISTANCE - pitch / 2.0
+        };
+        let far = k as f32 * pitch - EXIT_DISTANCE + pitch / 2.0;
+        let back = (side + 3) % 6;
+        let landing = board
+            .tiles_at(target)
+            .filter_map(|(i, n)| {
+                let lowest = cat
+                    .get(&n.kind)?
+                    .exits
+                    .iter()
+                    .map(|e| e.height)
+                    .reduce(f32::min)?;
+                let groove = n.height as f32 * SMALL_STACKER_HEIGHT + lowest;
+                let drop = from - groove;
+                (drop > STEP_TOLERANCE).then_some((i, n, groove, drop))
+            })
+            .max_by(|a, b| a.2.total_cmp(&b.2));
+        let Some((i, n, groove, drop)) = landing else {
+            continue;
+        };
+        let range = 2.0 * (energy.max(0.0) * drop).sqrt();
+        if range < near || range > far {
+            continue;
+        }
+        let spec = cat.get(&n.kind)?;
+        let local_in = local_side(back, n.rotation);
+        let state = states
+            .get(&i)
+            .copied()
+            .unwrap_or_else(|| start_state(cat, &n.kind));
+        if let Some(t) = spec.next(Port::Side(local_in), state).first() {
+            return Some((i, groove, t.to, t.switch.map(|(_, s)| (i, s))));
+        }
+        let ahead = local_side(side, n.rotation);
+        return spec
+            .transitions
+            .iter()
+            .find(|t| t.to == Port::Side(ahead))
+            .map(|t| (i, groove, t.to, None));
+    }
+    None
+}
+
+/// Length of a rail between the exits of two cells, in world units, with
+/// `drop` the height it falls.
+fn rail_length(from: Cell, to: Cell, drop: f32) -> f32 {
+    let centre = |(q, r): Cell| {
+        let (q, r) = (q as f32, r as f32);
+        (
+            1.5 * CELL_RADIUS * q,
+            CELL_RADIUS * 3f32.sqrt() * (r + q / 2.0),
+        )
+    };
+    let (a, b) = (centre(from), centre(to));
+    let flat = ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt() - 2.0 * EXIT_DISTANCE;
+    (flat.max(0.0).powi(2) + drop.powi(2)).sqrt()
 }
 
 /// For each starter, whether any of its outputs leads a marble to a finish.
@@ -671,7 +849,14 @@ fn push_with_releases(
         };
         let mut freed = Vec::new();
         for &side in &spec.releases {
-            let mut run = roll_from(board, cat, tile, Port::Side(side), states);
+            let mut run = roll_from(
+                board,
+                cat,
+                tile,
+                Port::Side(side),
+                cat.physics.release,
+                states,
+            );
             run.released_by = Some(position);
             freed.push((tile, run));
         }
@@ -879,6 +1064,13 @@ mod tests {
         assert!(runs.iter().all(|(_, r)| r.outcome == Outcome::Finished));
     }
 
+    /// A catalogue in which a catch keeps a marble rolling into its exit.
+    fn catch_without_bounce() -> Catalogue {
+        let mut cat = Catalogue::load();
+        cat.set_bounces(&TileKind::Catch, Vec::new());
+        cat
+    }
+
     /// A starter feeding straight into the exit side of a catch.
     fn starter_into_catch() -> Vec<PlacedTile> {
         vec![
@@ -890,7 +1082,7 @@ mod tests {
     #[test]
     fn a_rest_in_a_course_without_finish_is_deliberate() {
         let b = board(starter_into_catch());
-        let runs = routes(&b, Catalogue::shared());
+        let runs = routes(&b, &catch_without_bounce());
         assert_eq!(runs.len(), 1);
         assert_eq!(runs[0].1.outcome, Outcome::Rest);
         assert_eq!(runs[0].1.stop, None);
@@ -900,7 +1092,7 @@ mod tests {
     fn a_rest_with_an_unreached_finish_is_a_failure() {
         let mut tiles = starter_into_catch();
         tiles.push(tile(TileKind::GoalBasin, (5, 5), 0, 0));
-        let runs = routes(&board(tiles), Catalogue::shared());
+        let runs = routes(&board(tiles), &catch_without_bounce());
         assert_eq!(runs[0].1.outcome, Outcome::Rest);
         assert_eq!(
             runs[0].1.stop,
@@ -908,5 +1100,69 @@ mod tests {
                 kind: TileKind::Catch
             })
         );
+    }
+
+    /// A starter whose gate towards world side 0 has a rail to a piece three
+    /// cells on, with the rail end there at `far` world units.
+    fn starter_rail_to(
+        kind: TileKind,
+        rotation: i32,
+        start_level: i32,
+        far_level: i32,
+        far: f32,
+    ) -> Board {
+        let mut b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, start_level),
+            tile(kind, (0, -3), rotation, far_level),
+        ]);
+        b.rails.insert(((0, 0), 0), ((0, -3), 3));
+        b.rails.insert(((0, -3), 3), ((0, 0), 0));
+        b.rail_heights.insert(
+            ((0, 0), 0),
+            start_level as f32 * SMALL_STACKER_HEIGHT + 0.27,
+        );
+        b.rail_heights.insert(((0, -3), 3), far);
+        b
+    }
+
+    #[test]
+    fn a_marble_too_slow_for_an_uphill_rail_stops() {
+        let up = starter_rail_to(
+            TileKind::GoalBasin,
+            3,
+            0,
+            20,
+            20.0 * SMALL_STACKER_HEIGHT + 0.27,
+        );
+        let run = roll(&up, Catalogue::shared(), 0, 0, &mut HashMap::new());
+        assert_eq!(run.stop, Some(Stop::TooSlow { side: 0 }));
+        let level = starter_rail_to(TileKind::GoalBasin, 3, 0, 0, 0.27);
+        let run = roll(&level, Catalogue::shared(), 0, 0, &mut HashMap::new());
+        assert_eq!(run.outcome, Outcome::Finished);
+    }
+
+    #[test]
+    fn a_marble_bouncing_out_of_a_catch_cannot_climb_back_up_its_descent() {
+        // Down a rail from 30 small stackers into the exit side of a catch on
+        // the table: the bounce keeps too little speed to climb back.
+        let b = starter_rail_to(TileKind::Catch, 3, 30, 0, 0.27);
+        let run = roll(&b, Catalogue::shared(), 0, 0, &mut HashMap::new());
+        assert_eq!(run.stop, Some(Stop::TooSlow { side: 3 }));
+        let tiles: Vec<usize> = run.steps.iter().map(|s| s.tile).collect();
+        assert_eq!(tiles, vec![0, 1]);
+    }
+
+    #[test]
+    fn a_marble_flies_off_an_open_side_onto_a_piece_below() {
+        // The starter's gate faces an empty edge; a goal basin sits ten small
+        // stackers lower in the next cell, too far down to roll into.
+        let b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 10),
+            tile(TileKind::GoalBasin, (0, -1), 3, 0),
+        ]);
+        let run = roll(&b, Catalogue::shared(), 0, 0, &mut HashMap::new());
+        assert_eq!(run.outcome, Outcome::Finished);
+        assert!(run.steps[0].flight);
+        assert_eq!(run.steps.last().map(|s| s.tile), Some(1));
     }
 }

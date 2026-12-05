@@ -233,3 +233,58 @@ describe('marbleGroups', () => {
     ]);
   });
 });
+
+describe('flights', () => {
+  it('draws an arc from the launch edge down to the landing piece', async () => {
+    const { marblePath } = await import('./geometry');
+    const exits = [
+      { side: 0, height: 0.27, railable: true, skytrax_rails: false },
+      { side: 3, height: 0.27, railable: true, skytrax_rails: false }
+    ];
+    const scene = {
+      version: 7,
+      layers: [],
+      tiles: [
+        {
+          kind: 'Starter',
+          cell: [0, 0],
+          level: 10,
+          stackers: 10,
+          rotation: 0,
+          retainer: null,
+          holder: 1
+        },
+        {
+          kind: 'GoalBasin',
+          cell: [0, -1],
+          level: 0,
+          stackers: 0,
+          rotation: 3,
+          retainer: null,
+          holder: 1
+        }
+      ],
+      pillars: [],
+      walls: [],
+      rails: [],
+      connectors: [],
+      exits: { Starter: exits, GoalBasin: exits },
+      grooves: {}
+    } as unknown as import('./types').Scene;
+    const path = marblePath(scene, {
+      start: 0,
+      run: {
+        outcome: 'Finished',
+        steps: [
+          { tile: 0, entered: null, left: 0, flight: true },
+          { tile: 1, entered: 3, left: null }
+        ]
+      }
+    });
+    const heights = path.map((p) => p[1]);
+    // Starts high, ends low, and never climbs on the way down.
+    expect(heights[0]).toBeGreaterThan(heights[heights.length - 1]);
+    for (let k = 1; k < heights.length; k++)
+      expect(heights[k]).toBeLessThanOrEqual(heights[k - 1] + 1e-6);
+  });
+});

@@ -50,6 +50,9 @@
     ],
     "rests": [
       0
+    ],
+    "bounces": [
+      0
     ]
   },
   "Flip": {
@@ -153,5 +156,35 @@
   },
   "SwitchRight": {
     "start_state": 1
+  },
+  "Cannon": {
+    "boost": 2.5
+  },
+  "VerticalCannon120": {
+    "boost": 6.0
+  },
+  "VerticalCannon180": {
+    "boost": 6.0
+  },
+  "VerticalCannon300": {
+    "boost": 6.0
+  },
+  "ElectricCannon": {
+    "boost": 2.5
+  },
+  "LiftSmall": {
+    "boost": 6.0
+  },
+  "LiftLarge": {
+    "boost": 10.0
+  },
+  "Elevator": {
+    "boost": 6.0
+  },
+  "Catapult": {
+    "boost": 3.0
+  },
+  "Hammer": {
+    "boost": 1.5
   }
 }

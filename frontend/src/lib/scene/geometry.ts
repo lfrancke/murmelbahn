@@ -179,6 +179,8 @@ function bezier(a: Vec3, c: Vec3, b: Vec3, steps: number): Vec3[] {
 export function marblePath(scene: Scene, marble: Marble): Vec3[] {
   const points: Vec3[] = [];
   const lift = MARBLE_RADIUS;
+  // Exit point a marble flew off from, to draw its arc to the next piece.
+  let launch: Vec3 | null = null;
   marble.run.steps.forEach((step, i) => {
     const tile = scene.tiles[step.tile];
     if (!tile) return;
@@ -196,6 +198,11 @@ export function marblePath(scene: Scene, marble: Marble): Vec3[] {
       const previous = points[points.length - 1];
       if (i > 0 && previous) points.push([cx, previous[1], cz]);
     }
+    if (launch) {
+      // Leaves level and falls, like a thrown marble.
+      points.push(...bezier(launch, [from[0], launch[1], from[2]], from, 10));
+      launch = null;
+    }
     points.push(from);
     if (step.left === null) {
       points.push(...bezier(from, [(from[0] + cx) / 2, floor, (from[2] + cz) / 2], centre, 6));
@@ -205,6 +212,7 @@ export function marblePath(scene: Scene, marble: Marble): Vec3[] {
     const mid: Vec3 = [cx, (from[1] + to[1]) / 2, cz];
     const opposite = step.entered !== null && (step.entered + 3) % 6 === step.left;
     points.push(...(opposite ? [mid, to] : bezier(from, mid, to, 12)));
+    if (step.flight) launch = to;
   });
   return points;
 }

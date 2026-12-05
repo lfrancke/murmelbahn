@@ -1,7 +1,7 @@
 // Shape of `GET /api/course/{code}/scene`. Cells are axial `[x, y]`, heights
 // are counts of small stackers unless a field says world units.
 
-export const SCENE_VERSION = 6;
+export const SCENE_VERSION = 7;
 
 export interface SceneExit {
   side: number;
@@ -81,6 +81,8 @@ export interface MarbleStep {
   tile: number;
   entered: number | null;
   left: number | null;
+  /** The marble leaves through `left` into the air and lands on the next step's tile. */
+  flight?: boolean;
 }
 
 export type Outcome =
@@ -101,6 +103,7 @@ export type Stop =
   | { reason: 'NotModelled'; kind: string }
   | { reason: 'NothingAttached'; side: number }
   | { reason: 'HeightMismatch'; side: number }
+  | { reason: 'TooSlow'; side: number }
   | { reason: 'RestBeforeFinish'; kind: string };
 
 export interface Marble {

@@ -105,6 +105,9 @@ pub struct TileSpec {
     pub lifts: Vec<Lift>,
     /// Seconds after a marble before the piece takes the next one.
     pub reset_seconds: Option<f32>,
+    /// Speed, as climbable height in world units, a marble at least leaves
+    /// the piece with because the piece drives it: a cannon's magnet, a lift.
+    pub boost: Option<f32>,
 }
 
 impl TileSpec {
@@ -133,6 +136,49 @@ impl TileSpec {
 
 pub struct Catalogue {
     tiles: HashMap<TileKind, TileSpec>,
+    pub physics: Physics,
+}
+
+/// How much speed a marble has and loses, as the height it could still climb,
+/// in world units. Speed comes from rolling down, from start pieces and from
+/// lifts and launchers; every piece and rail costs a little of it, and a
+/// marble that would need more than it has stops.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Physics {
+    /// Push a start piece gives a marble.
+    pub start: f32,
+    /// Lost rolling across one piece.
+    pub tile_friction: f32,
+    /// Lost per world unit of rail.
+    pub rail_friction: f32,
+    /// Share kept when a marble runs up into a piece and back out.
+    pub bounce_keep: f32,
+    /// Speed a marble leaves a piece with after dropping into it, a catch's
+    /// slope for example, or after falling through to a piece below.
+    pub caught: f32,
+    /// Speed a lift lets a marble out with.
+    pub lift: f32,
+    /// Speed a marble a release lets out starts with.
+    pub release: f32,
+    /// Share of its speed a marble keeps when it lands after flying off an
+    /// open side.
+    pub landing_keep: f32,
+}
+
+impl Physics {
+    // Tuned on the corpus. Friction and landing barely change the result
+    // within half or double their value; a stronger start push lets more
+    // marbles finish but also climb further than a real start allows.
+    pub const DEFAULT: Physics = Physics {
+        start: 1.2,
+        tile_friction: 0.01,
+        rail_friction: 0.002,
+        bounce_keep: 0.8,
+        caught: 1.2,
+        lift: 1.2,
+        release: 1.2,
+        landing_keep: 0.5,
+    };
 }
 
 impl Catalogue {
@@ -186,6 +232,9 @@ impl Catalogue {
             if let Some(n) = entry.get("start_state").and_then(|v| v.as_i64()) {
                 spec.start_state = n as i32;
             }
+            if let Some(b) = entry.get("boost") {
+                spec.boost = b.as_f64().map(|b| b as f32);
+            }
             if let Some(b) = entry.get("bounces") {
                 spec.bounces = serde_json::from_value(b.clone()).expect("bounces are valid");
             }
@@ -206,7 +255,10 @@ impl Catalogue {
                 }
             }
         }
-        Catalogue { tiles }
+        Catalogue {
+            tiles,
+            physics: Physics::DEFAULT,
+        }
     }
 
     /// The catalogue, parsed once per process.

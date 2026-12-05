@@ -29,6 +29,8 @@ export function stopReason(stop: Stop): string {
       return 'The marble leaves a piece where nothing is attached.';
     case 'HeightMismatch':
       return 'The next piece sits at a height the marble cannot roll into.';
+    case 'TooSlow':
+      return 'The marble runs out of speed before it gets to the next piece.';
     case 'RestBeforeFinish':
       return `The marble comes to rest in the ${pieceLabel(stop.kind)} before reaching the finish.`;
     default:

@@ -27,6 +27,26 @@ fn main() {
             catalogue.set_bounces(&kind, sides);
         }
     }
+    // PHYSICS="start=0.6,tile=0.04,rail=0.004,bounce=0.8,caught=0.6,lift=0.6,release=0.6"
+    // tries other speed constants.
+    if let Ok(spec) = std::env::var("PHYSICS") {
+        let p = &mut catalogue.physics;
+        for item in spec.split(',').filter(|s| !s.is_empty()) {
+            let (key, value) = item.split_once('=').expect("KEY=VALUE");
+            let value: f32 = value.parse().expect("number");
+            match key {
+                "start" => p.start = value,
+                "tile" => p.tile_friction = value,
+                "rail" => p.rail_friction = value,
+                "bounce" => p.bounce_keep = value,
+                "caught" => p.caught = value,
+                "lift" => p.lift = value,
+                "release" => p.release = value,
+                "landing" => p.landing_keep = value,
+                other => panic!("unknown physics key {other}"),
+            }
+        }
+    }
     let cat = &catalogue;
     let mut paths: Vec<_> = std::fs::read_dir(&dir)
         .expect("corpus dir")
@@ -40,6 +60,7 @@ fn main() {
     let (mut starts, mut finished, mut resting, mut triggering) = (0, 0, 0, 0);
     let (mut freed, mut freed_finished) = (0, 0);
     let (mut marbles, mut marbles_finished) = (0, 0);
+    let (mut flying, mut flying_finished) = (0, 0);
     let mut per_start: BTreeMap<usize, usize> = BTreeMap::new();
     let (mut coverage_first, mut coverage_all, mut covered_courses) = (0.0, 0.0, 0);
     let only = std::env::var("COURSE").ok();
@@ -98,6 +119,10 @@ fn main() {
             }
             marbles += 1;
             marbles_finished += usize::from(run.outcome == Outcome::Finished);
+            if run.steps.iter().any(|s| s.flight) {
+                flying += 1;
+                flying_finished += usize::from(run.outcome == Outcome::Finished);
+            }
         }
         for n in sequences.values() {
             *per_start.entry(*n).or_default() += 1;
@@ -166,6 +191,7 @@ fn main() {
     );
     println!("{freed} released marbles, {freed_finished} of them finish");
     println!("{marbles} marbles in all, {marbles_finished} of them finish");
+    println!("{flying} marbles fly off an open side, {flying_finished} of them finish");
     println!(
         "marbles per start: {}",
         per_start
@@ -197,6 +223,7 @@ fn reason_name(stop: &Stop) -> &'static str {
         Stop::NothingAttached { .. } => "nothing attached",
         Stop::HeightMismatch { .. } => "height mismatch",
         Stop::RailEnd => "rail end without a piece",
+        Stop::TooSlow { .. } => "too slow to get there",
         Stop::Fall => "fall with nothing below",
         Stop::Loop => "loop",
         Stop::RestBeforeFinish { .. } => "rest before an unreached finish",
