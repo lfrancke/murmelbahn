@@ -11,9 +11,25 @@ const PART_NAMES: Record<string, string> = {
   SmallClearLayer: 'Small Layer',
   LargeClearLayer: 'Large Layer',
   Balcony: 'Balcony',
-  WallShort: 'Short Wall',
+  WallSmall: 'Short Wall',
   WallMedium: 'Medium Wall',
-  WallLong: 'Long Wall'
+  WallLarge: 'Long Wall',
+  BasicOpen: 'Basic Tile',
+  BasicClosed: 'Closed Basic Tile',
+  BasicStraight: 'Straight Basic Tile',
+  TwoEntranceFunnel: '2 Entrance Funnel',
+  ThreeEntranceFunnel: '3 Entrance Funnel',
+  TwoWay: '2 Way',
+  ThreeWay: '3 Way',
+  SwitchInsert: 'Switch Insert',
+  Catcher: 'Catcher',
+  FlexTube: 'Flextube',
+  MiniBaseLayer: 'Mini Base Plate',
+  HalfMiniBaseLayer: 'Half Mini Base Plate',
+  MicroBaseLayer: 'Micro Base Plate',
+  LiftEntrance: 'Lift Entrance',
+  LiftHeightTube: 'Lift Height Tube',
+  LiftExit: 'Lift Exit'
 };
 
 function spaced(kind: string): string {

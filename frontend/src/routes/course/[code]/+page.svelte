@@ -4,6 +4,7 @@
   import CourseView from '$lib/components/CourseView.svelte';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
   import BuildSteps from '$lib/components/BuildSteps.svelte';
+  import CanIBuild from '$lib/components/CanIBuild.svelte';
   let { data } = $props();
   const jsonLd = $derived({
     '@context': 'https://schema.org',
@@ -18,23 +19,24 @@
 <svelte:head>{@html jsonLdScript(jsonLd)}</svelte:head>
 
 <article>
-  <p class="text-base-content/60 font-mono text-sm">Course {data.code}</p>
-  <h1 class="text-2xl font-bold">{data.title}</h1>
-  <p class="text-base-content/70 mt-1 text-sm">
-    Format: {data.version}{#if data.created}
-      · Created: {data.created}{/if}
-  </p>
-  <p class="mt-3 flex flex-wrap gap-4 text-sm">
-    <a
-      class="link"
-      href={`https://gravitrax.link.ravensburger.com/code/${data.code}`}
-      rel="noopener">Open in the GraviTrax app</a
-    >
-    <a class="link" href={`/api/course/${data.code}/bom?format=csv`}>CSV</a>
-    <a class="link" href={`/api/course/${data.code}/bom`}>BOM JSON</a>
-    <a class="link" href={`/api/course/${data.code}/dump`}>Full dump</a>
-    <a class="link" href={`/api/course/${data.code}/raw`}>Raw bytes</a>
-  </p>
+  <header class="course-head">
+    <p class="kicker">Course <span class="code">{data.code}</span></p>
+    <h1>{data.title}</h1>
+    <p class="meta">
+      {data.version}{#if data.created}
+        · saved {data.created}{/if}
+    </p>
+    <div class="actions">
+      <a
+        class="primary"
+        href={`https://gravitrax.link.ravensburger.com/code/${data.code}`}
+        rel="noopener">Open in the GraviTrax app</a
+      >
+      <a href="#build">Build it</a>
+      <a href="#parts">Parts</a>
+    </div>
+    <CanIBuild code={data.code} />
+  </header>
 
   {#if data.scene}
     <section class="mt-6" aria-label="Course model">
@@ -50,20 +52,116 @@
     </section>
   {/if}
 
-  <h2 class="mt-8 text-xl font-semibold">Bill of materials</h2>
-  {#if data.sections.length === 0}
-    <p>No pieces were counted for this course.</p>
-  {:else}
-    {#each data.sections as section (section.title)}
-      <h3 class="mt-5 font-semibold">{section.title}</h3>
-      <table class="table-zebra table w-full max-w-md">
-        <thead><tr><th>Piece</th><th>Count</th></tr></thead>
-        <tbody>
-          {#each section.rows as row (row.label)}
-            <tr><td>{row.label}</td><td>{row.count}</td></tr>
-          {/each}
-        </tbody>
-      </table>
-    {/each}
-  {/if}
+  <section class="mt-10" id="parts">
+    <h2 class="text-2xl font-semibold">Parts</h2>
+    {#if data.sections.length === 0}
+      <p>No pieces were counted for this course.</p>
+    {:else}
+      <div class="parts-grid">
+        {#each data.sections as section (section.title)}
+          <div class="parts-card">
+            <h3>{section.title}</h3>
+            <ul>
+              {#each section.rows as row (row.label)}
+                <li><span class="n">{row.count}</span> {row.label}</li>
+              {/each}
+            </ul>
+          </div>
+        {/each}
+      </div>
+    {/if}
+    <p class="downloads">
+      Download: <a href={`/api/course/${data.code}/bom?format=csv`}>CSV for GraviSheet</a> ·
+      <a href={`/api/course/${data.code}/bom`}>JSON</a> ·
+      <a href={`/api/course/${data.code}/dump`}>full dump</a> ·
+      <a href={`/api/course/${data.code}/raw`}>raw file</a>
+    </p>
+  </section>
 </article>
+
+<style>
+  .course-head {
+    display: grid;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .kicker {
+    margin: 0;
+    color: var(--color-brass);
+    font: 600 0.85rem var(--font-display);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .code {
+    letter-spacing: 0.16em;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(2.2rem, 5vw, 3.6rem);
+    line-height: 1;
+  }
+  .meta {
+    margin: 0;
+    color: var(--color-muted);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.4rem 0;
+  }
+  .actions a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 1.1rem;
+    border-radius: 999px;
+    border: 1px solid rgb(243 237 224 / 0.3);
+    color: var(--color-ivory);
+    font: 600 0.95rem var(--font-display);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+  .actions a.primary {
+    background: #c23e17;
+    border-color: #c23e17;
+    color: #fff;
+  }
+  .parts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+    gap: 1rem;
+    margin-top: 0.75rem;
+  }
+  .parts-card {
+    background: rgb(0 0 0 / 0.16);
+    border-radius: 0.9rem;
+    padding: 0.9rem 1.1rem;
+  }
+  .parts-card h3 {
+    margin: 0 0 0.5rem;
+    font-size: 1.2rem;
+  }
+  .parts-card ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.25rem;
+  }
+  .n {
+    display: inline-block;
+    min-width: 2.6rem;
+    font-weight: 600;
+    color: var(--color-brass);
+  }
+  .downloads {
+    margin-top: 1rem;
+    color: var(--color-muted);
+    font-size: 0.9rem;
+  }
+  .downloads a {
+    color: var(--color-ivory);
+  }
+</style>

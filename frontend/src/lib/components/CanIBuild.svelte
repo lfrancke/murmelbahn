@@ -1,0 +1,80 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import {
+    checkCourse,
+    loadInventory,
+    partLabel,
+    totalParts,
+    type CourseCheck,
+    type CourseIndex
+  } from '$lib/inventory';
+
+  let { code }: { code: string } = $props();
+
+  type State =
+    | { kind: 'loading' }
+    | { kind: 'no-inventory' }
+    | { kind: 'unknown' }
+    | { kind: 'checked'; check: CourseCheck };
+  let state = $state<State>({ kind: 'loading' });
+
+  onMount(async () => {
+    const inv = loadInventory();
+    if (Object.keys(inv.sets).length === 0 && Object.keys(inv.corrections).length === 0) {
+      state = { kind: 'no-inventory' };
+      return;
+    }
+    try {
+      const [index, sets] = await Promise.all([
+        fetch('/api/courses/index').then((r) => r.json() as Promise<CourseIndex>),
+        fetch('/api/set/list').then(
+          (r) => r.json() as Promise<Record<string, { content: Record<string, number> }>>
+        )
+      ]);
+      const course = index.courses.find((c) => c.code === code);
+      if (!course) {
+        state = { kind: 'unknown' };
+        return;
+      }
+      const contents = Object.fromEntries(Object.entries(sets).map(([id, s]) => [id, s.content]));
+      state = { kind: 'checked', check: checkCourse(totalParts(inv, contents), course) };
+    } catch {
+      state = { kind: 'unknown' };
+    }
+  });
+</script>
+
+<div class="can" aria-live="polite">
+  {#if state.kind === 'no-inventory'}
+    <p><a href="/build">Count your boxes</a> to see whether you can build this course.</p>
+  {:else if state.kind === 'checked' && state.check.missingTotal === 0}
+    <p class="yes"><span class="dot ok"></span>You can build this course with your boxes.</p>
+  {:else if state.kind === 'checked'}
+    <p>
+      <span class="dot"></span>{state.check.missingTotal}
+      {state.check.missingTotal === 1 ? 'piece' : 'pieces'} short:
+      {state.check.missing.map(([p, n]) => `${n}× ${partLabel(p)}`).join(', ')}
+    </p>
+  {/if}
+</div>
+
+<style>
+  .can p {
+    margin: 0;
+    color: #d9dfd6;
+  }
+  .can a {
+    color: #f3ede0;
+  }
+  .dot {
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    background: #f0b33c;
+    margin-right: 0.45rem;
+  }
+  .dot.ok {
+    background: #8bd16b;
+  }
+</style>
