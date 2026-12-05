@@ -32,8 +32,6 @@ export interface SavedCourse {
   course: { meta_data: { title: string; creation_timestamp: number } };
 }
 
-
-
 async function getJson<T>(path: string, fetcher: typeof fetch): Promise<T | null> {
   const res = await fetcher(`${BASE}${path}`);
   if (res.status === 404) return null;
@@ -60,7 +58,6 @@ export function fetchCourseIndex(fetcher: typeof fetch) {
 export async function fetchSets(fetcher: typeof fetch): Promise<SetList> {
   return (await getJson<SetList>('/api/set/list', fetcher)) ?? {};
 }
-
 
 export function englishName(set: SetInfo): string {
   return set.names.find((n) => n.language_code === 'en')?.name ?? set.names[0]?.name ?? set.id;
