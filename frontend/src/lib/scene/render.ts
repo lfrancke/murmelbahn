@@ -845,6 +845,8 @@ export function createCourseView(
     steps?: BuildStep[];
     onPlayingChange?: (playing: boolean) => void;
     onHover?: (info: HoverInfo | null) => void;
+    /** Called when the wheel scrolls past the model instead of zooming it. */
+    onZoomHint?: () => void;
   }
 ): CourseView {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: !!options.transparent });
@@ -924,7 +926,12 @@ export function createCourseView(
     MIDDLE: THREE.MOUSE.DOLLY,
     RIGHT: THREE.MOUSE.ROTATE
   };
-  controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+  // One finger is left to the page so it can scroll past the model; two
+  // fingers move and zoom it.
+  controls.touches = { ONE: -1 as THREE.TOUCH, TWO: THREE.TOUCH.DOLLY_PAN };
+  // The wheel scrolls the page until the model is clicked or focused, or
+  // while Ctrl or Cmd is held, so scrolling past the view never gets stuck.
+  controls.enableZoom = false;
   controls.maxPolarAngle = Math.PI * 0.47;
   controls.minDistance = 6;
   controls.maxDistance = radius * 6;
@@ -1064,6 +1071,22 @@ export function createCourseView(
     }
   }
   controls.addEventListener('change', requestRender);
+
+  const canvas = renderer.domElement;
+  const engage = () => (controls.enableZoom = true);
+  const disengage = () => (controls.enableZoom = false);
+  // Runs before the controls' own wheel listener on the same element.
+  const onWheelCapture = (e: WheelEvent) => {
+    if (e.ctrlKey || e.metaKey) controls.enableZoom = true;
+    else if (document.activeElement !== canvas) {
+      controls.enableZoom = false;
+      options.onZoomHint?.();
+    }
+  };
+  canvas.addEventListener('pointerdown', engage);
+  canvas.addEventListener('focus', engage);
+  canvas.addEventListener('blur', disengage);
+  canvas.addEventListener('wheel', onWheelCapture, { capture: true });
 
   const resize = () => {
     const w = container.clientWidth;
@@ -1287,6 +1310,10 @@ export function createCourseView(
       if (frame) cancelAnimationFrame(frame);
       observer.disconnect();
       controls.dispose();
+      canvas.removeEventListener('pointerdown', engage);
+      canvas.removeEventListener('focus', engage);
+      canvas.removeEventListener('blur', disengage);
+      canvas.removeEventListener('wheel', onWheelCapture, { capture: true });
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointerup', onUp);

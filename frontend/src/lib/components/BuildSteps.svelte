@@ -33,16 +33,20 @@
     let created: CourseView | null = null;
     // The 3D view starts when the section scrolls into sight, so the page
     // does not pay for two WebGL scenes up front.
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((e) => e.isIntersecting)) return;
-      observer.disconnect();
-      import('$lib/scene/render').then((render) => {
-        if (disposed || !render.webglAvailable()) return;
-        created = render.createCourseView(host, data, { autoplay: false, steps });
-        created.setStep(step);
-        view = created;
-      });
-    });
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        observer.disconnect();
+        import('$lib/scene/render').then((render) => {
+          if (disposed || !render.webglAvailable()) return;
+          created = render.createCourseView(host, data, { autoplay: false, steps });
+          created.setStep(step);
+          view = created;
+        });
+      },
+      // Start a little before the view scrolls in, so it is never caught empty.
+      { rootMargin: '400px 0px' }
+    );
     observer.observe(host);
     return () => {
       disposed = true;
@@ -61,7 +65,10 @@
       aria-label={`Course after build step ${step + 1}`}
     ></div>
     {#if view}
-      <p class="hint" aria-hidden="true">Drag to move · right-drag to turn · scroll to zoom</p>
+      <p class="hint" aria-hidden="true">
+        <span class="fine">Drag to move · right-drag to turn · click, then scroll to zoom</span>
+        <span class="coarse">Two fingers to move and zoom</span>
+      </p>
     {/if}
     <div class="nav">
       <button type="button" onclick={() => go(step - 1)} disabled={step === 0}>Back</button>
@@ -155,7 +162,7 @@
   .stage {
     height: min(64vh, 600px);
     min-height: 320px;
-    touch-action: none;
+    touch-action: pan-y;
     cursor: grab;
   }
   .stage:active {
@@ -318,6 +325,17 @@
     .stage-wrap,
     .text-button {
       display: none;
+    }
+  }
+  .coarse {
+    display: none;
+  }
+  @media (pointer: coarse) {
+    .fine {
+      display: none;
+    }
+    .coarse {
+      display: inline;
     }
   }
 </style>

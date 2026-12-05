@@ -157,9 +157,27 @@ describe('marbleLines', () => {
     expect(lines[0].outcome).toContain('Splash');
     expect(lines[1].label).toBe('Released by the Splash,');
     expect(lines[1].outcome).toBe(
-      'stops: the marble reaches the Turntable, which this site does not model yet.'
+      'our simulation loses this marble here: the marble reaches the Turntable, which this site does not model yet.'
     );
     expect(lines[1].ok).toBe(false);
+  });
+});
+
+describe('statusText', () => {
+  it('counts marbles and speaks of the simulation', async () => {
+    const { statusText } = await import('./route');
+    const base = { starts: 1, restsIn: null, reason: null, rollable: true };
+    expect(statusText({ ...base, finished: 2, total: 4 })?.text).toBe(
+      '2 of 4 marbles reach the finish in our simulation.'
+    );
+    expect(statusText({ ...base, finished: 1, total: 1 })?.text).toBe(
+      'The marble reaches the finish in our simulation.'
+    );
+    const lost = statusText({ ...base, finished: 0, total: 1, reason: 'A rail ends here.' });
+    expect(lost).toEqual({
+      text: 'Our simulation loses the marble before the finish: a rail ends here.',
+      ok: false
+    });
   });
 });
 

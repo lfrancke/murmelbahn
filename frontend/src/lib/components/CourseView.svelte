@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import type { SceneResponse } from '$lib/scene/types';
   import type { CourseView, HoverInfo } from '$lib/scene/render';
-  import { marbleGroups, routeSummary } from '$lib/scene/route';
+  import { marbleGroups, routeSummary, statusText } from '$lib/scene/route';
   import { MARBLE_COLOURS, css } from '$lib/scene/palette';
   import { pieceLabel } from '$lib/scene/names';
 
@@ -14,9 +14,12 @@
   let unavailable = $state(false);
   let hover = $state<HoverInfo | null>(null);
   const route = $derived(routeSummary(data));
+  const status = $derived(statusText(route));
   const hasMarbles = $derived(route.rollable);
   const groups = $derived(marbleGroups(data));
   let highlighted = $state<number | null>(null);
+  let zoomHint = $state(false);
+  let zoomHintTimer: ReturnType<typeof setTimeout> | undefined;
   // `?debug` in the address labels pieces with their ids and shows routes.
   let debug = $state(false);
 
@@ -55,7 +58,12 @@
         transparent: hero,
         debug: debug && !hero,
         onPlayingChange: (p) => (playing = p),
-        onHover: (h) => (hover = h)
+        onHover: (h) => (hover = h),
+        onZoomHint: () => {
+          zoomHint = true;
+          clearTimeout(zoomHintTimer);
+          zoomHintTimer = setTimeout(() => (zoomHint = false), 1600);
+        }
       });
       view = created;
     });
@@ -71,16 +79,19 @@
     class="stage"
     bind:this={host}
     role="img"
-    aria-label={`3D model of the course ${data.title || data.code}. Drag to move it, right-drag to turn, scroll or pinch to zoom.`}
+    aria-label={`3D model of the course ${data.title || data.code}. Drag to move it, right-drag to turn, click and scroll or pinch with two fingers to zoom.`}
   ></div>
   {#if debug && !hero}
     <p class="debug-badge">Debug</p>
   {/if}
   {#if view}
     <p class="hint" aria-hidden="true">
-      <span class="fine">Drag to move · right-drag to turn · scroll to zoom</span>
-      <span class="coarse">Drag to move · two fingers to zoom and turn</span>
+      <span class="fine">Drag to move · right-drag to turn · click, then scroll to zoom</span>
+      <span class="coarse">Two fingers to move and zoom</span>
     </p>
+  {/if}
+  {#if zoomHint}
+    <p class="zoom-hint" role="status">Click the model or hold Ctrl to zoom</p>
   {/if}
   {#if hover}
     <div class="tip" style:left={`${hover.x}px`} style:top={`${hover.y}px`} role="status">
@@ -106,19 +117,11 @@
   {/if}
   <div class="bar">
     {#if !hero}
-      <p class="route-status">
-        {#if route.starts === 0}
-          No start piece in this course.
-        {:else if route.finished > 0}
-          <span class="dot ok"></span>{route.finished === 1 && route.starts === 1
-            ? 'The marble reaches the finish.'
-            : `${route.finished} ${route.finished === 1 ? 'marble reaches' : 'marbles reach'} the finish.`}
-        {:else if route.restsIn}
-          <span class="dot ok"></span>The marble rolls to the {pieceLabel(route.restsIn)} and stops there.
-        {:else if route.reason}
-          <span class="dot"></span>{route.reason}
-        {/if}
-      </p>
+      {#if status}
+        <p class="route-status">
+          <span class="dot" class:ok={status.ok}></span>{status.text}
+        </p>
+      {/if}
     {/if}
     {#if view}
       <div class="controls">
@@ -171,7 +174,7 @@
               ></span>
               <span class="text">
                 <strong>{line.label}</strong>
-                <span class:ok={line.ok}>{line.outcome}</span>
+                <span class:ok={line.ok} class:lost={!line.ok}>{line.outcome}</span>
               </span>
             </button>
             {#if debug}
@@ -227,7 +230,7 @@
   .stage {
     height: min(72vh, 720px);
     min-height: 320px;
-    touch-action: none;
+    touch-action: pan-y;
     cursor: grab;
   }
   .stage:active {
@@ -248,6 +251,19 @@
     background: rgb(17 20 23 / 0.7);
     color: var(--color-table-ink);
     font-size: 0.8rem;
+    pointer-events: none;
+  }
+  .zoom-hint {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    margin: 0;
+    padding: 0.5rem 0.9rem;
+    border-radius: 999px;
+    background: rgb(17 20 23 / 0.85);
+    color: var(--color-table-ink);
+    font-size: 0.95rem;
     pointer-events: none;
   }
   .coarse {
@@ -429,6 +445,10 @@
   }
   .marbles .text span.ok {
     color: #2f7d4f;
+  }
+  .marbles .text span.lost {
+    font-size: 0.85rem;
+    font-style: italic;
   }
   .marbles .list-hint {
     margin: 0.4rem 0 0;

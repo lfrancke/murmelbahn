@@ -4,6 +4,8 @@ import type { SceneResponse, Stop } from './types';
 export interface RouteSummary {
   /** Marbles that reach a finish, released marbles included. */
   finished: number;
+  /** All marbles the simulation rolls, released marbles included. */
+  total: number;
   /** Marbles that start at a start piece. */
   starts: number;
   /** Where a marble comes to rest on purpose, when none finishes. */
@@ -53,6 +55,7 @@ export function routeSummary(data: SceneResponse): RouteSummary {
   const stop = longest?.run.stop;
   return {
     finished,
+    total: marbles.length,
     starts,
     restsIn: finished === 0 ? lastKind(resting) : null,
     reason:
@@ -65,6 +68,34 @@ export function routeSummary(data: SceneResponse): RouteSummary {
         : null,
     rollable: marbles.some((m) => m.run.steps.length > 1)
   };
+}
+
+/**
+ * The line under the 3D view. It speaks of the simulation, because the model
+ * can lose a marble on a course that works on the table.
+ */
+export function statusText(r: RouteSummary): { text: string; ok: boolean } | null {
+  if (r.starts === 0) return { text: 'No start piece in this course.', ok: false };
+  if (r.finished > 0) {
+    const text =
+      r.total === 1
+        ? 'The marble reaches the finish in our simulation.'
+        : `${r.finished} of ${r.total} marbles reach the finish in our simulation.`;
+    return { text, ok: true };
+  }
+  if (r.restsIn) {
+    return {
+      text: `In our simulation the marble rolls to the ${pieceLabel(r.restsIn)} and stops there.`,
+      ok: true
+    };
+  }
+  if (r.reason) {
+    return {
+      text: `Our simulation loses the marble before the finish: ${lowerFirst(r.reason)}`,
+      ok: false
+    };
+  }
+  return null;
 }
 
 export interface MarbleLine {
@@ -106,9 +137,11 @@ export function marbleLines(data: SceneResponse): MarbleLine[] {
       outcome = `comes to rest in the ${lastKind ? pieceLabel(lastKind) : 'piece'}`;
       ok = true;
     } else if (run.stop) {
-      outcome = `stops: ${lowerFirst(stopReason(run.stop))}`;
+      outcome = `our simulation loses this marble here: ${lowerFirst(stopReason(run.stop))}`;
     } else {
-      outcome = lastKind ? `stops at the ${pieceLabel(lastKind)}` : 'does not move';
+      outcome = lastKind
+        ? `our simulation loses this marble at the ${pieceLabel(lastKind)}`
+        : 'does not move';
     }
     return { index, label, outcome, ok };
   });
