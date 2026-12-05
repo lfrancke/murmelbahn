@@ -1,4 +1,5 @@
 import type { Bom } from './api';
+import { pieceLabel } from './scene/names';
 
 export interface BomRow {
   label: string;
@@ -12,7 +13,7 @@ export interface BomSection {
 function rows(map: Record<string, number>): BomRow[] {
   return Object.entries(map)
     .filter(([, count]) => count > 0)
-    .map(([label, count]) => ({ label, count }))
+    .map(([kind, count]) => ({ label: pieceLabel(kind), count }))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 }
 

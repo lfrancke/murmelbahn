@@ -95,7 +95,8 @@ describe('geometry', () => {
 describe('pieceLabel', () => {
   it('spells out kinds', async () => {
     const { pieceLabel } = await import('./names');
-    expect(pieceLabel('CurveTunnel')).toBe('Curve tunnel');
-    expect(pieceLabel('KstMultiCatchDrop')).toBe('SkyTrax multi catch drop');
+    expect(pieceLabel('CurveTunnel')).toBe('Curve Tunnel');
+    expect(pieceLabel('KstMultiCatchDrop')).toBe('SkyTrax Multi Catch Drop');
+    expect(pieceLabel('SomethingNew')).toBe('Something New');
   });
 });

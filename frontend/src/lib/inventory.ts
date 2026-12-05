@@ -1,3 +1,4 @@
+import { pieceLabel } from '$lib/scene/names';
 // A person's GraviTrax parts, kept in the browser. Inventories are sets with
 // a quantity plus corrections per part (lost or extra pieces), stored as a
 // delta against the sets so a fix to a set's contents reaches everyone.
@@ -142,11 +143,7 @@ export function bestNextSets(
   return out.sort((a, b) => b.gained - a.gained).slice(0, limit);
 }
 
-/** Readable name of a part: "StraightSmall" becomes "Straight small". */
+/** Product name of a part. */
 export function partLabel(part: string): string {
-  const words = part
-    .replace(/([a-z])([A-Z0-9])/g, '$1 $2')
-    .replace(/([0-9])([A-Z])/g, '$1 $2')
-    .toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return pieceLabel(part);
 }
