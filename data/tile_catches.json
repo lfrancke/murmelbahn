@@ -185,5 +185,18 @@
   },
   "Hammer": {
     "boost": 1.5
+  },
+  "Transfer": {
+    "lifts": [
+      {
+        "from": 0,
+        "to": 3,
+        "height": 3.2,
+        "once": true
+      }
+    ],
+    "rests": [
+      0
+    ]
   }
 }

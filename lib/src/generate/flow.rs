@@ -1313,6 +1313,38 @@ mod tests {
         assert_eq!(second.steps.last().map(|s| s.tile), Some(1));
     }
 
+    fn transfer_board() -> Board {
+        board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 10),
+            tile(TileKind::Transfer, (0, -1), 3, 0),
+            tile(TileKind::GoalRail, (0, -2), 3, 8),
+        ])
+    }
+
+    #[test]
+    fn a_transfer_hands_its_first_marble_over_to_the_far_side() {
+        let run = roll(
+            &transfer_board(),
+            Catalogue::shared(),
+            0,
+            0,
+            &mut HashMap::new(),
+        );
+        assert_eq!(run.outcome, Outcome::Finished);
+        let tiles: Vec<usize> = run.steps.iter().map(|s| s.tile).collect();
+        assert_eq!(tiles, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn a_spent_transfer_keeps_the_next_marble() {
+        let b = transfer_board();
+        let mut states = HashMap::new();
+        roll(&b, Catalogue::shared(), 0, 0, &mut states);
+        let second = roll(&b, Catalogue::shared(), 0, 0, &mut states);
+        assert_eq!(second.outcome, Outcome::Rest);
+        assert_eq!(second.steps.last().map(|s| s.tile), Some(1));
+    }
+
     /// A starter whose first outlet takes the long way round and whose last
     /// takes the short way, both into a 3 Way that feeds a flip. The flip
     /// lifts only the first marble to arrive to the goal rail above.
