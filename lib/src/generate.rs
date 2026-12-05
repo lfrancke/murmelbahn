@@ -15,8 +15,8 @@ use crate::app::BillOfMaterials as AppBillOfMaterials;
 use crate::app::course::SavedCourse;
 use crate::app::write::skytrax_course_bytes;
 use crate::generate::build::{Plan, build_one, to_course};
-use crate::generate::catalogue::{Catalogue, Port};
-use crate::generate::flow::{Board, Cell, Outcome, marble_sequence};
+use crate::generate::catalogue::Catalogue;
+use crate::generate::flow::{Board, Cell, Outcome, start_marbles};
 use crate::physical::BillOfMaterials;
 use serde::Serialize;
 use snafu::Snafu;
@@ -176,41 +176,31 @@ fn verify(
         .iter()
         .position(|t| cat.get(&t.kind).is_some_and(|s| s.is_start()))
         .ok_or(Rejection::NoStarter)?;
-    let choices = cat
-        .get(&board.tiles[starter].kind)
-        .map_or(0, |s| s.next(Port::Outside, 0).len());
-    for choice in 0..choices {
-        // The marbles the starter releases one after another, each flipping
-        // the switches it passes, until the switch positions repeat.
-        let runs = marble_sequence(
-            &board,
-            cat,
-            starter,
-            choice,
-            &mut std::collections::HashMap::new(),
-        );
-        if runs.iter().all(|r| r.outcome == Outcome::Finished) {
-            let marbles = runs
-                .iter()
-                .map(|r| {
-                    r.steps
-                        .iter()
-                        .map(|s| MarbleStep {
-                            cell: board.tiles[s.tile].cell,
-                            entered: s.entered,
-                            left: s.left,
-                        })
-                        .collect()
-                })
-                .collect();
-            return Ok(GeneratedCourse {
-                plan,
-                bytes,
-                course: parsed,
-                marbles,
-                seed,
-            });
-        }
+    // The marbles the course's start sends off: one per attached gate of a
+    // starter, or one after another out of a dome starter until the switch
+    // positions repeat. Every one of them has to finish.
+    let runs = start_marbles(&board, cat, starter, &mut std::collections::HashMap::new());
+    if !runs.is_empty() && runs.iter().all(|r| r.outcome == Outcome::Finished) {
+        let marbles = runs
+            .iter()
+            .map(|r| {
+                r.steps
+                    .iter()
+                    .map(|s| MarbleStep {
+                        cell: board.tiles[s.tile].cell,
+                        entered: s.entered,
+                        left: s.left,
+                    })
+                    .collect()
+            })
+            .collect();
+        return Ok(GeneratedCourse {
+            plan,
+            bytes,
+            course: parsed,
+            marbles,
+            seed,
+        });
     }
     Err(Rejection::MarbleDoesNotFinish)
 }
@@ -218,6 +208,7 @@ fn verify(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::generate::catalogue::Port;
     use crate::physical::{Inventory, SetRepo};
     use std::collections::HashMap;
     use std::path::PathBuf;

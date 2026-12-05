@@ -553,24 +553,80 @@ pub fn marble_sequence(
     runs
 }
 
-/// The marbles of every start, in start order, each start releasing marbles
-/// one after another as in [`marble_sequence`]. Switch positions carry over
-/// from marble to marble and from start to start. The start transition is the
-/// one whose first marble gets furthest. Marbles a release lets out follow
-/// right after the run that set them free; a release lets its marbles out
-/// once. Tile indices refer to `board.tiles`.
+/// Starts that hold one marble per outlet and let all of them go: a starter
+/// has a marble behind each of its three gates, a spinner throws one out of
+/// each side. The other starts (dome starter, zipline) release marbles one
+/// after another through a single outlet.
+fn one_marble_per_outlet(kind: &TileKind) -> bool {
+    matches!(
+        kind,
+        TileKind::Starter | TileKind::KstStarter | TileKind::Spinner
+    )
+}
+
+/// Whether the marble of start transition `choice` has anywhere to go: an
+/// outlet with nothing attached loses its marble on the first step, and a
+/// builder leaves such a gate empty.
+fn outlet_attached(
+    board: &Board,
+    cat: &Catalogue,
+    start: usize,
+    choice: usize,
+    states: &HashMap<usize, i32>,
+) -> bool {
+    let run = roll(board, cat, start, choice, &mut states.clone());
+    !(run.outcome == Outcome::Lost
+        && run.steps.len() <= 1
+        && matches!(run.stop, Some(Stop::NothingAttached { .. })))
+}
+
+/// The marbles one start sends off, sharing the switch positions in
+/// `states`. A starter or spinner sends one marble out of each outlet that
+/// has something attached, in outlet order. Other starts release marbles one
+/// after another through the outlet whose first marble gets furthest, as in
+/// [`marble_sequence`].
+pub fn start_marbles(
+    board: &Board,
+    cat: &Catalogue,
+    start: usize,
+    states: &mut HashMap<usize, i32>,
+) -> Vec<Run> {
+    let Some(spec) = cat.get(&board.tiles[start].kind) else {
+        return Vec::new();
+    };
+    let choices = spec.next(Port::Outside, 0).len();
+    if one_marble_per_outlet(&board.tiles[start].kind) {
+        let mut runs = Vec::new();
+        for choice in 0..choices {
+            if !outlet_attached(board, cat, start, choice, states) {
+                continue;
+            }
+            let mut run = roll(board, cat, start, choice, states);
+            run.sequence = runs.len();
+            runs.push(run);
+        }
+        return runs;
+    }
+    match best_choice(board, cat, start, choices) {
+        Some(choice) => marble_sequence(board, cat, start, choice, states),
+        None => Vec::new(),
+    }
+}
+
+/// The marbles of every start, in start order, as [`start_marbles`] sends
+/// them off. Switch positions carry over from marble to marble and from start
+/// to start. Marbles a release lets out follow right after the run that set
+/// them free; a release lets its marbles out once. Tile indices refer to
+/// `board.tiles`.
 pub fn routes(board: &Board, cat: &Catalogue) -> Vec<(usize, Run)> {
     let mut runs: Vec<(usize, Run)> = Vec::new();
     let mut released: HashSet<usize> = HashSet::new();
     let mut states: HashMap<usize, i32> = HashMap::new();
-    for (start, choice) in start_choices(board, cat) {
-        let mut seen = HashSet::new();
-        let mut sequence = 0;
-        while sequence < MAX_MARBLES_PER_START && seen.insert(switch_snapshot(board, cat, &states))
-        {
-            let mut run = roll(board, cat, start, choice, &mut states);
-            run.sequence = sequence;
-            sequence += 1;
+    let starts: Vec<usize> = (0..board.tiles.len())
+        .filter(|&i| cat.get(&board.tiles[i].kind).is_some_and(|s| s.is_start()))
+        .collect();
+    for start in starts {
+        for run in start_marbles(board, cat, start, &mut states) {
             push_with_releases(
                 board,
                 cat,
@@ -646,28 +702,19 @@ fn classify_rests(board: &Board, runs: &mut [(usize, Run)]) {
     }
 }
 
-/// Every start with the start transition whose first marble, on fresh
-/// switch positions, gets furthest.
-fn start_choices(board: &Board, cat: &Catalogue) -> Vec<(usize, usize)> {
-    board
-        .tiles
-        .iter()
-        .enumerate()
-        .filter_map(|(i, t)| {
-            let spec = cat.get(&t.kind)?;
-            let choices = spec.next(Port::Outside, 0).len();
-            (0..choices)
-                .map(|c| (c, roll(board, cat, i, c, &mut HashMap::new())))
-                .max_by_key(|(_, r)| {
-                    (
-                        r.outcome == Outcome::Finished || r.outcome == Outcome::Released,
-                        r.outcome == Outcome::Rest,
-                        r.steps.len(),
-                    )
-                })
-                .map(|(c, _)| (i, c))
+/// The start transition whose first marble, on fresh switch positions, gets
+/// furthest.
+fn best_choice(board: &Board, cat: &Catalogue, start: usize, choices: usize) -> Option<usize> {
+    (0..choices)
+        .map(|c| (c, roll(board, cat, start, c, &mut HashMap::new())))
+        .max_by_key(|(_, r)| {
+            (
+                r.outcome == Outcome::Finished || r.outcome == Outcome::Released,
+                r.outcome == Outcome::Rest,
+                r.steps.len(),
+            )
         })
-        .collect()
+        .map(|(c, _)| c)
 }
 
 #[cfg(test)]
@@ -796,7 +843,7 @@ mod tests {
     /// into a goal basin.
     fn switch_between_two_goals() -> Board {
         board(vec![
-            tile(TileKind::Starter, (0, -1), 1, 12),
+            tile(TileKind::DomeStarter, (0, -1), 3, 12),
             tile(TileKind::SwitchLeft, (0, 0), 0, 10),
             tile(TileKind::GoalBasin, (1, 0), 1, 10),
             tile(TileKind::GoalBasin, (-1, 1), 5, 10),
@@ -811,6 +858,24 @@ mod tests {
             .map(|(_, r)| (r.sequence, r.steps.last().map(|s| s.tile)))
             .collect();
         assert_eq!(goals, vec![(0, Some(2)), (1, Some(3))]);
+        assert!(runs.iter().all(|(_, r)| r.outcome == Outcome::Finished));
+    }
+
+    #[test]
+    fn a_starter_sends_one_marble_out_of_each_attached_gate() {
+        // Gates face world sides 0, 4 and 2. Goals sit at sides 0 and 2;
+        // side 4 has nothing attached, so that gate stays empty.
+        let b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 10),
+            tile(TileKind::GoalBasin, (0, -1), 3, 9),
+            tile(TileKind::GoalBasin, (1, 0), 1, 9),
+        ]);
+        let runs = routes(&b, Catalogue::shared());
+        let ends: Vec<(usize, Option<usize>)> = runs
+            .iter()
+            .map(|(_, r)| (r.sequence, r.steps.last().map(|s| s.tile)))
+            .collect();
+        assert_eq!(ends, vec![(0, Some(1)), (1, Some(2))]);
         assert!(runs.iter().all(|(_, r)| r.outcome == Outcome::Finished));
     }
 
