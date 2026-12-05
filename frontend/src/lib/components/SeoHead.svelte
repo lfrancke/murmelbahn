@@ -5,14 +5,16 @@
 -->
 <script lang="ts">
   import { page } from '$app/state';
-  import { SITE_NAME, DEFAULT_TITLE, DEFAULT_DESCRIPTION, buildPageTitle } from '$lib/seo';
+  import { SITE_NAME, buildPageTitle } from '$lib/seo';
+  import { t } from '$lib/i18n/messages';
+  const m = $derived(t(page.data.lang));
 
   const pageSeo = $derived(page.data.seo as { title?: string; description?: string } | undefined);
   const origin = $derived((page.data.origin as string | undefined) ?? '');
   const path = $derived((page.data.path as string | undefined) ?? '/');
 
-  const title = $derived(buildPageTitle(pageSeo?.title ?? DEFAULT_TITLE));
-  const description = $derived(pageSeo?.description ?? DEFAULT_DESCRIPTION);
+  const title = $derived(buildPageTitle(pageSeo?.title ?? m.site.defaultTitle));
+  const description = $derived(pageSeo?.description ?? m.site.defaultDescription);
   const canonical = $derived(origin ? `${origin}${path}` : path);
 </script>
 
@@ -26,7 +28,7 @@
   <meta property="og:title" content={title} />
   <meta property="og:description" content={description} />
   <meta property="og:url" content={canonical} />
-  <meta property="og:locale" content="en" />
+  <meta property="og:locale" content={m.site.locale} />
 
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content={title} />

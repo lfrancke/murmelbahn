@@ -6,7 +6,10 @@
   import CoursePlan from '$lib/components/CoursePlan.svelte';
   import BuildSteps from '$lib/components/BuildSteps.svelte';
   import CanIBuild from '$lib/components/CanIBuild.svelte';
+  import { t } from '$lib/i18n/messages';
+  import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
+  const m = $derived(t(page.data.lang));
   const jsonLd = $derived({
     '@context': 'https://schema.org',
     '@type': 'CreativeWork',
@@ -21,42 +24,42 @@
 
 <article>
   <header class="course-head">
-    <p class="kicker">Course <span class="code">{data.code}</span></p>
+    <p class="kicker">{m.course.kicker} <span class="code">{data.code}</span></p>
     <h1>{data.title}</h1>
     <p class="meta">
       {data.version}{#if data.created}
-        · saved {data.created}{/if}
+        · {m.course.saved} {data.created}{/if}
     </p>
     <div class="actions">
       <a
         class="primary"
         href={`https://gravitrax.link.ravensburger.com/code/${data.code}`}
-        rel="noopener">Open in the GraviTrax app</a
+        rel="noopener">{m.course.openApp}</a
       >
-      <a href="#build">Build it</a>
-      <a href="#parts">Parts</a>
+      <a href="#build">{m.course.buildIt}</a>
+      <a href="#parts">{m.course.parts}</a>
     </div>
     <CanIBuild code={data.code} />
   </header>
 
   {#if data.scene}
-    <section class="model bleed mt-6" aria-label="Course model">
+    <section class="model bleed mt-6" aria-label={m.course.model}>
       <CourseView data={data.scene} />
     </section>
     <section class="mt-10" id="build">
-      <h2 class="text-2xl font-semibold">Build it step by step</h2>
+      <h2 class="text-2xl font-semibold">{m.course.buildTitle}</h2>
       <div class="mt-3"><BuildSteps data={data.scene} /></div>
     </section>
     <section class="mt-10">
-      <h2 class="text-xl font-semibold">Plan</h2>
+      <h2 class="text-xl font-semibold">{m.course.plan}</h2>
       <div class="mt-3"><CoursePlan data={data.scene} /></div>
     </section>
   {/if}
 
   <section class="mt-10" id="parts">
-    <h2 class="text-2xl font-semibold">Parts</h2>
+    <h2 class="text-2xl font-semibold">{m.course.parts}</h2>
     {#if data.sections.length === 0}
-      <p>No pieces were counted for this course.</p>
+      <p>{m.course.noParts}</p>
     {:else}
       <div class="parts-grid">
         {#each data.sections as section (section.title)}
@@ -66,7 +69,9 @@
               {#each section.rows as row (row.label)}
                 <li>
                   <span class="n">{row.count}</span>
-                  <a href={`/pieces/${pieceSlug(row.label)}`}>{row.label}</a>
+                  <a href={`/pieces/${pieceSlug(row.label)}`}
+                    >{localPieceName(row.label, page.data.lang)}</a
+                  >
                 </li>
               {/each}
             </ul>
@@ -75,10 +80,11 @@
       </div>
     {/if}
     <p class="downloads">
-      Download: <a href={`/api/course/${data.code}/bom?format=csv`}>CSV for GraviSheet</a> ·
-      <a href={`/api/course/${data.code}/bom`}>JSON</a> ·
-      <a href={`/api/course/${data.code}/dump`}>full dump</a> ·
-      <a href={`/api/course/${data.code}/raw`}>raw file</a>
+      {m.course.download}:
+      <a href={`/api/course/${data.code}/bom?format=csv`}>{m.course.csv}</a> ·
+      <a href={`/api/course/${data.code}/bom`}>{m.course.json}</a> ·
+      <a href={`/api/course/${data.code}/dump`}>{m.course.dump}</a> ·
+      <a href={`/api/course/${data.code}/raw`}>{m.course.raw}</a>
     </p>
   </section>
 </article>

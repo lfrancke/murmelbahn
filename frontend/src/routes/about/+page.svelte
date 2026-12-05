@@ -1,27 +1,35 @@
-<h1 class="text-2xl font-bold">About this site</h1>
+<script lang="ts">
+  import { page } from '$app/state';
+  import { t } from '$lib/i18n/messages';
+  const m = $derived(t(page.data.lang).about);
+</script>
+
+<h1 class="text-2xl font-bold">{m.title}</h1>
 <ul class="mt-3 list-disc space-y-2 pl-6">
   <li>
-    Built by <a class="link" href="https://github.com/lfrancke" rel="noopener">Lars Francke</a>. It
-    is in no way affiliated with Ravensburger. Please do not contact them about this site.
+    {m.builtBy} <a class="link" href="https://github.com/lfrancke" rel="noopener">Lars Francke</a>.
+    {m.notAffiliated}
   </li>
   <li>
-    It is <a class="link" href="https://github.com/lfrancke/murmelbahn" rel="noopener"
-      >open source</a
-    >. Found a bug or want a feature? Open an issue on GitHub.
+    {m.itIs}
+    <a class="link" href="https://github.com/lfrancke/murmelbahn" rel="noopener">{m.openSource}</a>.
+    {m.issue}
   </li>
   <li>
-    See the <a
+    {m.see}
+    <a
       class="link"
       href="https://github.com/lfrancke/murmelbahn/blob/main/CHANGELOG.md"
-      rel="noopener">Changelog</a
-    > for what is new.
+      rel="noopener">{m.changelog}</a
+    >{m.whatsNew === '.' ? '.' : ` ${m.whatsNew}`}
   </li>
   <li>
-    Also see the <a
+    {m.alsoSee}
+    <a
       class="link"
       href="https://docs.google.com/spreadsheets/d/1T-hLIBz05q4QMlt7xQ63Y1SrnG_3HYWchF_nLXvYkJg/template/preview"
       rel="noopener">GraviSheet</a
-    >, a spreadsheet version of this data.
+    >{m.gravisheet.startsWith('an ') ? ` ${m.gravisheet}` : `, ${m.gravisheet}`}
   </li>
-  <li>Contact: <span class="font-mono">murmelbahn (at) lars-francke.de</span></li>
+  <li>{m.contact}: <span class="font-mono">murmelbahn (at) lars-francke.de</span></li>
 </ul>

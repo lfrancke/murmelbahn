@@ -9,7 +9,13 @@
     type CourseIndex
   } from '$lib/inventory';
 
+  import { page } from '$app/state';
+  import { t } from '$lib/i18n/messages';
+  import type { Lang } from '$lib/i18n/lang';
+
   let { code }: { code: string } = $props();
+  const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
+  const m = $derived(t(lang));
 
   type State =
     | { kind: 'loading' }
@@ -46,20 +52,19 @@
 
 <div class="can" aria-live="polite">
   {#if state.kind === 'no-inventory'}
-    <p><a href="/build">Count your boxes</a> to see whether you can build this course.</p>
+    <p><a href="/build">{m.can.countBoxes}</a>{m.can.toSee}</p>
   {:else if state.kind === 'checked' && state.check.missingTotal === 0}
-    <p class="yes"><span class="dot ok"></span>You can build this course with your boxes.</p>
+    <p class="yes"><span class="dot ok"></span>{m.can.yes}</p>
   {:else if state.kind === 'checked'}
     <p>
-      <span class="dot"></span>With your boxes you are {state.check.missingTotal}
-      {state.check.missingTotal === 1 ? 'piece' : 'pieces'} short:
+      <span class="dot"></span>{m.can.short(state.check.missingTotal)}
       {state.check.missing
         .slice(0, 6)
-        .map(([p, n]) => `${n}× ${partLabel(p)}`)
+        .map(([p, n]) => `${n}× ${partLabel(p, lang)}`)
         .join(', ')}{state.check.missing.length > 6
-        ? ` and ${state.check.missing.length - 6} more kinds of piece`
+        ? m.can.more(state.check.missing.length - 6)
         : ''}.
-      <a href="/build">Which box would help most?</a>
+      <a href="/build">{m.can.help}</a>
     </p>
   {/if}
 </div>

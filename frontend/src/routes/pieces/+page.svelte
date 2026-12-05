@@ -1,20 +1,26 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { t } from '$lib/i18n/messages';
+  import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
+  const m = $derived(t(page.data.lang));
   let filter = $state('');
+  const name = (label: string) => localPieceName(label, page.data.lang);
   const shown = $derived(
-    data.pieces.filter((p) => p.label.toLowerCase().includes(filter.trim().toLowerCase()))
+    data.pieces.filter((p) => {
+      const q = filter.trim().toLowerCase();
+      return p.label.toLowerCase().includes(q) || name(p.label).toLowerCase().includes(q);
+    })
   );
 </script>
 
 <header class="head">
-  <p class="kicker">Pieces</p>
-  <h1>Find courses by piece</h1>
-  <p class="lead">
-    Pick a piece to see every saved course that uses it, out of {data.total} courses.
-  </p>
+  <p class="kicker">{m.pieces.kicker}</p>
+  <h1>{m.pieces.title}</h1>
+  <p class="lead">{m.pieces.lead(data.total)}</p>
   <label class="search">
-    <span class="sr-only">Find a piece</span>
-    <input type="search" placeholder="Find a piece, for example Scoop" bind:value={filter} />
+    <span class="sr-only">{m.pieces.find}</span>
+    <input type="search" placeholder={m.pieces.placeholder} bind:value={filter} />
   </label>
 </header>
 
@@ -22,12 +28,12 @@
   {#each shown as p (p.slug)}
     <li>
       <a class="sheet piece" href={`/pieces/${p.slug}`}>
-        <strong>{p.label}</strong>
-        <small>{p.courses} {p.courses === 1 ? 'course' : 'courses'}</small>
+        <strong>{name(p.label)}</strong>
+        <small>{m.common.courses(p.courses)}</small>
       </a>
     </li>
   {:else}
-    <li class="empty">No piece matches “{filter}”.</li>
+    <li class="empty">{m.pieces.none(filter)}</li>
   {/each}
 </ul>
 

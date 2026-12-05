@@ -18,7 +18,12 @@
     type Parts
   } from '$lib/inventory';
 
+  import { t } from '$lib/i18n/messages';
+  import type { Lang } from '$lib/i18n/lang';
+
   let { data } = $props();
+  const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
+  const m = $derived(t(lang));
 
   // Form state starts from the address and is sent back to it on change.
   let q = $state('');
@@ -79,9 +84,9 @@
   }
 
   function metaLine(c: IndexedCourse): string {
-    const parts = [`${c.pieces} pieces`];
-    if (c.plates !== undefined) parts.push(`${c.plates} ${c.plates === 1 ? 'plate' : 'plates'}`);
-    if (c.height) parts.push(`${Math.round(c.height / 2)} stackers high`);
+    const parts = [m.common.pieces(c.pieces)];
+    if (c.plates !== undefined) parts.push(m.common.plates(c.plates));
+    if (c.height) parts.push(m.common.stackersHigh(Math.round(c.height / 2)));
     return parts.join(' · ');
   }
 
@@ -140,12 +145,9 @@
 </script>
 
 <header class="intro">
-  <p class="kicker">Courses</p>
-  <h1>Every saved course</h1>
-  <p class="lead">
-    {data.total} courses. Narrow them down by size, plates and pieces, or show only the ones your boxes
-    can build.
-  </p>
+  <p class="kicker">{m.courses.kicker}</p>
+  <h1>{m.courses.title}</h1>
+  <p class="lead">{m.courses.lead(data.total)}</p>
 </header>
 
 <div class="layout">
@@ -157,12 +159,12 @@
   >
     <details bind:open={filtersOpen}>
       <summary class="filters-toggle"
-        ><h2>Filters</h2>
-        {#if filtered}<span class="active">active</span>{/if}</summary
+        ><h2>{m.courses.filters}</h2>
+        {#if filtered}<span class="active">{m.courses.active}</span>{/if}</summary
       >
       <div class="filter-fields">
         <label class="field">
-          <span>Title or code</span>
+          <span>{m.courses.q}</span>
           <input
             type="search"
             name="q"
@@ -173,7 +175,7 @@
         </label>
         <div class="row">
           <label class="field">
-            <span>From pieces</span>
+            <span>{m.courses.min}</span>
             <input
               type="number"
               name="min"
@@ -184,7 +186,7 @@
             />
           </label>
           <label class="field">
-            <span>To pieces</span>
+            <span>{m.courses.max}</span>
             <input
               type="number"
               name="max"
@@ -197,7 +199,7 @@
           </label>
         </div>
         <label class="field">
-          <span>At most base plates</span>
+          <span>{m.courses.plates}</span>
           <input
             type="number"
             name="plates"
@@ -208,9 +210,9 @@
           />
         </label>
         <label class="field">
-          <span>Uses the piece</span>
+          <span>{m.courses.piece}</span>
           <select name="piece" bind:value={piece} onchange={() => apply()}>
-            <option value="">Any piece</option>
+            <option value="">{m.courses.anyPiece}</option>
             {#each data.pieces as p (p.slug)}
               <option value={p.slug}>{p.label}</option>
             {/each}
@@ -224,11 +226,11 @@
             bind:checked={complete}
             onchange={() => apply()}
           />
-          Only courses that run to the end in our simulation
+          {m.courses.complete}
         </label>
         <fieldset class="tri">
-          <legend>Power pieces</legend>
-          {#each [['any', 'Any'], ['yes', 'With'], ['no', 'Without']] as [value, label] (value)}
+          <legend>{m.courses.power}</legend>
+          {#each [['any', m.courses.any], ['yes', m.courses.with], ['no', m.courses.without]] as [value, label] (value)}
             <label
               ><input
                 type="radio"
@@ -242,8 +244,8 @@
           {/each}
         </fieldset>
         <fieldset class="tri">
-          <legend>SkyTrax pieces</legend>
-          {#each [['any', 'Any'], ['yes', 'With'], ['no', 'Without']] as [value, label] (value)}
+          <legend>{m.courses.skytrax}</legend>
+          {#each [['any', m.courses.any], ['yes', m.courses.with], ['no', m.courses.without]] as [value, label] (value)}
             <label
               ><input
                 type="radio"
@@ -257,9 +259,9 @@
           {/each}
         </fieldset>
         <fieldset class="tri">
-          <legend>With your boxes</legend>
+          <legend>{m.courses.mine}</legend>
           {#if have}
-            {#each [['', 'All courses'], ['buildable', 'Buildable'], ['almost', `Up to ${ALMOST} pieces short`]] as [value, label] (value)}
+            {#each [['', m.courses.all], ['buildable', m.courses.buildable], ['almost', m.courses.almost(ALMOST)]] as [value, label] (value)}
               <label
                 ><input
                   type="radio"
@@ -273,23 +275,23 @@
             {/each}
           {:else}
             <p class="note">
-              <a href="/build">Count your boxes</a> to filter by what you can build.
+              <a href="/build">{m.courses.countBoxes}</a>{m.courses.toFilter}
             </p>
           {/if}
         </fieldset>
         <label class="field">
-          <span>Sort by</span>
+          <span>{m.courses.sort}</span>
           <select name="sort" bind:value={sort} onchange={() => apply()}>
-            <option value="pieces">Most pieces</option>
-            <option value="height">Highest</option>
-            <option value="newest">Newest</option>
-            <option value="title">Title</option>
+            <option value="pieces">{m.courses.sortPieces}</option>
+            <option value="height">{m.courses.sortHeight}</option>
+            <option value="newest">{m.courses.sortNewest}</option>
+            <option value="title">{m.courses.sortTitle}</option>
           </select>
         </label>
         <div class="actions">
-          <noscript><button class="pill primary" type="submit">Apply</button></noscript>
+          <noscript><button class="pill primary" type="submit">{m.courses.apply}</button></noscript>
           {#if filtered}
-            <a class="pill" href="/courses">Clear filters</a>
+            <a class="pill" href="/courses">{m.courses.clear}</a>
           {/if}
         </div>
       </div>
@@ -298,19 +300,19 @@
 
   <section class="results" aria-labelledby="results-title" aria-live="polite">
     <h2 id="results-title" class="count">
-      {`${count} ${count === 1 ? 'course' : 'courses'}${filtered ? (count === 1 ? ' matches' : ' match') : ''}`}
+      {m.courses.count(count, filtered)}
     </h2>
     {#if mine && have && !fullIndex}
-      <p class="note">Checking every course against your boxes…</p>
+      <p class="note">{m.courses.checking}</p>
     {:else if list.length === 0}
       <div class="empty sheet">
-        <p>No course matches these filters.</p>
-        <a class="pill" href="/courses">Show all courses</a>
+        <p>{m.courses.noMatch}</p>
+        <a class="pill" href="/courses">{m.courses.showAll}</a>
       </div>
     {:else}
       <ul class="cards">
         {#each list as c (c.code)}
-          {@const sim = simulationLabel(c)}
+          {@const sim = simulationLabel(c, lang)}
           {@const missing = short(c)}
           <li class="card sheet">
             <a class="title" href={`/course/${c.code}`}>{c.title || c.code}</a>
@@ -325,9 +327,9 @@
                 >
               {/if}
               {#if missing === 0}
-                <span class="badge ok">Buildable with your boxes</span>
+                <span class="badge ok">{m.courses.buildableBadge}</span>
               {:else if missing !== null && missing <= ALMOST}
-                <span class="badge">{missing} {missing === 1 ? 'piece' : 'pieces'} short</span>
+                <span class="badge">{m.courses.short(missing)}</span>
               {/if}
               {#if c.power}<span class="badge plain">Power</span>{/if}
               {#if c.skytrax}<span class="badge plain">SkyTrax</span>{/if}
@@ -338,17 +340,17 @@
       {#if mineList}
         {#if shown < mineList.length}
           <button class="pill more" type="button" onclick={() => (shown += PAGE_SIZE)}
-            >Show more</button
+            >{m.courses.more}</button
           >
         {/if}
       {:else if data.pages > 1}
-        <nav class="pager" aria-label="Pages">
+        <nav class="pager" aria-label={m.courses.pages}>
           {#if data.filter.page > 1}
-            <a class="pill" href={pageHref(data.filter.page - 1)} rel="prev">Previous</a>
+            <a class="pill" href={pageHref(data.filter.page - 1)} rel="prev">{m.common.previous}</a>
           {/if}
-          <span>Page {data.filter.page} of {data.pages}</span>
+          <span>{m.courses.pageOf(data.filter.page, data.pages)}</span>
           {#if data.filter.page < data.pages}
-            <a class="pill" href={pageHref(data.filter.page + 1)} rel="next">Next</a>
+            <a class="pill" href={pageHref(data.filter.page + 1)} rel="next">{m.common.next}</a>
           {/if}
         </nav>
       {/if}

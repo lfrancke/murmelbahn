@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { t } from '$lib/i18n/messages';
+  import type { Lang } from '$lib/i18n/lang';
+  import { pieceLabel } from '$lib/scene/names';
   import {
     CELL_RADIUS,
     cellCentre,
@@ -70,7 +74,7 @@
         return {
           kind: t.kind,
           level: t.level,
-          stack: stackShort(t.stackers),
+          stack: stackShort(t.stackers, lang),
           x,
           z,
           fam,
@@ -117,31 +121,32 @@
   const rails = $derived(
     scene.rails.map((r) => {
       const [a, b] = [r.ends[0].point, r.ends[1].point];
-      const label = r.length ? r.length[0] : '';
+      const label = r.length
+        ? { Short: m.plan.railShort, Medium: m.plan.railMedium, Long: m.plan.railLong }[r.length]
+        : '';
       return a && b
         ? { label, x: (a[0] + b[0]) / 2, y: -(a[2] + b[2]) / 2 }
         : { label: '', x: 0, y: 0 };
     })
   );
   const present = $derived(new Set(tiles.map((t) => t.fam)));
-  const legend: [Family, string][] = [
-    ['start', 'Start'],
-    ['track', 'Track'],
-    ['switch', 'Switch'],
-    ['mechanism', 'Action'],
-    ['tunnel', 'Tunnel'],
-    ['skytrax', 'SkyTrax'],
-    ['finish', 'Finish']
-  ];
+  const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
+  const m = $derived(t(lang));
+  const legend = $derived<[Family, string][]>([
+    ['start', m.plan.start],
+    ['track', m.plan.track],
+    ['switch', m.plan.switch],
+    ['mechanism', m.plan.action],
+    ['tunnel', m.plan.tunnel],
+    ['skytrax', m.plan.skytrax],
+    ['finish', m.plan.finish]
+  ]);
 </script>
 
 <figure class="plan">
   <svg {viewBox} role="img" aria-labelledby="plan-title">
-    <title id="plan-title">Top view of the course</title>
-    <desc
-      >{tiles.length} pieces on {plates.length} plates and layers, {scene.rails.length} rails. Each tile
-      shows the stackers it stands on.</desc
-    >
+    <title id="plan-title">{m.plan.title}</title>
+    <desc>{m.plan.desc(tiles.length, plates.length, scene.rails.length)}</desc>
     {#each plates as p, i (i)}
       {#each p.cells as [x, z], j (j)}
         <polygon
@@ -169,7 +174,7 @@
     {#each tiles as t, i (i)}
       {#if t.fam !== 'stacker' && t.fam !== 'holder'}
         <g>
-          <title>{t.kind}, {t.level} small stackers up</title>
+          <title>{m.plan.tileTitle(pieceLabel(t.kind, lang), t.level)}</title>
           <polygon
             points={hex(t.x, t.z, CELL_RADIUS * 0.9)}
             fill={css(COLOURS.tile)}
@@ -216,11 +221,9 @@
           <li><span style:background={tileFill(fam)}></span>{label}</li>
         {/each}
         {#if routes.some((r) => r.points.length > 0)}
-          <li><span class="route"></span>Marble route</li>
+          <li><span class="route"></span>{m.plan.route}</li>
         {/if}
-        <li class="note">
-          Labels on tiles: stackers underneath (L large, S small). S, M, L on rails: rail length.
-        </li>
+        <li class="note">{m.plan.note}</li>
       </ul>
     </figcaption>{/if}
 </figure>

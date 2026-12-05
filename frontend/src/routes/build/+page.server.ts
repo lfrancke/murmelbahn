@@ -1,14 +1,16 @@
 import type { PageServerLoad } from './$types';
-import { fetchSets, englishName } from '$lib/api';
+import { fetchSets, englishName, localName } from '$lib/api';
+import { t } from '$lib/i18n/messages';
 
-export const load: PageServerLoad = async ({ fetch }) => {
+export const load: PageServerLoad = async ({ fetch, locals }) => {
   const raw = await fetchSets(fetch);
   const sets = Object.values(raw)
     .map((s) => {
       const content = Object.fromEntries(Object.entries(s.content).filter(([, n]) => n > 0));
       return {
         id: s.id,
-        name: englishName(s),
+        name: localName(s, locals.lang),
+        english: englishName(s),
         german: s.names.find((n) => n.language_code === 'de')?.name ?? null,
         pieces: Object.values(content).reduce((a, b) => a + b, 0),
         content
@@ -19,9 +21,8 @@ export const load: PageServerLoad = async ({ fetch }) => {
   return {
     sets,
     seo: {
-      title: 'My boxes',
-      description:
-        'Tell us which GraviTrax boxes you own and see every saved course you can build, and which ones are only a few pieces away.'
+      title: t(locals.lang).build.kicker,
+      description: t(locals.lang).build.description
     }
   };
 };

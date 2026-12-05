@@ -1,9 +1,15 @@
+<script lang="ts">
+  import { page } from '$app/state';
+  import { t } from '$lib/i18n/messages';
+  const m = $derived(t(page.data.lang));
+</script>
+
 <footer>
   <div class="wrap">
-    <span>Murmelbahn, an unofficial GraviTrax course index.</span>
+    <span>{m.site.footer}</span>
     <a href="https://github.com/lfrancke/murmelbahn" rel="noopener">GitHub</a>
-    <a href="/about">About</a>
-    <span class="note">Not affiliated with Ravensburger.</span>
+    <a href="/about">{m.nav.about}</a>
+    <span class="note">{m.site.notAffiliated}</span>
   </div>
 </footer>
 

@@ -1,3 +1,5 @@
+import { t } from '$lib/i18n/messages';
+import type { Lang } from '$lib/i18n/lang';
 import type { IndexedCourse } from '$lib/inventory';
 import { pieceSlug } from '$lib/pieces';
 import { pieceLabel } from '$lib/scene/names';
@@ -98,9 +100,13 @@ export function filterCourses(courses: IndexedCourse[], f: CourseFilter): Indexe
 }
 
 /** One line on how a course does in the simulation. */
-export function simulationLabel(c: IndexedCourse): { text: string; ok: boolean } | null {
+export function simulationLabel(
+  c: IndexedCourse,
+  lang: Lang = 'en'
+): { text: string; ok: boolean } | null {
+  const m = t(lang).courses;
   if (c.marbles === undefined) return null;
-  if (c.complete) return { text: 'Runs to the end in our simulation', ok: true };
-  if ((c.finishing ?? 0) > 0) return { text: 'Partly runs in our simulation', ok: false };
-  return { text: 'Our simulation cannot follow it yet', ok: false };
+  if (c.complete) return { text: m.simComplete, ok: true };
+  if ((c.finishing ?? 0) > 0) return { text: m.simPartly, ok: false };
+  return { text: m.simNot, ok: false };
 }

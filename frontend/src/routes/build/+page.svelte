@@ -13,8 +13,14 @@
     type Inventory
   } from '$lib/inventory';
   import { groupSets } from '$lib/sets';
+  import { page } from '$app/state';
+  import { t } from '$lib/i18n/messages';
+  import type { Lang } from '$lib/i18n/lang';
 
   let { data } = $props();
+  const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
+  const m = $derived(t(lang));
+  const label = (part: string) => partLabel(part, lang);
 
   const MAX_MISSING = 3;
   let inv = $state<Inventory>(emptyInventory());
@@ -34,7 +40,7 @@
   const next = $derived(index && ownedBoxes > 0 ? bestNextSets(inv, contents, index, 6) : []);
   const allParts = $derived(
     [...new Set(data.sets.flatMap((s) => Object.keys(s.content)))].sort((a, b) =>
-      partLabel(a).localeCompare(partLabel(b))
+      label(a).localeCompare(label(b))
     )
   );
   // Boxes owned when the page loads come first. The grouping is fixed at
@@ -43,11 +49,14 @@
   const groups = $derived.by(() => {
     const q = filter.trim().toLowerCase();
     const match = (s: (typeof data.sets)[number]) =>
-      !q || s.name.toLowerCase().includes(q) || s.german?.toLowerCase().includes(q);
+      !q ||
+      s.name.toLowerCase().includes(q) ||
+      s.english.toLowerCase().includes(q) ||
+      s.german?.toLowerCase().includes(q);
     const owned = data.sets.filter((s) => ownedAtLoad.includes(s.id) && match(s));
     const rest = data.sets.filter((s) => !ownedAtLoad.includes(s.id) && match(s));
     return [
-      ...(owned.length ? [{ category: 'Your boxes', sets: owned }] : []),
+      ...(owned.length ? [{ category: m.sets.yourBoxes, sets: owned }] : []),
       ...groupSets(rest)
     ];
   });
@@ -97,82 +106,76 @@
       inv = parseInventory(JSON.parse(await file.text()));
       importError = '';
     } catch {
-      importError = 'That file is not an inventory export.';
+      importError = m.build.importError;
     }
   }
 </script>
 
 <header class="intro">
-  <p class="kicker">My boxes</p>
-  <h1>What can I build?</h1>
-  <p class="lead">
-    Count the boxes you own. Every saved course you can build shows up on the right, and so do the
-    ones a few pieces short. Your list stays in this browser.
-  </p>
+  <p class="kicker">{m.build.kicker}</p>
+  <h1>{m.build.title}</h1>
+  <p class="lead">{m.build.lead}</p>
 </header>
 
 <div class="layout">
   <section class="boxes" aria-labelledby="boxes-title">
     <div class="boxes-head">
-      <h2 id="boxes-title">Boxes</h2>
-      <p class="summary">
-        {ownedBoxes}
-        {ownedBoxes === 1 ? 'box' : 'boxes'}, {ownedPieces} pieces
-      </p>
+      <h2 id="boxes-title">{m.build.boxes}</h2>
+      <p class="summary">{m.build.summary(ownedBoxes, ownedPieces)}</p>
     </div>
     <label class="search">
-      <span class="sr-only">Find a box</span>
-      <input type="search" placeholder="Find a box" bind:value={filter} />
+      <span class="sr-only">{m.build.find}</span>
+      <input type="search" placeholder={m.build.find} bind:value={filter} />
     </label>
     <ul class="set-list">
       {#each groups as g (g.category)}
-        <li class="group" aria-hidden="true">{g.category}</li>
+        <li class="group" aria-hidden="true">{m.sets.categories[g.category] ?? g.category}</li>
         {#each g.sets as s (s.id)}
         {@const n = inv.sets[s.id] ?? 0}
         <li class:owned={n > 0}>
           <div class="set-name">
             <span>{s.name}</span>
-            <small>{s.pieces} pieces</small>
+            <small>{m.common.pieces(s.pieces)}</small>
           </div>
-          <div class="stepper" role="group" aria-label={`How many of ${s.name}`}>
+          <div class="stepper" role="group" aria-label={m.build.howMany(s.name)}>
             <button
               type="button"
-              aria-label={`One less ${s.name}`}
+              aria-label={m.build.oneLess(s.name)}
               disabled={n === 0}
               onclick={() => setCount(s.id, n - 1)}>−</button
             >
             <output aria-live="polite">{n}</output>
-            <button type="button" aria-label={`One more ${s.name}`} onclick={() => setCount(s.id, n + 1)}
+            <button type="button" aria-label={m.build.oneMore(s.name)} onclick={() => setCount(s.id, n + 1)}
               >+</button
             >
           </div>
         </li>
         {/each}
       {:else}
-        <li class="empty">No box matches “{filter}”.</li>
+        <li class="empty">{m.build.noMatch(filter)}</li>
       {/each}
     </ul>
 
     <details class="corrections">
-      <summary>Lost or extra pieces</summary>
-      <p>Adjust single pieces on top of your boxes, for example a lost curve or a second cannon.</p>
+      <summary>{m.build.corrections}</summary>
+      <p>{m.build.correctionsText}</p>
       {#each Object.entries(inv.corrections) as [part, n] (part)}
         <div class="correction">
-          <span>{partLabel(part)}</span>
-          <div class="stepper" role="group" aria-label={`Correction for ${partLabel(part)}`}>
-            <button type="button" aria-label="One fewer" onclick={() => correct(part, n - 1)}>−</button>
+          <span>{label(part)}</span>
+          <div class="stepper" role="group" aria-label={m.build.correctionFor(label(part))}>
+            <button type="button" aria-label={m.build.fewer} onclick={() => correct(part, n - 1)}>−</button>
             <output>{n > 0 ? `+${n}` : n}</output>
-            <button type="button" aria-label="One more" onclick={() => correct(part, n + 1)}>+</button>
+            <button type="button" aria-label={m.build.oneMoreShort} onclick={() => correct(part, n + 1)}>+</button>
           </div>
         </div>
       {/each}
       <div class="add-part">
         <label>
-          <span class="sr-only">Piece</span>
+          <span class="sr-only">{m.build.piece}</span>
           <select bind:value={newPart}>
-            <option value="">Choose a piece…</option>
+            <option value="">{m.build.choose}</option>
             {#each allParts.filter((p) => !(p in inv.corrections)) as p (p)}
-              <option value={p}>{partLabel(p)}</option>
+              <option value={p}>{label(p)}</option>
             {/each}
           </select>
         </label>
@@ -182,69 +185,73 @@
           onclick={() => {
             correct(newPart, 1);
             newPart = '';
-          }}>Add</button
+          }}>{m.build.add}</button
         >
       </div>
     </details>
 
     <div class="file-actions">
-      <button type="button" onclick={exportFile}>Export list</button>
+      <button type="button" onclick={exportFile}>{m.build.export}</button>
       <label class="import">
-        Import list
+        {m.build.import}
         <input type="file" accept="application/json,.json" onchange={importFile} />
       </label>
       {#if ownedBoxes > 0}
-        <button type="button" class="quiet" onclick={() => (inv = emptyInventory())}>Clear</button>
+        <button type="button" class="quiet" onclick={() => (inv = emptyInventory())}>{m.build.clear}</button
+        >
       {/if}
     </div>
     {#if importError}<p class="error" role="alert">{importError}</p>{/if}
   </section>
 
   <section class="results" aria-labelledby="results-title" aria-live="polite">
-    <h2 id="results-title" class="sr-only">Courses</h2>
+    <h2 id="results-title" class="sr-only">{m.build.courses}</h2>
     {#if indexError}
-      <p class="notice">The course list could not be loaded. Try again in a minute.</p>
+      <p class="notice">{m.build.indexError}</p>
     {:else if !index || !result}
-      <p class="notice">Loading the saved courses…</p>
+      <p class="notice">{m.build.loading}</p>
     {:else if ownedBoxes === 0 && Object.keys(inv.corrections).length === 0}
       <div class="big-number">
         <strong>{index.courses.length}</strong>
-        <span>saved courses to check. Add your first box on the left.</span>
+        <span>{m.build.toCheck}</span>
       </div>
     {:else}
       <div class="big-number">
         <strong>{result.buildable.length}</strong>
-        <span>of {index.courses.length} saved courses you can build right now</span>
+        <span>{m.build.canBuild(index.courses.length)}</span>
       </div>
-      <div class="tab-row" role="tablist" aria-label="Course lists">
+      <div class="tab-row" role="tablist" aria-label={m.build.lists}>
         <button role="tab" aria-selected={tab === 'buildable'} onclick={() => (tab = 'buildable')}
-          >Buildable <span>{result.buildable.length}</span></button
+          >{m.build.buildable} <span>{result.buildable.length}</span></button
         >
         <button role="tab" aria-selected={tab === 'almost'} onclick={() => (tab = 'almost')}
-          >A few pieces short <span>{result.almost.length}</span></button
+          >{m.build.almost} <span>{result.almost.length}</span></button
         >
         <button role="tab" aria-selected={tab === 'next'} onclick={() => (tab = 'next')}
-          >Next box</button
+          >{m.build.nextBox}</button
         >
       </div>
 
       {#if tab === 'buildable'}
         {#if result.buildable.length === 0}
-          <p class="notice">
-            Nothing yet. Have a look at the courses a few pieces short, or which box opens up the most.
-          </p>
+          <p class="notice">{m.build.nothingYet}</p>
         {:else}
           <ul class="courses">
             {#each result.buildable.slice(0, 200) as c (c.course.code)}
               <li>
                 <a href={`/course/${c.course.code}`}>{c.course.title || c.course.code}</a>
-                <small>{c.course.code} · {c.course.pieces} pieces</small>
+                <small>{c.course.code} · {m.common.pieces(c.course.pieces)}</small>
                 {#if c.swaps.length}
                   <span class="swap-note">
                     {c.swaps
                       .map(
                         ([p, sub, n]) =>
-                          `Uses ${n * (sub.includes('Small') && !p.includes('Small') ? 2 : 1)}× ${partLabel(sub)} in place of ${n}× ${partLabel(p)}`
+                          m.build.uses(
+                            n * (sub.includes('Small') && !p.includes('Small') ? 2 : 1),
+                            label(sub),
+                            n,
+                            label(p)
+                          )
                       )
                       .join(', ')}
                   </span>
@@ -255,32 +262,30 @@
         {/if}
       {:else if tab === 'almost'}
         {#if result.almost.length === 0}
-          <p class="notice">No course is up to {MAX_MISSING} pieces short.</p>
+          <p class="notice">{m.build.noneShort(MAX_MISSING)}</p>
         {:else}
           <ul class="courses">
             {#each result.almost.slice(0, 200) as c (c.course.code)}
               <li>
                 <a href={`/course/${c.course.code}`}>{c.course.title || c.course.code}</a>
-                <small>{c.course.code} · {c.course.pieces} pieces</small>
+                <small>{c.course.code} · {m.common.pieces(c.course.pieces)}</small>
                 <span class="missing">
-                  Missing:
-                  {c.missing.map(([p, n]) => `${n}× ${partLabel(p)}`).join(', ')}
+                  {m.build.missing}
+                  {c.missing.map(([p, n]) => `${n}× ${label(p)}`).join(', ')}
                 </span>
               </li>
             {/each}
           </ul>
         {/if}
       {:else if next.length === 0}
-        <p class="notice">No single extra box makes another saved course buildable.</p>
+        <p class="notice">{m.build.noNextBox}</p>
       {:else}
         <ol class="courses">
           {#each next as n (n.id)}
             <li>
               <strong>{names[n.id]}</strong>
               <small
-                >{n.gained} more {n.gained === 1 ? 'course' : 'courses'} buildable{inv.sets[n.id]
-                  ? ', as an extra copy'
-                  : ''}</small
+                >{m.build.gained(n.gained)}{inv.sets[n.id] ? m.build.extraCopy : ''}</small
               >
             </li>
           {/each}

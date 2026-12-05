@@ -1,39 +1,45 @@
 <script lang="ts">
   import { pieceSlug } from '$lib/pieces';
+  import { page } from '$app/state';
+  import { t } from '$lib/i18n/messages';
+  import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
+  const m = $derived(t(page.data.lang));
   const top = $derived(Math.max(1, ...data.popular.map((p) => p.courses)));
 </script>
 
 <header>
-  <p class="kicker">Statistics</p>
-  <h1>What the saved courses are made of</h1>
+  <p class="kicker">{m.stats.kicker}</p>
+  <h1>{m.stats.title}</h1>
 </header>
 
 <div class="numbers">
-  <p><strong>{data.total}</strong> saved courses</p>
-  <p><strong>{data.median}</strong> pieces in a typical course</p>
+  <p><strong>{data.total}</strong> {m.stats.saved}</p>
+  <p><strong>{data.median}</strong> {m.stats.typical}</p>
 </div>
 
 <section aria-labelledby="popular">
-  <h2 id="popular">Pieces in the most courses</h2>
+  <h2 id="popular">{m.stats.popular}</h2>
   <ol class="bars">
     {#each data.popular as p (p.label)}
       <li>
-        <a class="bar-label" href={`/pieces/${pieceSlug(p.label)}`}>{p.label}</a>
+        <a class="bar-label" href={`/pieces/${pieceSlug(p.label)}`}
+          >{localPieceName(p.label, page.data.lang)}</a
+        >
         <span class="bar" style:width={`${(p.courses / top) * 100}%`}></span>
-        <span class="value">{p.courses} courses · {p.pieces} pieces</span>
+        <span class="value">{m.common.courses(p.courses)} · {m.common.pieces(p.pieces)}</span>
       </li>
     {/each}
   </ol>
 </section>
 
 <section aria-labelledby="biggest">
-  <h2 id="biggest">Biggest courses</h2>
+  <h2 id="biggest">{m.stats.biggest}</h2>
   <ol class="biggest">
     {#each data.biggest as c (c.code)}
       <li>
         <a href={`/course/${c.code}`}>{c.title || c.code}</a>
-        <small>{c.code} · {c.pieces} pieces</small>
+        <small>{c.code} · {m.common.pieces(c.pieces)}</small>
       </li>
     {/each}
   </ol>

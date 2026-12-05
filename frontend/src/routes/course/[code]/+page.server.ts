@@ -2,8 +2,9 @@ import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { fetchSavedCourse, fetchBom, fetchScene } from '$lib/api';
 import { bomSections } from '$lib/bom';
+import { t } from '$lib/i18n/messages';
 
-export const load: PageServerLoad = async ({ params, fetch }) => {
+export const load: PageServerLoad = async ({ params, fetch, locals }) => {
   const code = params.code.toUpperCase();
   const [saved, bom, scene] = await Promise.all([
     fetchSavedCourse(code, fetch),
@@ -11,7 +12,8 @@ export const load: PageServerLoad = async ({ params, fetch }) => {
     // The page still works without the 3D model if the scene fails.
     fetchScene(code, fetch).catch(() => null)
   ]);
-  if (!saved || !bom) throw error(404, `Course ${code} could not be found.`);
+  const m = t(locals.lang).course;
+  if (!saved || !bom) throw error(404, m.notFound(code));
 
   // SkyTrax and other new-app courses arrive with a zeroed metadata header: no
   // title and a zero creation timestamp. Fall back to the code as the name, and
@@ -21,7 +23,7 @@ export const load: PageServerLoad = async ({ params, fetch }) => {
   const sceneTitle = scene?.title.trim() ?? '';
   const title = rawTitle || sceneTitle || code;
   const created = ts > 0 ? new Date(ts).toISOString().slice(0, 10) : null;
-  const sections = bomSections(bom);
+  const sections = bomSections(bom, locals.lang);
 
   return {
     code,
@@ -30,6 +32,6 @@ export const load: PageServerLoad = async ({ params, fetch }) => {
     created,
     sections,
     scene,
-    seo: { title, description: `Bill of materials for the GraviTrax course ${title} (${code}).` }
+    seo: { title, description: m.description(title, code) }
   };
 };

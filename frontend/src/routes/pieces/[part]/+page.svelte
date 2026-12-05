@@ -1,15 +1,15 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { t } from '$lib/i18n/messages';
+  import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
+  const m = $derived(t(page.data.lang));
 </script>
 
 <header class="head">
-  <p class="kicker"><a href="/pieces">Pieces</a></p>
-  <h1>{data.label}</h1>
-  <p class="lead">
-    Used in {data.courses.length}
-    {data.courses.length === 1 ? 'saved course' : 'saved courses'}, the ones using the most of it
-    first.
-  </p>
+  <p class="kicker"><a href="/pieces">{m.pieces.kicker}</a></p>
+  <h1>{localPieceName(data.label ?? '', page.data.lang)}</h1>
+  <p class="lead">{m.pieces.usedIn(data.courses.length)}</p>
 </header>
 
 <ol class="course-list sheet">
@@ -17,7 +17,7 @@
     <li>
       <a href={`/course/${c.code}`}>{c.title || c.code}</a>
       <span class="count">{c.count}×</span>
-      <small>{c.code} · {c.pieces} pieces in total</small>
+      <small>{c.code} · {m.pieces.inTotal(c.pieces)}</small>
     </li>
   {/each}
 </ol>

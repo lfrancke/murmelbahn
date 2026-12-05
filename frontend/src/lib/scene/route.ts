@@ -1,4 +1,6 @@
 import { pieceLabel } from './names';
+import { t } from '$lib/i18n/messages';
+import type { Lang } from '$lib/i18n/lang';
 import type { SceneResponse, Stop } from './types';
 
 export interface RouteSummary {
@@ -17,30 +19,31 @@ export interface RouteSummary {
 }
 
 /** A sentence saying why a marble stops, for the course page. */
-export function stopReason(stop: Stop): string {
+export function stopReason(stop: Stop, lang: Lang = 'en'): string {
+  const m = t(lang).route;
   switch (stop.reason) {
     case 'RailEnd':
-      return 'A rail ends where no piece takes the marble.';
+      return m.railEnd;
     case 'Fall':
-      return 'The marble falls through a piece with nothing below it.';
+      return m.fall;
     case 'Loop':
-      return 'The marble goes round in a loop.';
+      return m.loop;
     case 'NotModelled':
-      return `The marble reaches the ${pieceLabel(stop.kind)}, which this site does not model yet.`;
+      return m.notModelled(pieceLabel(stop.kind, lang));
     case 'NothingAttached':
-      return 'The marble leaves a piece where nothing is attached.';
+      return m.nothingAttached;
     case 'HeightMismatch':
-      return 'The next piece sits at a height the marble cannot roll into.';
+      return m.heightMismatch;
     case 'TooSlow':
-      return 'The marble runs out of speed before it gets to the next piece.';
+      return m.tooSlow;
     case 'RestBeforeFinish':
-      return `The marble comes to rest in the ${pieceLabel(stop.kind)} before reaching the finish.`;
+      return m.restBeforeFinish(pieceLabel(stop.kind, lang));
     default:
-      return 'The marble stops here.';
+      return m.stops;
   }
 }
 
-export function routeSummary(data: SceneResponse): RouteSummary {
+export function routeSummary(data: SceneResponse, lang: Lang = 'en'): RouteSummary {
   const marbles = data.marbles;
   const finished = marbles.filter((m) => m.run.outcome === 'Finished').length;
   const starts = marbles.filter(
@@ -61,9 +64,9 @@ export function routeSummary(data: SceneResponse): RouteSummary {
     reason:
       finished === 0 && !resting
         ? stop
-          ? stopReason(stop)
+          ? stopReason(stop, lang)
           : longest
-            ? `The marble stops at the ${pieceLabel(lastKind(longest) ?? '')}.`
+            ? t(lang).route.stopsAt(pieceLabel(lastKind(longest) ?? '', lang))
             : null
         : null,
     rollable: marbles.some((m) => m.run.steps.length > 1)
@@ -74,27 +77,18 @@ export function routeSummary(data: SceneResponse): RouteSummary {
  * The line under the 3D view. It speaks of the simulation, because the model
  * can lose a marble on a course that works on the table.
  */
-export function statusText(r: RouteSummary): { text: string; ok: boolean } | null {
-  if (r.starts === 0) return { text: 'No start piece in this course.', ok: false };
+export function statusText(
+  r: RouteSummary,
+  lang: Lang = 'en'
+): { text: string; ok: boolean } | null {
+  const m = t(lang).route;
+  if (r.starts === 0) return { text: m.noStart, ok: false };
   if (r.finished > 0) {
-    const text =
-      r.total === 1
-        ? 'The marble reaches the finish in our simulation.'
-        : `${r.finished} of ${r.total} marbles reach the finish in our simulation.`;
+    const text = r.total === 1 ? m.oneFinishes : m.someFinish(r.finished, r.total);
     return { text, ok: true };
   }
-  if (r.restsIn) {
-    return {
-      text: `In our simulation the marble rolls to the ${pieceLabel(r.restsIn)} and stops there.`,
-      ok: true
-    };
-  }
-  if (r.reason) {
-    return {
-      text: `Our simulation loses the marble before the finish: ${lowerFirst(r.reason)}`,
-      ok: false
-    };
-  }
+  if (r.restsIn) return { text: m.restsIn(pieceLabel(r.restsIn, lang)), ok: true };
+  if (r.reason) return { text: m.lost(lowerFirst(r.reason, lang)), ok: false };
   return null;
 }
 
@@ -107,12 +101,15 @@ export interface MarbleLine {
   ok: boolean;
 }
 
-function lowerFirst(s: string): string {
+/** German keeps the capital of a sentence's first noun ("Die Kugel" stays). */
+function lowerFirst(s: string, lang: Lang = 'en'): string {
+  if (lang === 'de') return s;
   return s.charAt(0).toLowerCase() + s.slice(1);
 }
 
 /** One line per marble: who it is and how its run ends. */
-export function marbleLines(data: SceneResponse): MarbleLine[] {
+export function marbleLines(data: SceneResponse, lang: Lang = 'en'): MarbleLine[] {
+  const msg = t(lang).route;
   return data.marbles.map((m, index) => {
     const by = m.run.released_by;
     const trigger = by != null ? data.marbles[by] : undefined;
@@ -120,28 +117,29 @@ export function marbleLines(data: SceneResponse): MarbleLine[] {
     const triggerKind = triggerTile ? data.scene.tiles[triggerTile.tile]?.kind : undefined;
     const label =
       by != null
-        ? `Released by the ${triggerKind ? pieceLabel(triggerKind) : 'piece it waited in'},`
-        : `Marble ${(m.run.sequence ?? 0) + 1}`;
+        ? triggerKind
+          ? msg.releasedBy(pieceLabel(triggerKind, lang))
+          : msg.releasedByUnknown
+        : msg.marbleN((m.run.sequence ?? 0) + 1);
     const last = m.run.steps[m.run.steps.length - 1];
     const lastKind = last ? data.scene.tiles[last.tile]?.kind : undefined;
     const run = m.run;
     let outcome: string;
     let ok = false;
+    const lastName = lastKind ? pieceLabel(lastKind, lang) : msg.piece;
     if (run.outcome === 'Finished') {
-      outcome = 'reaches the finish';
+      outcome = msg.reachesFinish;
       ok = true;
     } else if (run.outcome === 'Released') {
-      outcome = `drops into the ${lastKind ? pieceLabel(lastKind) : 'piece'} and sets marbles free`;
+      outcome = msg.setsFree(lastName);
       ok = true;
     } else if (run.outcome === 'Rest' && !run.stop) {
-      outcome = `comes to rest in the ${lastKind ? pieceLabel(lastKind) : 'piece'}`;
+      outcome = msg.comesToRest(lastName);
       ok = true;
     } else if (run.stop) {
-      outcome = `our simulation loses this marble here: ${lowerFirst(stopReason(run.stop))}`;
+      outcome = msg.losesHere(lowerFirst(stopReason(run.stop, lang), lang));
     } else {
-      outcome = lastKind
-        ? `our simulation loses this marble at the ${pieceLabel(lastKind)}`
-        : 'does not move';
+      outcome = lastKind ? msg.losesAt(lastName) : msg.doesNotMove;
     }
     return { index, label, outcome, ok };
   });
@@ -157,8 +155,8 @@ export interface MarbleGroup {
  * Marble lines grouped by the start they come from. A released marble goes
  * with the start of the marble that set it free.
  */
-export function marbleGroups(data: SceneResponse): MarbleGroup[] {
-  const lines = marbleLines(data);
+export function marbleGroups(data: SceneResponse, lang: Lang = 'en'): MarbleGroup[] {
+  const lines = marbleLines(data, lang);
   const origin = (i: number): number => {
     let at = i;
     for (let guard = 0; guard < data.marbles.length; guard++) {
@@ -173,5 +171,5 @@ export function marbleGroups(data: SceneResponse): MarbleGroup[] {
     const start = origin(line.index);
     groups.set(start, [...(groups.get(start) ?? []), line]);
   });
-  return [...groups.values()].map((lines, n) => ({ title: `Start ${n + 1}`, lines }));
+  return [...groups.values()].map((lines, n) => ({ title: t(lang).route.start(n + 1), lines }));
 }

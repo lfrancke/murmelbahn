@@ -4,10 +4,15 @@
   import type { CourseView } from '$lib/scene/render';
   import { buildSteps } from '$lib/scene/steps';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
+  import { page } from '$app/state';
+  import { t } from '$lib/i18n/messages';
+  import type { Lang } from '$lib/i18n/lang';
 
   let { data }: { data: SceneResponse } = $props();
 
-  const steps = $derived(buildSteps(data.scene));
+  const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
+  const m = $derived(t(lang));
+  const steps = $derived(buildSteps(data.scene, lang));
   let step = $state(0);
   let host: HTMLDivElement;
   let view = $state<CourseView | null>(null);
@@ -63,22 +68,19 @@
 
 <div class="build">
   <div class="stage-wrap">
-    <div
-      class="stage"
-      bind:this={host}
-      role="img"
-      aria-label={`Course after build step ${step + 1}`}
-    ></div>
+    <div class="stage" bind:this={host} role="img" aria-label={m.steps.stageAria(step + 1)}></div>
     {#if view}
       <p class="hint" aria-hidden="true">
-        <span class="fine">Drag to move · right-drag to turn · click, then scroll to zoom</span>
-        <span class="coarse">Two fingers to move and zoom</span>
+        <span class="fine">{m.view.hintFine}</span>
+        <span class="coarse">{m.view.hintCoarse}</span>
       </p>
     {/if}
     <div class="nav">
-      <button type="button" onclick={() => go(step - 1)} disabled={step === 0}>Back</button>
+      <button type="button" onclick={() => go(step - 1)} disabled={step === 0}
+        >{m.common.back}</button
+      >
       <label class="slider">
-        <span class="sr-only">Build step</span>
+        <span class="sr-only">{m.steps.stepLabel}</span>
         <input
           type="range"
           min="0"
@@ -91,12 +93,12 @@
         type="button"
         class="next"
         onclick={() => go(step + 1)}
-        disabled={step === steps.length - 1}>Next</button
+        disabled={step === steps.length - 1}>{m.common.next}</button
       >
     </div>
   </div>
   <div class="panel sheet" aria-live="polite">
-    <p class="count">Step {step + 1} of {steps.length}</p>
+    <p class="count">{m.steps.stepOf(step + 1, steps.length)}</p>
     <h3>{current?.title}</h3>
     {#if current?.placements.length}
       <ol class="placements">
@@ -105,18 +107,18 @@
             <span class="step-badge">{i + 1}</span>
             <span
               ><strong>{p.label}</strong>{#if p.stack}<small class="on"
-                  >{p.tile < 0 ? 'of' : 'on'} {p.stack}</small
+                  >{p.tile < 0 ? m.steps.of : m.steps.on} {p.stack}</small
                 >{/if}</span
             >
           </li>
         {/each}
       </ol>
     {/if}
-    <div class="step-plan" aria-label="Top view after this step">
+    <div class="step-plan" aria-label={m.steps.topView}>
       <CoursePlan {data} built={builtTiles} {builtRails} marked={markedTiles} compact />
     </div>
     <details class="take">
-      <summary>Parts for this step</summary>
+      <summary>{m.steps.partsForStep}</summary>
       <ul class="parts">
         {#each current?.parts ?? [] as p (p.label)}
           <li><span class="n">{p.count}×</span> {p.label}</li>
@@ -124,7 +126,7 @@
       </ul>
     </details>
     {#if !showList}
-      <button type="button" class="text-button" onclick={start}>Show all steps as a list</button>
+      <button type="button" class="text-button" onclick={start}>{m.steps.showAll}</button>
     {/if}
   </div>
 </div>
@@ -134,7 +136,7 @@
     {#each steps as s, i (i)}
       <li>
         <button type="button" class="step-link" onclick={() => go(i)}>
-          <strong>Step {i + 1}</strong>
+          <strong>{m.steps.stepN(i + 1)}</strong>
           {s.title}
         </button>
         <span class="step-parts">{s.parts.map((p) => `${p.count}× ${p.label}`).join(', ')}</span>
@@ -147,7 +149,7 @@
   <ol class="all">
     {#each steps as s, i (i)}
       <li>
-        <strong>Step {i + 1}</strong>
+        <strong>{m.steps.stepN(i + 1)}</strong>
         {s.title}: {s.parts.map((p) => `${p.count}× ${p.label}`).join(', ')}
       </li>
     {/each}

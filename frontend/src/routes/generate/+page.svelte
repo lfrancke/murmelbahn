@@ -16,8 +16,12 @@
     type Size
   } from '$lib/generator';
   import type { SceneResponse } from '$lib/scene/types';
+  import { t } from '$lib/i18n/messages';
+  import type { Lang } from '$lib/i18n/lang';
 
   let { data } = $props();
+  const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
+  const m = $derived(t(lang));
 
   let inv = $state<Inventory | null>(null);
   let size = $state<Size>('medium');
@@ -41,12 +45,12 @@
     current
       ? Object.entries(current.parts)
           .filter(([, n]) => n > 0)
-          .map(([part, n]) => ({ part, label: partLabel(part), n }))
+          .map(([part, n]) => ({ part, label: partLabel(part, lang), n }))
           .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label))
       : []
   );
   const placeable = $derived(
-    [...data.placeable].sort((a, b) => pieceLabel(a).localeCompare(pieceLabel(b)))
+    [...data.placeable].sort((a, b) => pieceLabel(a, lang).localeCompare(pieceLabel(b, lang)))
   );
 
   onMount(() => {
@@ -80,23 +84,24 @@
   });
 
   function failureText(f: GenerateFailure): string {
-    const piece = f.piece ? pieceLabel(f.piece) : '';
+    const piece = f.piece ? pieceLabel(f.piece, lang) : '';
+    const g = m.generate;
     switch (f.error) {
       case 'cannot_place':
-        return `The generator cannot place a ${piece} yet.`;
+        return g.cannotPlace(piece);
       case 'not_in_stock':
-        return `Your boxes have no ${piece} to spare.`;
+        return g.notInStock(piece);
       case 'no_course':
-        return 'No course passed the checks with these boxes and pieces. Try a smaller size, fewer required pieces, or add a box.';
+        return g.noCourse;
       case 'timed_out':
-        return 'Generating took too long. Try a smaller course.';
+        return g.timedOut;
       case 'busy':
       case 'rate_limited':
-        return 'The generator is busy. Try again in a few seconds.';
+        return g.busy;
       case 'unreachable':
-        return 'The generator could not be reached. Try again in a moment.';
+        return g.unreachable;
       default:
-        return f.message || 'Something went wrong while generating.';
+        return lang === 'en' && f.message ? f.message : g.failed;
     }
   }
 
@@ -129,31 +134,26 @@
 </script>
 
 <header class="head">
-  <p class="kicker">Generate</p>
-  <h1>A new course from your boxes</h1>
-  <p class="lead">
-    Pick a size and the pieces you want in it. Every suggestion is checked in our simulation: the
-    parts are in your boxes, no rail runs through a piece, and every marble reaches the finish.
-  </p>
+  <p class="kicker">{m.generate.kicker}</p>
+  <h1>{m.generate.title}</h1>
+  <p class="lead">{m.generate.lead}</p>
 </header>
 
 <form class="sheet form" method="get" onsubmit={generate}>
   <noscript>
-    <p class="notice">
-      Generating uses the boxes you counted on <a href="/build">What can I build?</a>, which this
-      browser keeps for you. That needs JavaScript.
-    </p>
+    <p class="notice">{m.generate.noscript} <a href="/build">{m.nav.build}</a></p>
   </noscript>
   {#if inv && !hasInventory}
     <p class="notice">
-      You have not counted any boxes yet. <a href="/build">Add your boxes</a> first, then come back.
+      {m.generate.noBoxes} <a href="/build">{m.generate.addBoxes}</a>
+      {m.generate.thenBack}
     </p>
   {/if}
 
   <fieldset>
-    <legend>Size</legend>
+    <legend>{m.generate.size}</legend>
     <div class="sizes">
-      {#each [['small', 'Small', 'about 8 pieces'], ['medium', 'Medium', 'about 12 pieces'], ['large', 'Large', 'about 18 pieces']] as [value, label, hint] (value)}
+      {#each ['small', 'medium', 'large'].map( (v) => [v, ...m.generate.sizes[v]] ) as [value, label, hint] (value)}
         <label class="size" class:on={size === value}>
           <input type="radio" name="size" {value} bind:group={size} />
           <strong>{label}</strong>
@@ -165,14 +165,14 @@
 
   {#if placeable.length}
     <fieldset>
-      <legend>Must include <small>(optional)</small></legend>
+      <legend>{m.generate.mustInclude} <small>{m.generate.optional}</small></legend>
       <div class="chips">
         {#each placeable as kind (kind)}
           <button
             type="button"
             class="chip"
             aria-pressed={required.includes(kind)}
-            onclick={() => toggle(kind)}>{pieceLabel(kind)}</button
+            onclick={() => toggle(kind)}>{pieceLabel(kind, lang)}</button
           >
         {/each}
       </div>
@@ -181,10 +181,10 @@
 
   <div class="actions">
     <button class="pill primary" type="submit" disabled={!hasInventory || busy}>
-      {busy ? 'Generating…' : result ? 'Generate new ones' : 'Generate'}
+      {busy ? m.generate.generating : result ? m.generate.again : m.generate.go}
     </button>
     {#if hasInventory}
-      <small>Using {boxes} {boxes === 1 ? 'box' : 'boxes'} from What can I build?</small>
+      <small>{m.generate.using(boxes)}</small>
     {/if}
   </div>
 </form>
@@ -200,30 +200,25 @@
   <p class="sheet error" role="alert">{failureText(failure)}</p>
 {/if}
 {#if busy && data.params}
-  <p class="sheet notice" role="status">Generating courses from your boxes…</p>
+  <p class="sheet notice" role="status">{m.generate.working}</p>
 {/if}
 {#if result?.requested_version}
-  <p class="sheet notice">
-    This link was made with an older version of the generator, so it now shows different courses.
-  </p>
+  <p class="sheet notice">{m.generate.olderVersion}</p>
 {/if}
 
 {#if result}
   <section class="results" aria-live="polite">
     {#if result.courses.length === 0}
-      <p class="sheet notice">
-        No course passed the checks with these boxes and pieces. Try a smaller size, fewer required
-        pieces, or add a box.
-      </p>
+      <p class="sheet notice">{m.generate.noCourse}</p>
     {:else}
-      <div class="tab-row" role="tablist" aria-label="Suggestions">
+      <div class="tab-row" role="tablist" aria-label={m.generate.suggestions}>
         {#each result.courses as c, i (c.code)}
           <button
             role="tab"
             class="pill"
             class:primary={i === chosen}
             aria-selected={i === chosen}
-            onclick={() => (chosen = i)}>Suggestion {i + 1}</button
+            onclick={() => (chosen = i)}>{m.generate.suggestion(i + 1)}</button
           >
         {/each}
       </div>
@@ -231,20 +226,15 @@
       {#if current && view}
         <div class="course-head">
           <div>
-            <p class="kicker">Generated course <span class="code">{current.code}</span></p>
-            <p class="meta">
-              The label is for telling suggestions apart. To come back to this course, keep the
-              link: "Copy link" brings back exactly this course.
-            </p>
+            <p class="kicker">{m.generate.generated} <span class="code">{current.code}</span></p>
+            <p class="meta">{m.generate.labelNote}</p>
           </div>
           <div class="course-actions">
             <button type="button" class="pill" onclick={copyLink}
-              >{copied ? 'Link copied' : 'Copy link'}</button
+              >{copied ? m.generate.copied : m.generate.copy}</button
             >
             {#if current.app_file}
-              <button type="button" class="pill" onclick={download}
-                >Download for the GraviTrax app</button
-              >
+              <button type="button" class="pill" onclick={download}>{m.generate.download}</button>
             {/if}
           </div>
         </div>
@@ -253,13 +243,13 @@
           <div class="bleed"><CourseView data={view} /></div>
 
           <section class="block">
-            <h2>Build it step by step</h2>
+            <h2>{m.generate.buildTitle}</h2>
             <BuildSteps data={view} />
           </section>
         {/key}
 
         <section class="block">
-          <h2>Parts</h2>
+          <h2>{m.generate.parts}</h2>
           <ul class="parts sheet">
             {#each parts as p (p.part)}
               <li><span class="n">{p.n}</span> {p.label}</li>

@@ -1,5 +1,6 @@
 import type { Handle, RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
+import { LANG_COOKIE, pickLang } from '$lib/i18n/lang';
 
 const BASE = env.INTERNAL_API ?? 'http://localhost:8080';
 
@@ -58,5 +59,11 @@ export const handle: Handle = async ({ event, resolve }) => {
     }
     return new Response(upstream.body, { status: upstream.status, headers: out });
   }
-  return resolve(event);
+  event.locals.lang = pickLang(
+    event.cookies.get(LANG_COOKIE),
+    event.request.headers.get('accept-language')
+  );
+  return resolve(event, {
+    transformPageChunk: ({ html }) => html.replace('%lang%', event.locals.lang)
+  });
 };

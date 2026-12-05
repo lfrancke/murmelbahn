@@ -67,3 +67,8 @@ export async function fetchPlaceable(fetcher: typeof fetch): Promise<string[]> {
 export function englishName(set: SetInfo): string {
   return set.names.find((n) => n.language_code === 'en')?.name ?? set.names[0]?.name ?? set.id;
 }
+
+/** The set's name in `lang`, falling back to English and then any name. */
+export function localName(set: SetInfo, lang: 'en' | 'de'): string {
+  return set.names.find((n) => n.language_code === lang)?.name ?? englishName(set);
+}

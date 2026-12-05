@@ -2,10 +2,12 @@ import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { fetchCourseIndex } from '$lib/api';
 import { pieceLabel } from '$lib/scene/names';
+import { t } from '$lib/i18n/messages';
 
-export const load: PageServerLoad = async ({ fetch }) => {
+export const load: PageServerLoad = async ({ fetch, locals }) => {
   const index = await fetchCourseIndex(fetch).catch(() => null);
-  if (!index) throw error(503, 'The course statistics are not available right now.');
+  const m = t(locals.lang);
+  if (!index) throw error(503, m.stats.unavailable);
 
   const courses = index.courses;
   const used = new Map<string, { pieces: number; courses: number }>();
@@ -33,8 +35,8 @@ export const load: PageServerLoad = async ({ fetch }) => {
       .slice(0, 10)
       .map((c) => ({ code: c.code, title: c.title, pieces: c.pieces })),
     seo: {
-      title: 'Statistics',
-      description: 'Which GraviTrax pieces the saved courses use most, and the biggest courses.'
+      title: m.nav.stats,
+      description: m.stats.description
     }
   };
 };

@@ -6,6 +6,9 @@
   import { MARBLE_COLOURS, css } from '$lib/scene/palette';
   import { pieceLabel } from '$lib/scene/names';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
+  import { page } from '$app/state';
+  import { t } from '$lib/i18n/messages';
+  import type { Lang } from '$lib/i18n/lang';
 
   let { data, hero = false }: { data: SceneResponse; hero?: boolean } = $props();
 
@@ -14,10 +17,12 @@
   let playing = $state(false);
   let unavailable = $state(false);
   let hover = $state<HoverInfo | null>(null);
-  const route = $derived(routeSummary(data));
-  const status = $derived(statusText(route));
+  const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
+  const m = $derived(t(lang));
+  const route = $derived(routeSummary(data, lang));
+  const status = $derived(statusText(route, lang));
   const hasMarbles = $derived(route.rollable);
-  const groups = $derived(marbleGroups(data));
+  const groups = $derived(marbleGroups(data, lang));
   let highlighted = $state<number | null>(null);
   let zoomHint = $state(false);
   let zoomHintTimer: ReturnType<typeof setTimeout> | undefined;
@@ -29,8 +34,8 @@
     if (!run) return '';
     return run.steps
       .map((st) => {
-        const t = data.scene.tiles[st.tile];
-        const name = t ? pieceLabel(t.kind) : '?';
+        const tile = data.scene.tiles[st.tile];
+        const name = tile ? pieceLabel(tile.kind, lang) : '?';
         const sides = `${st.entered ?? '·'}→${st.left ?? '·'}`;
         return `#${st.tile} ${name} (${sides})`;
       })
@@ -80,19 +85,19 @@
     class="stage"
     bind:this={host}
     role="img"
-    aria-label={`3D model of the course ${data.title || data.code}. Drag to move it, right-drag to turn, click and scroll or pinch with two fingers to zoom.`}
+    aria-label={m.view.aria(data.title || data.code)}
   ></div>
   {#if debug && !hero}
     <p class="debug-badge">Debug</p>
   {/if}
   {#if view}
     <p class="hint" aria-hidden="true">
-      <span class="fine">Drag to move · right-drag to turn · click, then scroll to zoom</span>
-      <span class="coarse">Two fingers to move and zoom</span>
+      <span class="fine">{m.view.hintFine}</span>
+      <span class="coarse">{m.view.hintCoarse}</span>
     </p>
   {/if}
   {#if zoomHint}
-    <p class="zoom-hint" role="status">Click the model or hold Ctrl to zoom</p>
+    <p class="zoom-hint" role="status">{m.view.zoomHint}</p>
   {/if}
   {#if hover}
     <div class="tip" style:left={`${hover.x}px`} style:top={`${hover.y}px`} role="status">
@@ -102,12 +107,8 @@
           >cell {hover.cell[0]},{hover.cell[1]} · {hover.level} small stackers up · rotation {hover.rotation}</span
         >
       {:else}
-        <strong>{pieceLabel(data.scene.tiles[hover.tile].kind)}</strong>
-        <span
-          >{hover.level === 0
-            ? 'On the ground'
-            : `${hover.level} small ${hover.level === 1 ? 'stacker' : 'stackers'} up`}</span
-        >
+        <strong>{pieceLabel(data.scene.tiles[hover.tile].kind, lang)}</strong>
+        <span>{hover.level === 0 ? m.view.onGround : m.view.up(hover.level)}</span>
       {/if}
     </div>
   {/if}
@@ -116,9 +117,7 @@
       <CoursePlan {data} compact />
     </div>
   {:else if unavailable}
-    <p class="notice">
-      This browser cannot show 3D (WebGL is off). The plan below shows the layout.
-    </p>
+    <p class="notice">{m.view.noWebgl}</p>
   {/if}
   <div class="bar">
     {#if !hero}
@@ -131,27 +130,24 @@
     {#if view}
       <div class="controls">
         {#if hasMarbles}
-          <div class="player" role="group" aria-label="Marble">
+          <div class="player" role="group" aria-label={m.view.marble}>
             <button
               type="button"
               class="play"
-              aria-label={playing ? 'Pause the marble' : 'Roll the marble'}
+              aria-label={playing ? m.view.pauseAria : m.view.rollAria}
               onclick={() => (playing ? view?.pause() : view?.play())}
             >
               <span aria-hidden="true">{playing ? '❚❚' : '▶'}</span>
-              {playing ? 'Pause' : 'Roll'}
+              {playing ? m.view.pause : m.view.roll}
             </button>
-            <button
-              type="button"
-              aria-label="Roll the marble from the start"
-              onclick={() => view?.restart()}
-            >
-              <span aria-hidden="true">↺</span> From start
+            <button type="button" aria-label={m.view.restartAria} onclick={() => view?.restart()}>
+              <span aria-hidden="true">↺</span>
+              {m.view.restart}
             </button>
           </div>
         {/if}
         {#if !hero}
-          <button type="button" onclick={() => view?.resetCamera()}>Reset view</button>
+          <button type="button" onclick={() => view?.resetCamera()}>{m.view.resetView}</button>
         {/if}
       </div>
     {/if}
@@ -160,7 +156,7 @@
 
 {#if !hero && groups.length > 0}
   <section class="marbles" aria-labelledby="marbles-title">
-    <h3 id="marbles-title">Marbles</h3>
+    <h3 id="marbles-title">{m.view.marbles}</h3>
     {#each groups as group (group.title)}
       {#if groups.length > 1}<h4>{group.title}</h4>{/if}
       <ul>
@@ -184,7 +180,7 @@
             </button>
             {#if debug}
               <details class="route-debug">
-                <summary>Route by piece id</summary>
+                <summary>{m.view.routeById}</summary>
                 <p>{routeText(line.index)}</p>
               </details>
             {/if}
@@ -192,7 +188,7 @@
         {/each}
       </ul>
     {/each}
-    <p class="list-hint">Pick a marble to highlight its route in the model.</p>
+    <p class="list-hint">{m.view.listHint}</p>
   </section>
 {/if}
 

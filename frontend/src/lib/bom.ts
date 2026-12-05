@@ -1,5 +1,7 @@
 import type { Bom } from './api';
 import { pieceLabel } from './scene/names';
+import { t } from './i18n/messages';
+import type { Lang } from './i18n/lang';
 
 export interface BomRow {
   label: string;
@@ -49,25 +51,25 @@ function pick(map: Record<string, number>, keep: (kind: string) => boolean) {
 /**
  * The parts list in the groups a builder sorts the box by: track and action
  * pieces, what gives height, plates and layers, rails, walls and balconies.
+ * Rows keep the English product name, which piece pages are addressed by;
+ * pages translate it on display.
  */
-export function bomSections(bom: Bom): BomSection[] {
+export function bomSections(bom: Bom, lang: Lang = 'en'): BomSection[] {
+  const m = t(lang).parts;
   const sections: BomSection[] = [];
   const add = (title: string, r: BomRow[]) => {
     if (r.length) sections.push({ title, rows: r });
   };
-  add(
-    'Track and action pieces',
-    rows(pick(bom.tiles, (k) => !HEIGHT.has(k) && k !== 'DoubleBalcony'))
-  );
-  add('Height', rows(pick(bom.tiles, (k) => HEIGHT.has(k))));
-  add('Plates and layers', rows(bom.layers));
+  add(m.track, rows(pick(bom.tiles, (k) => !HEIGHT.has(k) && k !== 'DoubleBalcony')));
+  add(m.height, rows(pick(bom.tiles, (k) => HEIGHT.has(k))));
+  add(m.plates, rows(bom.layers));
   const straight: BomRow[] = [
     { label: 'Short Rail', count: bom.rails_small },
     { label: 'Medium Rail', count: bom.rails_medium },
     { label: 'Long Rail', count: bom.rails_large }
   ].filter((r) => r.count > 0);
   add(
-    'Rails',
+    m.rails,
     [...straight, ...rows(bom.rails)].sort(
       (a, b) => b.count - a.count || a.label.localeCompare(b.label)
     )
@@ -78,8 +80,8 @@ export function bomSections(bom: Bom): BomSection[] {
   if (bom.balconies > 0) walls.push({ label: 'Balcony', count: bom.balconies });
   const double = bom.tiles.DoubleBalcony ?? 0;
   if (double > 0) walls.push({ label: pieceLabel('DoubleBalcony'), count: double });
-  add('Walls and balconies', walls);
+  add(m.walls, walls);
   if (bom.connectors > 0)
-    add('Connectors', [{ label: 'SkyTrax Connector', count: bom.connectors }]);
+    add(m.connectors, [{ label: 'SkyTrax Connector', count: bom.connectors }]);
   return sections;
 }

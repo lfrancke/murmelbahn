@@ -1,7 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { page } from '$app/state';
+  import { t } from '$lib/i18n/messages';
+  import { LANGS, type Lang } from '$lib/i18n/lang';
   const path = $derived(page.url.pathname);
+  const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
+  const m = $derived(t(lang));
+  const switchHref = (to: Lang) =>
+    `/lang?set=${to}&to=${encodeURIComponent(page.url.pathname + page.url.search)}`;
   // On phones the links fold behind a menu button. Without JavaScript they
   // stay visible, so the menu only folds once the page is running.
   let open = $state(false);
@@ -11,22 +17,22 @@
     void path;
     open = false;
   });
-  const allLinks = [
-    { href: '/courses', label: 'Courses' },
-    { href: '/build', label: 'What can I build?' },
-    { href: '/generate', label: 'Generate' },
-    { href: '/pieces', label: 'Pieces' },
-    { href: '/sets', label: 'Sets' },
-    { href: '/stats', label: 'Statistics' },
-    { href: '/about', label: 'About' }
-  ];
+  const allLinks = $derived([
+    { href: '/courses', label: m.nav.courses },
+    { href: '/build', label: m.nav.build },
+    { href: '/generate', label: m.nav.generate },
+    { href: '/pieces', label: m.nav.pieces },
+    { href: '/sets', label: m.nav.sets },
+    { href: '/stats', label: m.nav.stats },
+    { href: '/about', label: m.nav.about }
+  ]);
   const links = $derived(
     allLinks.filter((l) => l.href !== '/generate' || page.data.generatorEnabled !== false)
   );
 </script>
 
 <header>
-  <nav class="wrap" aria-label="Primary">
+  <nav class="wrap" aria-label={m.nav.primary}>
     <a href="/" class="brand"><span class="marble" aria-hidden="true"></span>Murmelbahn</a>
     {#if running}
       <button
@@ -34,7 +40,7 @@
         class="nav-toggle"
         aria-expanded={open}
         aria-controls="primary-links"
-        onclick={() => (open = !open)}>{open ? 'Close' : 'Menu'}</button
+        onclick={() => (open = !open)}>{open ? m.nav.close : m.nav.menu}</button
       >
     {/if}
     <ul id="primary-links" class:folded={running && !open}>
@@ -45,6 +51,18 @@
           >
         </li>
       {/each}
+      <li class="langs" role="group" aria-label={m.nav.language}>
+        {#each LANGS as l (l)}
+          <a
+            href={switchHref(l)}
+            hreflang={l}
+            lang={l}
+            data-sveltekit-reload
+            data-sveltekit-preload-data="off"
+            aria-current={l === lang ? 'true' : undefined}>{l.toUpperCase()}</a
+          >
+        {/each}
+      </li>
     </ul>
   </nav>
 </header>
@@ -98,6 +116,23 @@
     background: var(--color-paper);
   }
   ul a[aria-current='page'] {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+  .langs {
+    display: flex;
+    margin-left: 0.5rem;
+    border: 1px solid var(--color-line);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .langs a {
+    border-radius: 0;
+    padding: 0 0.7rem;
+    font-weight: 600;
+    font-size: 0.85rem;
+  }
+  .langs a[aria-current='true'] {
     background: var(--color-ink);
     color: var(--color-paper);
   }

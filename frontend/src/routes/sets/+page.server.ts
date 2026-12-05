@@ -1,13 +1,14 @@
 import type { PageServerLoad } from './$types';
-import { fetchSets, englishName } from '$lib/api';
+import { fetchSets, localName } from '$lib/api';
+import { t } from '$lib/i18n/messages';
 import { pieceLabel } from '$lib/scene/names';
 
-export const load: PageServerLoad = async ({ fetch }) => {
+export const load: PageServerLoad = async ({ fetch, locals }) => {
   const raw = await fetchSets(fetch);
   const sets = Object.values(raw)
     .map((s) => ({
       id: s.id,
-      name: englishName(s),
+      name: localName(s, locals.lang),
       pieces: [
         ...Object.entries(s.content)
           .filter(([, count]) => count > 0)
@@ -23,8 +24,8 @@ export const load: PageServerLoad = async ({ fetch }) => {
   return {
     sets,
     seo: {
-      title: 'Sets',
-      description: 'Every GraviTrax set known to the database and the pieces it contains.'
+      title: t(locals.lang).sets.title,
+      description: t(locals.lang).sets.description
     }
   };
 };

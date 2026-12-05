@@ -1,3 +1,4 @@
+import type { Lang } from '$lib/i18n/lang';
 import { pieceLabel } from '$lib/scene/names';
 // A person's GraviTrax parts, kept in the browser. Inventories are sets with
 // a quantity plus corrections per part (lost or extra pieces), stored as a
@@ -197,6 +198,6 @@ export function bestNextSets(
 }
 
 /** Product name of a part. */
-export function partLabel(part: string): string {
-  return pieceLabel(part);
+export function partLabel(part: string, lang: Lang = 'en'): string {
+  return pieceLabel(part, lang);
 }

@@ -1,15 +1,17 @@
 <script lang="ts">
   import { jsonLdScript } from '$lib/jsonld';
-  import { SITE_NAME, DEFAULT_DESCRIPTION, PUBLISHER } from '$lib/seo';
+  import { SITE_NAME, PUBLISHER } from '$lib/seo';
   import { page } from '$app/state';
   import CourseView from '$lib/components/CourseView.svelte';
+  import { t } from '$lib/i18n/messages';
   let { data } = $props();
+  const m = $derived(t(page.data.lang));
   const origin = $derived(page.data.origin as string | undefined);
   const websiteJsonLd = $derived({
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     name: SITE_NAME,
-    description: DEFAULT_DESCRIPTION,
+    description: m.site.defaultDescription,
     url: origin
   });
   const orgJsonLd = $derived({
@@ -29,55 +31,52 @@
 
 <section class="home-hero">
   <div class="pitch">
-    <p class="kicker">Murmelbahn · GraviTrax courses</p>
-    <h1>Every saved course, on your table.</h1>
-    <p class="lead">
-      Type in a course code from the GraviTrax app. You get the course in 3D with the marble
-      rolling, every piece you need, and building instructions step by step.
-    </p>
+    <p class="kicker">{m.home.kicker}</p>
+    <h1>{m.home.title}</h1>
+    <p class="lead">{m.home.lead}</p>
     <form action="/lookup" method="get" role="search" class="lookup">
-      <label for="code" class="sr-only">Course code</label>
+      <label for="code" class="sr-only">{m.home.codeLabel}</label>
       <input
         id="code"
         name="code"
-        placeholder="Course code"
+        placeholder={m.home.codePlaceholder}
         maxlength="12"
         autocapitalize="characters"
         autocomplete="off"
         spellcheck="false"
       />
-      <button type="submit">Show course</button>
+      <button type="submit">{m.home.show}</button>
     </form>
     {#if data.courseCount}
-      <p class="count"><strong>{data.courseCount}</strong> courses saved so far</p>
+      <p class="count"><strong>{data.courseCount}</strong> {m.home.saved}</p>
     {/if}
   </div>
   {#if data.scene}
     <div class="stage">
       <CourseView data={data.scene} hero />
       <p class="caption">
-        <a href={`/course/${data.scene.code}`}>{data.scene.title || data.scene.code}</a>, built from
-        the saved course. Drag to turn it.
+        <a href={`/course/${data.scene.code}`}>{data.scene.title || data.scene.code}</a>,
+        {m.home.caption}
       </p>
     </div>
   {/if}
 </section>
 
-<section class="paths" aria-label="What you can do">
+<section class="paths" aria-label={m.home.pathsLabel}>
   <a href="/build" class="path">
     <span class="path-number">1</span>
-    <h2>Count your boxes</h2>
-    <p>See which saved courses you can build now, and which are a few pieces short.</p>
+    <h2>{m.home.path1Title}</h2>
+    <p>{m.home.path1Text}</p>
   </a>
   <a href={data.scene ? `/course/${data.scene.code}#build` : '/build'} class="path">
     <span class="path-number">2</span>
-    <h2>Build it step by step</h2>
-    <p>Plates first, then each piece in order, with the stackers it stands on.</p>
+    <h2>{m.home.path2Title}</h2>
+    <p>{m.home.path2Text}</p>
   </a>
   <a href="/courses" class="path">
     <span class="path-number">3</span>
-    <h2>Browse the courses</h2>
-    <p>Filter every saved course by size, plates and pieces, and find the ones your boxes build.</p>
+    <h2>{m.home.path3Title}</h2>
+    <p>{m.home.path3Text}</p>
   </a>
 </section>
 

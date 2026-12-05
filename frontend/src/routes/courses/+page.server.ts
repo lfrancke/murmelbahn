@@ -3,10 +3,13 @@ import type { PageServerLoad } from './$types';
 import { fetchCourseIndex } from '$lib/api';
 import { PAGE_SIZE, filterCourses, parseFilter } from '$lib/courses';
 import { piecesInIndex } from '$lib/pieces';
+import { t } from '$lib/i18n/messages';
+import { localPieceName } from '$lib/scene/names';
 
-export const load: PageServerLoad = async ({ fetch, url }) => {
+export const load: PageServerLoad = async ({ fetch, url, locals }) => {
   const index = await fetchCourseIndex(fetch).catch(() => null);
-  if (!index) throw error(503, 'The course list is not available right now.');
+  const m = t(locals.lang);
+  if (!index) throw error(503, m.courses.unavailable);
   const filter = parseFilter(url.searchParams);
   const matching = filterCourses(index.courses, filter);
   const pages = Math.max(1, Math.ceil(matching.length / PAGE_SIZE));
@@ -17,12 +20,13 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     matching: matching.length,
     total: index.courses.length,
     pages,
-    pieces: piecesInIndex(index).map((p) => ({ slug: p.slug, label: p.label })),
+    pieces: piecesInIndex(index)
+      .map((p) => ({ slug: p.slug, label: localPieceName(p.label, locals.lang) }))
+      .sort((a, b) => a.label.localeCompare(b.label, locals.lang)),
     largest: Math.max(0, ...index.courses.map((c) => c.pieces)),
     seo: {
-      title: 'Courses',
-      description:
-        'Browse every saved GraviTrax course: filter by size, plates, pieces and whether you can build it with your boxes.'
+      title: m.nav.courses,
+      description: m.courses.description
     }
   };
 };
