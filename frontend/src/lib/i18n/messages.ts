@@ -124,6 +124,14 @@ const en = {
     stops: 'The marble stops here.',
     stopsAt: (piece: string) => `The marble stops at the ${piece}.`,
     noStart: 'No start piece in this course.',
+    nothingAtStart: 'Nothing is attached to the start, so no marble can leave it.',
+    noFinish: 'This course has no finish.',
+    openEnd: (piece: string) =>
+      `The marble leaves the ${piece} on a side where the course has nothing attached.`,
+    railToNowhere: 'A rail leads to a spot without a piece.',
+    nothingBelow: (piece: string) =>
+      `The marble falls through the ${piece} and nothing is below it.`,
+    marblesCollide: 'Two marbles run into each other and stop. The app stops them too.',
     oneFinishes: 'The marble reaches the finish in our simulation.',
     someFinish: (n: number, total: number) =>
       `${n} of ${total} marbles reach the finish in our simulation.`,
@@ -409,6 +417,11 @@ const en = {
     simComplete: 'Runs to the end in our simulation',
     simPartly: 'Partly runs in our simulation',
     simNot: 'Our simulation cannot follow it yet',
+    simStopsAt: (piece: string) => `Our simulation stops at the ${piece}`,
+    why: 'Why it does not run',
+    whyAny: 'Any reason',
+    whyCourse: 'The course itself',
+    whyModel: 'Our simulation',
     unavailable: 'The course list is not available right now.',
     description: 'Every saved GraviTrax course, filtered by size, plates, pieces and your boxes.'
   }
@@ -547,6 +560,13 @@ const de: Messages = {
     stops: 'Hier bleibt die Kugel stehen.',
     stopsAt: (piece) => `Die Kugel bleibt am Baustein „${piece}“ stehen.`,
     noStart: 'Diese Bahn hat keinen Start.',
+    nothingAtStart: 'Am Start ist nichts angeschlossen, also kann keine Kugel losrollen.',
+    noFinish: 'Diese Bahn hat kein Ziel.',
+    openEnd: (piece) =>
+      `Die Kugel verlässt den Baustein „${piece}“ an einer Seite, an der die Bahn nichts angeschlossen hat.`,
+    railToNowhere: 'Eine Schiene führt an eine Stelle ohne Bauteil.',
+    nothingBelow: (piece) => `Die Kugel fällt durch den Baustein „${piece}“, darunter ist nichts.`,
+    marblesCollide: 'Zwei Kugeln stoßen zusammen und bleiben stehen. In der App ebenso.',
     oneFinishes: 'In unserer Simulation erreicht die Kugel das Ziel.',
     someFinish: (n, total) => `In unserer Simulation erreichen ${n} von ${total} Kugeln das Ziel.`,
     restsIn: (piece) =>
@@ -828,6 +848,11 @@ const de: Messages = {
     simComplete: 'Läuft in unserer Simulation bis zum Ende',
     simPartly: 'Läuft in unserer Simulation teilweise',
     simNot: 'Unsere Simulation kann sie noch nicht verfolgen',
+    simStopsAt: (piece) => `Unsere Simulation bleibt am Baustein „${piece}“ stehen`,
+    why: 'Warum sie nicht durchläuft',
+    whyAny: 'Egal',
+    whyCourse: 'Die Bahn selbst',
+    whyModel: 'Unsere Simulation',
     unavailable: 'Die Liste der Bahnen ist gerade nicht verfügbar.',
     description:
       'Alle gespeicherten GraviTrax-Bahnen, gefiltert nach Größe, Grundplatten, Bauteilen und deinen Kästen.'

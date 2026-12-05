@@ -1,5 +1,6 @@
 import type { Lang } from '$lib/i18n/lang';
 import { pieceLabel } from '$lib/scene/names';
+import type { Verdict } from '$lib/scene/types';
 // A person's GraviTrax parts, kept in the browser. Inventories are sets with
 // a quantity plus corrections per part (lost or extra pieces), stored as a
 // delta against the sets so a fix to a set's contents reaches everyone.
@@ -39,6 +40,8 @@ export interface IndexedCourse {
   complete?: boolean;
   power?: boolean;
   skytrax?: boolean;
+  /** Why the course does not run to the end in the simulation. */
+  verdict?: Verdict;
 }
 
 export interface CourseIndex {

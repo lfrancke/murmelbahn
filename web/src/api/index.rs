@@ -13,7 +13,7 @@ use std::sync::Arc;
 use tracing::warn;
 
 /// Bumped when the shape of the index response changes.
-const INDEX_VERSION: u32 = 2;
+const INDEX_VERSION: u32 = 3;
 
 #[derive(Serialize)]
 struct IndexResponse<'a> {

@@ -12,6 +12,7 @@
 pub mod build;
 pub mod catalogue;
 pub mod flow;
+pub mod verdict;
 
 use crate::app::BillOfMaterials as AppBillOfMaterials;
 use crate::app::course::SavedCourse;

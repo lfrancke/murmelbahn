@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterCourses, filterQuery, parseFilter } from './courses';
+import { filterCourses, filterQuery, parseFilter, simulationLabel } from './courses';
 import type { IndexedCourse } from './inventory';
 
 const course = (o: Partial<IndexedCourse>): IndexedCourse => ({
@@ -12,8 +12,23 @@ const course = (o: Partial<IndexedCourse>): IndexedCourse => ({
 
 const courses = [
   course({ code: 'A', title: 'Big', pieces: 200, plates: 4, complete: true, power: true }),
-  course({ code: 'B', title: 'Small', pieces: 20, plates: 1, parts: { Cascade: 1 } }),
-  course({ code: 'C', title: 'Mid', pieces: 80, plates: 2, skytrax: true, added: '2025-01-01' })
+  course({
+    code: 'B',
+    title: 'Small',
+    pieces: 20,
+    plates: 1,
+    parts: { Cascade: 1 },
+    verdict: { blame: 'course', reason: 'NoStart' }
+  }),
+  course({
+    code: 'C',
+    title: 'Mid',
+    pieces: 80,
+    plates: 2,
+    skytrax: true,
+    added: '2025-01-01',
+    verdict: { blame: 'model', reason: 'NotModelled', piece: 4, kind: 'Splitter' }
+  })
 ];
 
 describe('course filter', () => {
@@ -39,5 +54,20 @@ describe('course filter', () => {
     expect(filterCourses(courses, { ...f, skytrax: 'no' }).map((c) => c.code)).toEqual(['A', 'B']);
     expect(filterCourses(courses, { ...f, piece: 'scoop' }).map((c) => c.code)).toEqual(['B']);
     expect(filterCourses(courses, { ...f, sort: 'newest' })[0].code).toBe('C');
+    expect(filterCourses(courses, { ...f, why: 'course' }).map((c) => c.code)).toEqual(['B']);
+    expect(filterCourses(courses, { ...f, why: 'model' }).map((c) => c.code)).toEqual(['C']);
+    expect(filterQuery({ ...f, why: 'course' })).toBe('?why=course');
+  });
+});
+
+describe('simulation label', () => {
+  it('names the course problem or the piece the simulation stops at', () => {
+    const facts = { marbles: 0, finishing: 0, complete: false };
+    expect(simulationLabel({ ...courses[1], ...facts })?.text).toBe(
+      'No start piece in this course.'
+    );
+    expect(simulationLabel({ ...courses[2], ...facts })?.text).toMatch(
+      /^Our simulation stops at the /
+    );
   });
 });

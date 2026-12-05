@@ -3,6 +3,7 @@ import type { Lang } from '$lib/i18n/lang';
 import type { IndexedCourse } from '$lib/inventory';
 import { pieceSlug } from '$lib/pieces';
 import { pieceLabel } from '$lib/scene/names';
+import { courseReason } from '$lib/scene/route';
 
 /** Filters of the course list, as kept in the address. */
 export interface CourseFilter {
@@ -13,6 +14,8 @@ export interface CourseFilter {
   /** Piece slug, see `pieceSlug`. */
   piece: string;
   complete: boolean;
+  /** Courses that do not run to the end because of the course itself or of the simulation. */
+  why: 'any' | 'course' | 'model';
   power: 'any' | 'yes' | 'no';
   skytrax: 'any' | 'yes' | 'no';
   sort: 'pieces' | 'newest' | 'title' | 'height';
@@ -39,6 +42,10 @@ export function parseFilter(params: URLSearchParams): CourseFilter {
     plates: int(params.get('plates')),
     piece: (params.get('piece') ?? '').slice(0, 80),
     complete: params.get('complete') === '1',
+    why:
+      params.get('why') === 'course' || params.get('why') === 'model'
+        ? (params.get('why') as 'course' | 'model')
+        : 'any',
     power: triState(params.get('power')),
     skytrax: triState(params.get('skytrax')),
     sort: sort === 'newest' || sort === 'title' || sort === 'height' ? sort : 'pieces',
@@ -55,6 +62,7 @@ export function filterQuery(f: CourseFilter, page = f.page): string {
   if (f.plates !== null) p.set('plates', String(f.plates));
   if (f.piece) p.set('piece', f.piece);
   if (f.complete) p.set('complete', '1');
+  if (f.why !== 'any') p.set('why', f.why);
   if (f.power !== 'any') p.set('power', f.power);
   if (f.skytrax !== 'any') p.set('skytrax', f.skytrax);
   if (f.sort !== 'pieces') p.set('sort', f.sort);
@@ -80,6 +88,7 @@ export function filterCourses(courses: IndexedCourse[], f: CourseFilter): Indexe
       (f.plates === null || (c.plates ?? 0) <= f.plates) &&
       (!f.piece || usesPiece(c, f.piece)) &&
       (!f.complete || c.complete === true) &&
+      (f.why === 'any' || c.verdict?.blame === f.why) &&
       matches(f.power, c.power) &&
       matches(f.skytrax, c.skytrax)
   );
@@ -108,5 +117,8 @@ export function simulationLabel(
   if (c.marbles === undefined) return null;
   if (c.complete) return { text: m.simComplete, ok: true };
   if ((c.finishing ?? 0) > 0) return { text: m.simPartly, ok: false };
+  const own = courseReason(c.verdict, lang);
+  if (own) return { text: own, ok: false };
+  if (c.verdict?.kind) return { text: m.simStopsAt(pieceLabel(c.verdict.kind, lang)), ok: false };
   return { text: m.simNot, ok: false };
 }

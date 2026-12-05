@@ -166,7 +166,7 @@ describe('marbleLines', () => {
 describe('statusText', () => {
   it('counts marbles and speaks of the simulation', async () => {
     const { statusText } = await import('./route');
-    const base = { starts: 1, restsIn: null, reason: null, rollable: true };
+    const base = { starts: 1, restsIn: null, reason: null, rollable: true, courseReason: null };
     expect(statusText({ ...base, finished: 2, total: 4 })?.text).toBe(
       '2 of 4 marbles reach the finish in our simulation.'
     );
@@ -178,6 +178,10 @@ describe('statusText', () => {
       text: 'Our simulation loses the marble before the finish: a rail ends here.',
       ok: false
     });
+    const own = 'This course has no finish.';
+    expect(statusText({ ...base, starts: 0, finished: 0, total: 0, courseReason: own })?.text).toBe(
+      own
+    );
   });
 });
 

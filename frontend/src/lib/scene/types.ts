@@ -142,9 +142,37 @@ export interface Marble {
   };
 }
 
+/** Why a course does not run to the end, and whether the course or the simulation is to blame. */
+export interface Verdict {
+  blame: 'course' | 'model';
+  reason:
+    | 'NoStart'
+    | 'NothingAtStart'
+    | 'NoFinish'
+    | 'OpenEnd'
+    | 'RailToNowhere'
+    | 'NothingBelow'
+    | 'Collision'
+    | 'NotModelled'
+    | 'HeightMismatch'
+    | 'TooSlow'
+    | 'NothingAttached'
+    | 'RestBeforeFinish'
+    | 'Loop'
+    | 'Fall'
+    | 'RailEnd'
+    | 'Stops';
+  /** Index in `scene.tiles` of the piece the reason is about. */
+  piece?: number;
+  /** Kind of the piece the reason names. */
+  kind?: string;
+}
+
 export interface SceneResponse {
   code: string;
   title: string;
   scene: Scene;
   marbles: Marble[];
+  /** Set when the course does not run to the end in the simulation. */
+  verdict?: Verdict;
 }

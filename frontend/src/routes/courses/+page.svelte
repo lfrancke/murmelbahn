@@ -32,6 +32,7 @@
   let plates = $state('');
   let piece = $state('');
   let complete = $state(false);
+  let why = $state<CourseFilter['why']>('any');
   let power = $state<'any' | 'yes' | 'no'>('any');
   let skytrax = $state<'any' | 'yes' | 'no'>('any');
   let sort = $state<CourseFilter['sort']>('pieces');
@@ -43,6 +44,7 @@
     plates = f.plates === null ? '' : String(f.plates);
     piece = f.piece;
     complete = f.complete;
+    why = f.why;
     power = f.power;
     skytrax = f.skytrax;
     sort = f.sort;
@@ -65,6 +67,7 @@
       plates: n(plates),
       piece,
       complete,
+      why,
       power,
       skytrax,
       sort,
@@ -226,6 +229,14 @@
             onchange={() => apply()}
           />
           {m.courses.complete}
+        </label>
+        <label class="field">
+          <span>{m.courses.why}</span>
+          <select name="why" bind:value={why} onchange={() => apply()}>
+            <option value="any">{m.courses.whyAny}</option>
+            <option value="course">{m.courses.whyCourse}</option>
+            <option value="model">{m.courses.whyModel}</option>
+          </select>
         </label>
         <fieldset class="tri">
           <legend>{m.courses.power}</legend>

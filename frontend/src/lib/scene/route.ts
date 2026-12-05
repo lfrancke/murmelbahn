@@ -1,7 +1,7 @@
 import { pieceLabel } from './names';
 import { t } from '$lib/i18n/messages';
 import type { Lang } from '$lib/i18n/lang';
-import type { SceneResponse, Stop } from './types';
+import type { SceneResponse, Stop, Verdict } from './types';
 
 export interface RouteSummary {
   /** Marbles that reach a finish, released marbles included. */
@@ -16,6 +16,36 @@ export interface RouteSummary {
   reason: string | null;
   /** At least one marble moves past its start, so there is something to roll. */
   rollable: boolean;
+  /** Why the course does not run to the end, when the course itself is to blame. */
+  courseReason: string | null;
+}
+
+/**
+ * A sentence for a course that cannot run to the end as built, or null when
+ * the verdict blames the simulation.
+ */
+export function courseReason(v: Verdict | undefined, lang: Lang = 'en'): string | null {
+  if (!v || v.blame !== 'course') return null;
+  const m = t(lang).route;
+  const piece = pieceLabel(v.kind ?? '', lang);
+  switch (v.reason) {
+    case 'NoStart':
+      return m.noStart;
+    case 'NothingAtStart':
+      return m.nothingAtStart;
+    case 'NoFinish':
+      return m.noFinish;
+    case 'OpenEnd':
+      return m.openEnd(piece);
+    case 'RailToNowhere':
+      return m.railToNowhere;
+    case 'NothingBelow':
+      return m.nothingBelow(piece);
+    case 'Collision':
+      return m.marblesCollide;
+    default:
+      return null;
+  }
 }
 
 /** A sentence saying why a marble stops, for the course page. */
@@ -71,7 +101,8 @@ export function routeSummary(data: SceneResponse, lang: Lang = 'en'): RouteSumma
             ? t(lang).route.stopsAt(pieceLabel(lastKind(longest) ?? '', lang))
             : null
         : null,
-    rollable: marbles.some((m) => m.run.steps.length > 1)
+    rollable: marbles.some((m) => m.run.steps.length > 1),
+    courseReason: courseReason(data.verdict, lang)
   };
 }
 
@@ -84,6 +115,7 @@ export function statusText(
   lang: Lang = 'en'
 ): { text: string; ok: boolean } | null {
   const m = t(lang).route;
+  if (r.finished === 0 && !r.restsIn && r.courseReason) return { text: r.courseReason, ok: false };
   if (r.starts === 0) return { text: m.noStart, ok: false };
   if (r.finished > 0) {
     const text = r.total === 1 ? m.oneFinishes : m.someFinish(r.finished, r.total);

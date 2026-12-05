@@ -7,6 +7,7 @@ use murmelbahn_lib::app::scene::Scene;
 use murmelbahn_lib::common::CourseCode;
 use murmelbahn_lib::generate::catalogue::Catalogue;
 use murmelbahn_lib::generate::flow::{Board, Outcome, routes};
+use murmelbahn_lib::generate::verdict::{Verdict, verdict};
 use murmelbahn_lib::physical::CourseIndex;
 use serde::Serialize;
 use snafu::{ResultExt, Snafu};
@@ -206,6 +207,9 @@ pub struct CourseFacts {
     pub complete: bool,
     pub power: bool,
     pub skytrax: bool,
+    /// Why the course does not run to the end, for one that does not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<Verdict>,
 }
 
 /// Kinds only Power sets contain.
@@ -222,7 +226,8 @@ const POWER_KINDS: [&str; 7] = [
 impl CourseFacts {
     pub fn of(course: &SavedCourse, added: Option<String>) -> CourseFacts {
         let scene = Scene::from_course(&course.course);
-        let runs = routes(&Board::from_scene(&scene), Catalogue::shared());
+        let board = Board::from_scene(&scene);
+        let runs = routes(&board, Catalogue::shared());
         let kinds: Vec<String> = scene
             .tiles
             .iter()
@@ -264,6 +269,7 @@ impl CourseFacts {
             }),
             power: kinds.iter().any(|k| POWER_KINDS.contains(&k.as_str())),
             skytrax: kinds.iter().any(|k| k.starts_with("Kst")),
+            verdict: verdict(&board, &runs, Catalogue::shared()),
         }
     }
 }

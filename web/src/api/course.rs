@@ -12,6 +12,7 @@ use murmelbahn_lib::app::scene::Scene;
 use murmelbahn_lib::common::CourseCode;
 use murmelbahn_lib::generate::catalogue::Catalogue;
 use murmelbahn_lib::generate::flow::{Board, Run, routes};
+use murmelbahn_lib::generate::verdict::{Verdict, verdict};
 use murmelbahn_lib::gravisheet::GraviSheetOutput;
 use serde::{Deserialize, Serialize};
 use snafu::prelude::*;
@@ -142,6 +143,9 @@ pub struct SceneResponse {
     scene: Scene,
     /// One marble per start. Tile indices refer to `scene.tiles`.
     marbles: Vec<Marble>,
+    /// Why the course does not run to the end, for one that does not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verdict: Option<Verdict>,
 }
 
 #[derive(Serialize)]
@@ -162,7 +166,7 @@ pub async fn course_scene(
     // stale when the scene format or the piece data changes. Browsers
     // revalidate every time and get 304 while both are the same.
     let etag = format!(
-        "\"scene-v{}-{:x}\"",
+        "\"scene-v{}-r2-{:x}\"",
         murmelbahn_lib::app::scene::SCENE_VERSION,
         Catalogue::fingerprint()
     );
@@ -190,7 +194,10 @@ pub async fn course_scene(
         })?
         .course;
     let scene = Scene::from_course(&course);
-    let marbles = routes(&Board::from_scene(&scene), Catalogue::shared())
+    let board = Board::from_scene(&scene);
+    let runs = routes(&board, Catalogue::shared());
+    let verdict = verdict(&board, &runs, Catalogue::shared());
+    let marbles = runs
         .into_iter()
         .map(|(start, run)| Marble { start, run })
         .collect();
@@ -204,6 +211,7 @@ pub async fn course_scene(
             title: course.meta_data().title.clone(),
             scene,
             marbles,
+            verdict,
         }),
     )
         .into_response())
