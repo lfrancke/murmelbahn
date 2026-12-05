@@ -14,6 +14,7 @@ import {
   layerCells,
   levelHeight,
   marblePath,
+  sideDirection,
   worldSide
 } from './geometry';
 import type { Scene, SceneResponse, SceneTile } from './types';
@@ -397,7 +398,7 @@ function addTile(scene: Scene, tile: SceneTile, mats: Materials, batch: Batch): 
     batch.add(cup, grooveMat, at(cx, y + 0.003, cz), false);
   }
 
-  const feature = addMechanism(tile.kind, fam, cx, cz, base, top, high, colour, mats, batch);
+  const feature = addMechanism(tile, fam, cx, cz, base, top, high, colour, mats, batch);
   return Math.max(top, feature - base);
 }
 
@@ -406,7 +407,7 @@ function addTile(scene: Scene, tile: SceneTile, mats: Materials, batch: Batch): 
  * height of its top.
  */
 function addMechanism(
-  kind: string,
+  tile: SceneTile,
   fam: string,
   x: number,
   z: number,
@@ -422,6 +423,40 @@ function addMechanism(
   const put = (geo: THREE.BufferGeometry, m: THREE.Material, dy = 0) =>
     batch.add(geo, m, at(x, y + dy, z));
   const y = base + top;
+  const kind = tile.kind;
+
+  if (kind === 'Cascade') {
+    // A lift arm on a post: the scoop at the low end takes the marble in at
+    // local side 0, the arm swings it up and releases it over side 3, and two
+    // counterweight marbles sit in a cup at the other end.
+    const [ix, iz] = sideDirection(worldSide(0, tile.rotation));
+    const angle = Math.atan2(iz, ix);
+    const pivot = 1.9;
+    const post = new THREE.BoxGeometry(0.35, pivot, 0.35);
+    post.translate(0, pivot / 2, 0);
+    const beam = new THREE.BoxGeometry(3.4, 0.18, 0.32);
+    beam.rotateZ(-0.45);
+    beam.translate(0, pivot, 0);
+    const scoop = new THREE.CylinderGeometry(0.55, 0.35, 0.4, 16);
+    scoop.translate(1.55, pivot - 0.75, 0);
+    const weight = new THREE.CylinderGeometry(0.5, 0.42, 0.45, 16);
+    weight.translate(-1.55, pivot + 0.8, 0);
+    const marbleA = new THREE.SphereGeometry(0.28, 14, 10);
+    marbleA.translate(-1.68, pivot + 1.18, 0.12);
+    const marbleB = new THREE.SphereGeometry(0.28, 14, 10);
+    marbleB.translate(-1.42, pivot + 1.18, -0.12);
+    const m = new THREE.Matrix4()
+      .makeTranslation(x, y, z)
+      .multiply(new THREE.Matrix4().makeRotationY(-angle));
+    batch.add(post, dark, m);
+    batch.add(beam, mat, m);
+    batch.add(scoop, mat, m);
+    batch.add(weight, mat, m);
+    const glass = mats.standard(0xdfe8ee, { roughness: 0.1, metalness: 0.1 });
+    batch.add(marbleA, glass, m);
+    batch.add(marbleB, glass, m);
+    return y + pivot + 1.5;
+  }
   // Open shapes need both faces drawn, or the near wall disappears and only
   // the inside of the far wall shows.
   const shell = mats.standard(lighten(colour, 0.25), { roughness: 0.35, side: THREE.DoubleSide });
@@ -486,7 +521,7 @@ function addMechanism(
     }
     return y + 0.5;
   }
-  if (/^(Catch|Drop|Cascade|ThreeEntranceFunnel|Funnel|KstMultiCatch|KstGtDrop)/.test(kind)) {
+  if (/^(Catch|Drop|ThreeEntranceFunnel|Funnel|KstMultiCatch|KstGtDrop)/.test(kind)) {
     vessel(1.25, 0.45, 0.9, false);
     return y + 0.9;
   }
