@@ -227,5 +227,6 @@ fn reason_name(stop: &Stop) -> &'static str {
         Stop::Fall => "fall with nothing below",
         Stop::Loop => "loop",
         Stop::RestBeforeFinish { .. } => "rest before an unreached finish",
+        Stop::Collision { .. } => "collision with another marble",
     }
 }

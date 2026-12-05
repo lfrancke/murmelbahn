@@ -116,7 +116,8 @@ export type Stop =
   | { reason: 'NothingAttached'; side: number }
   | { reason: 'HeightMismatch'; side: number }
   | { reason: 'TooSlow'; side: number }
-  | { reason: 'RestBeforeFinish'; kind: string };
+  | { reason: 'RestBeforeFinish'; kind: string }
+  | { reason: 'Collision'; with: number };
 
 export interface Marble {
   start: number;

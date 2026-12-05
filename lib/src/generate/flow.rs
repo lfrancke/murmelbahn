@@ -295,6 +295,12 @@ pub enum Stop {
     RestBeforeFinish {
         kind: TileKind,
     },
+    /// Ran into marble `with` (its position in the list [`routes`]
+    /// returns) and stopped. Two marbles meeting head on both stop, as in the
+    /// app.
+    Collision {
+        with: usize,
+    },
 }
 
 /// Tile kinds where a course is meant to end.
@@ -1147,6 +1153,8 @@ fn simulate(
         })
         .collect();
     let mut ended = Vec::new();
+    let mut resting: Vec<Resting> = Vec::new();
+    let mut revivals = 0;
     while let Some(pos) = (0..active.len())
         .min_by(|&a, &b| active[a].1.marble.time.total_cmp(&active[b].1.marble.time))
     {
@@ -1157,10 +1165,23 @@ fn simulate(
         if running.after.as_ref().is_some_and(|a| *a != now) {
             running.marble.seen.clear();
         }
+        let from = running.marble.current;
         let advance = running.marble.step(board, cat, states);
         running.after = Some(sorted_states(states));
-        let Advance::Done(mut run) = advance else {
-            continue;
+        let mut run = match advance {
+            Advance::Moved => {
+                collide(
+                    board,
+                    &mut active,
+                    pos,
+                    from,
+                    &mut ended,
+                    &mut resting,
+                    &mut revivals,
+                );
+                continue;
+            }
+            Advance::Done(run) => run,
         };
         let (id, m) = active.swap_remove(pos);
         let time = m.marble.time;
@@ -1204,6 +1225,9 @@ fn simulate(
                 None => {}
             }
         }
+        if let Some(r) = resting_marble(board, cat, states, id, m.marble, &run) {
+            resting.push(r);
+        }
         ended.push(Ended {
             id,
             start: m.start,
@@ -1214,6 +1238,267 @@ fn simulate(
         });
     }
     ended
+}
+
+/// Slack when comparing the rough times of two marbles, in seconds.
+const MEET_TOLERANCE: f32 = 0.01;
+
+/// Most marbles one course may push back into motion, so marbles pushing
+/// each other back and forth cannot go on forever.
+const MAX_REVIVALS: usize = 64;
+
+/// A stopped marble that a later marble can push on.
+struct Resting {
+    id: usize,
+    tile: usize,
+    /// World side it came into `tile` through.
+    entered: Option<u8>,
+    /// It lies in a cup, such as a catch, that any arriving marble reaches;
+    /// otherwise only a marble coming the same way along its groove hits it.
+    cup: bool,
+    /// Its state in `tile`, ready to move on through `marble.out`.
+    marble: Marble,
+}
+
+/// The [`Resting`] form of a marble that stopped with `run`, when another
+/// marble could set it going again: one too slow to climb on, which still
+/// has its way out, or one resting in a cup that lets marbles out, such as a
+/// catch.
+fn resting_marble(
+    board: &Board,
+    cat: &Catalogue,
+    states: &HashMap<usize, i32>,
+    id: usize,
+    mut marble: Marble,
+    run: &Run,
+) -> Option<Resting> {
+    let last = run.steps.last()?;
+    match (&run.stop, run.outcome) {
+        (Some(Stop::TooSlow { .. }), _) => Some(Resting {
+            id,
+            tile: marble.current,
+            entered: marble.entered,
+            cup: false,
+            marble,
+        }),
+        (None, Outcome::Rest) if !run.spent => {
+            let tile = last.tile;
+            let kind = &board.tiles[tile].kind;
+            let state = states
+                .get(&tile)
+                .copied()
+                .unwrap_or_else(|| start_state(cat, kind));
+            let to = cat.get(kind)?.next(Port::Middle, state).first()?.to;
+            marble.current = tile;
+            marble.entered = last.entered;
+            marble.out = to;
+            marble.lifted = None;
+            marble.inside = None;
+            Some(Resting {
+                id,
+                tile,
+                entered: last.entered,
+                cup: true,
+                marble,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Ends marble `id` where it stands with a collision with `with`.
+fn stop_in_collision(id: usize, m: Running, with: usize, time: f32, ended: &mut Vec<Ended>) {
+    let mut steps = m.marble.steps;
+    if let Some(last) = steps.last_mut() {
+        if last.tile == m.marble.current {
+            last.left = None;
+            last.flight = false;
+        }
+    }
+    if steps.last().is_none_or(|s| s.tile != m.marble.current) {
+        steps.push(Step {
+            tile: m.marble.current,
+            entered: m.marble.entered,
+            left: None,
+            flight: false,
+            time: rounded(m.marble.time),
+        });
+    }
+    ended.push(Ended {
+        id,
+        start: m.start,
+        sequence: m.sequence,
+        parent: m.parent,
+        run: Run::ended(Outcome::Lost, steps, Some(Stop::Collision { with })),
+        time,
+    });
+}
+
+/// Checks the marble at `active[pos]`, which just moved from tile `from` into
+/// its current tile, against the other marbles on the course.
+///
+/// Two marbles on one tile or rail at the same time going opposite ways
+/// collide and both stop, as in the app. The two other rules are
+/// assumptions the app has not confirmed: a marble catching up with a slower
+/// one on the same groove hands it its speed and stops, and a marble running
+/// into a stopped one that can move on (see [`resting_marble`]) sets it going
+/// with its speed and stops in its place.
+fn collide(
+    board: &Board,
+    active: &mut Vec<(usize, Running)>,
+    pos: usize,
+    from: usize,
+    ended: &mut Vec<Ended>,
+    resting: &mut Vec<Resting>,
+    revivals: &mut usize,
+) {
+    let x_id = active[pos].0;
+    let x = &active[pos].1.marble;
+    let (b, t1, into_b, energy) = (x.current, x.time, x.entered, x.energy);
+    let left_from = x
+        .steps
+        .last()
+        .filter(|s| s.tile == from && !s.flight)
+        .and_then(|s| s.left);
+    let out_side = |m: &Marble| match m.out {
+        Port::Side(s) => Some(world_side(s, board.tiles[m.current].rotation)),
+        _ => None,
+    };
+
+    // Head on: the other marble is on the tile this one just crossed, coming
+    // in from where this one left, or on the tile this one entered, about to
+    // leave towards where this one came from.
+    let head_on = active
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != pos)
+        .filter(|(_, (_, y))| y.marble.time <= t1 + MEET_TOLERANCE)
+        .filter(|(_, (_, y))| {
+            let y = &y.marble;
+            (left_from.is_some() && y.current == from && y.entered == left_from)
+                || (into_b.is_some() && y.current == b && out_side(y) == into_b)
+        })
+        .min_by_key(|(_, (id, _))| *id)
+        .map(|(i, (id, _))| (i, *id));
+    if let Some((y_pos, y_id)) = head_on {
+        let y_time = active[y_pos].1.marble.time;
+        let met_on_from = active[y_pos].1.marble.current == from;
+        let (first, second) = if y_pos > pos {
+            (y_pos, pos)
+        } else {
+            (pos, y_pos)
+        };
+        let a = active.swap_remove(first);
+        let b_ = active.swap_remove(second);
+        let ((_, mut xm), (_, ym)) = if a.0 == x_id { (a, b_) } else { (b_, a) };
+        if met_on_from {
+            // This marble stops on the tile it was leaving.
+            xm.marble.current = from;
+            if let Some(last) = xm.marble.steps.last() {
+                xm.marble.entered = last.entered;
+            }
+        }
+        stop_in_collision(x_id, xm, y_id, t1, ended);
+        stop_in_collision(y_id, ym, x_id, y_time, ended);
+        return;
+    }
+
+    // A stopped marble in the way is pushed on.
+    if *revivals < MAX_REVIVALS {
+        let pushed = resting
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.tile == b && (r.cup || (into_b.is_some() && r.entered == into_b)))
+            .filter(|(_, r)| {
+                ended
+                    .iter()
+                    .any(|e| e.id == r.id && e.time <= t1 + MEET_TOLERANCE)
+            })
+            .min_by_key(|(_, r)| r.id)
+            .map(|(i, _)| i);
+        if let Some(i) = pushed {
+            *revivals += 1;
+            let r = resting.swap_remove(i);
+            let k = ended
+                .iter()
+                .position(|e| e.id == r.id)
+                .expect("a resting marble has ended");
+            let e = ended.remove(k);
+            let mut marble = r.marble;
+            let mut steps = e.run.steps;
+            steps.pop();
+            marble.steps = steps;
+            marble.energy = energy;
+            marble.time = t1;
+            marble.seen.clear();
+            active.push((
+                r.id,
+                Running {
+                    marble,
+                    after: None,
+                    start: e.start,
+                    sequence: e.sequence,
+                    parent: e.parent,
+                },
+            ));
+            let (_, xm) = active.swap_remove(pos);
+            park(x_id, xm, r.id, t1, ended, resting);
+            return;
+        }
+    }
+
+    // Catching up with a slower marble on the same groove.
+    let ahead = active
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != pos)
+        .filter(|(_, (_, y))| {
+            let y = &y.marble;
+            into_b.is_some()
+                && y.current == b
+                && y.entered == into_b
+                && y.time <= t1 + MEET_TOLERANCE
+                && y.energy < energy
+        })
+        .min_by_key(|(_, (id, _))| *id)
+        .map(|(i, (id, _))| (i, *id));
+    if let Some((y_pos, y_id)) = ahead {
+        active[y_pos].1.marble.energy = energy;
+        let (_, xm) = active.swap_remove(pos);
+        park(x_id, xm, y_id, t1, ended, resting);
+    }
+}
+
+/// Stops marble `id` after it handed its speed to `with`, keeping it ready to
+/// be pushed on itself.
+fn park(
+    id: usize,
+    m: Running,
+    with: usize,
+    time: f32,
+    ended: &mut Vec<Ended>,
+    resting: &mut Vec<Resting>,
+) {
+    let marble = Marble {
+        energy: m.marble.energy,
+        inside: m.marble.inside,
+        steps: Vec::new(),
+        current: m.marble.current,
+        out: m.marble.out,
+        entered: m.marble.entered,
+        lifted: m.marble.lifted,
+        seen: HashSet::new(),
+        moves: m.marble.moves,
+        time: m.marble.time,
+    };
+    resting.push(Resting {
+        id,
+        tile: marble.current,
+        entered: marble.entered,
+        cup: false,
+        marble,
+    });
+    stop_in_collision(id, m, with, time, ended);
 }
 
 /// The marbles one start sends off, sharing the switch positions in
@@ -1379,6 +1664,11 @@ fn order_runs(mut ended: Vec<Ended>) -> Vec<(usize, Run)> {
             let mut run = e.run;
             run.sequence = e.sequence;
             run.released_by = e.parent.map(|p| position[&p]);
+            if let Some(Stop::Collision { with }) = &mut run.stop {
+                if let Some(p) = position.get(with) {
+                    *with = *p;
+                }
+            }
             (e.start, run)
         })
         .collect()
@@ -1958,5 +2248,148 @@ mod tests {
         assert_eq!(run.outcome, Outcome::Finished);
         assert!(run.steps[0].flight);
         assert_eq!(run.steps.last().map(|s| s.tile), Some(1));
+    }
+
+    /// A starter sends two marbles round a ring of curves in opposite
+    /// directions; they meet head on in the curve at the far end.
+    #[test]
+    fn marbles_meeting_head_on_both_stop() {
+        let b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 10),
+            tile(TileKind::Curve, (0, -1), 2, 10),
+            tile(TileKind::Curve, (1, 0), 5, 10),
+            tile(TileKind::Curve, (1, -1), 3, 10),
+        ]);
+        let runs = routes(&b, Catalogue::shared());
+        assert_eq!(runs.len(), 2);
+        for (i, (_, run)) in runs.iter().enumerate() {
+            assert_eq!(
+                run.stop,
+                Some(Stop::Collision { with: 1 - i }),
+                "marble {i}: {:?}",
+                run.steps
+            );
+            assert_eq!(run.steps.last().map(|s| s.tile), Some(3));
+            assert_eq!(run.steps.last().and_then(|s| s.left), None);
+        }
+    }
+
+    fn running(id_tile: usize, entered: Option<u8>, energy: f32, time: f32) -> Running {
+        let mut marble = Marble::new(id_tile, Port::Side(0), energy, time);
+        marble.entered = entered;
+        Running {
+            marble,
+            after: None,
+            start: 0,
+            sequence: 0,
+            parent: None,
+        }
+    }
+
+    #[test]
+    fn a_faster_marble_hands_its_speed_to_the_slower_one_ahead() {
+        let b = board(vec![
+            tile(TileKind::Curve, (0, 0), 0, 0),
+            tile(TileKind::Curve, (1, 0), 0, 0),
+        ]);
+        let mut ahead = running(1, Some(5), 0.2, 0.9);
+        ahead.marble.steps.push(Step {
+            tile: 0,
+            entered: None,
+            left: Some(2),
+            flight: false,
+            time: 0.5,
+        });
+        let mut behind = running(1, Some(5), 1.5, 1.0);
+        behind.marble.steps.push(Step {
+            tile: 0,
+            entered: None,
+            left: Some(2),
+            flight: false,
+            time: 0.8,
+        });
+        let mut active = vec![(0, ahead), (1, behind)];
+        let (mut ended, mut resting, mut revivals) = (Vec::new(), Vec::new(), 0);
+        collide(
+            &b,
+            &mut active,
+            1,
+            0,
+            &mut ended,
+            &mut resting,
+            &mut revivals,
+        );
+        assert_eq!(active.len(), 1);
+        assert_eq!(active[0].0, 0);
+        assert_eq!(active[0].1.marble.energy, 1.5);
+        assert_eq!(ended.len(), 1);
+        assert_eq!(ended[0].run.stop, Some(Stop::Collision { with: 0 }));
+        assert_eq!(
+            resting.len(),
+            1,
+            "the stopped marble can be pushed on itself"
+        );
+    }
+
+    #[test]
+    fn a_marble_pushes_a_stopped_one_on() {
+        let b = board(vec![
+            tile(TileKind::Curve, (0, 0), 0, 0),
+            tile(TileKind::Curve, (1, 0), 0, 0),
+        ]);
+        // Marble 0 stopped in tile 1, too slow to climb on.
+        let stuck = Marble::new(1, Port::Side(0), 0.0, 0.5);
+        let steps = vec![Step {
+            tile: 1,
+            entered: Some(5),
+            left: Some(0),
+            flight: false,
+            time: 0.5,
+        }];
+        let mut resting = vec![Resting {
+            id: 0,
+            tile: 1,
+            entered: Some(5),
+            cup: false,
+            marble: Marble {
+                entered: Some(5),
+                ..stuck
+            },
+        }];
+        let mut ended = vec![Ended {
+            id: 0,
+            start: 0,
+            sequence: 0,
+            parent: None,
+            run: Run::ended(Outcome::Lost, steps, Some(Stop::TooSlow { side: 0 })),
+            time: 0.5,
+        }];
+        let mut arriving = running(1, Some(5), 1.0, 1.0);
+        arriving.marble.steps.push(Step {
+            tile: 0,
+            entered: None,
+            left: Some(2),
+            flight: false,
+            time: 0.7,
+        });
+        let mut active = vec![(1, arriving)];
+        let mut revivals = 0;
+        collide(
+            &b,
+            &mut active,
+            0,
+            0,
+            &mut ended,
+            &mut resting,
+            &mut revivals,
+        );
+        assert_eq!(active.len(), 1);
+        assert_eq!(active[0].0, 0, "the stopped marble moves again");
+        assert_eq!(active[0].1.marble.energy, 1.0);
+        assert!(active[0].1.marble.steps.is_empty());
+        assert_eq!(ended.len(), 1);
+        assert_eq!(ended[0].id, 1);
+        assert_eq!(ended[0].run.stop, Some(Stop::Collision { with: 0 }));
+        assert_eq!(revivals, 1);
     }
 }
