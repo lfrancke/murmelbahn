@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use crate::app::course::CourseSaveDataVersion;
 use crate::app::course::HexVector;
 
-#[derive(Clone, Debug, Deserialize, Eq, DekuRead, Hash, JsonSchema, PartialEq, Serialize)]
+#[derive(
+    Clone, Debug, Deserialize, Eq, DekuRead, DekuWrite, Hash, JsonSchema, PartialEq, Serialize,
+)]
 #[deku(id_type = "u32")]
 pub enum LayerKind {
     #[deku(id = "0")]
@@ -26,7 +28,9 @@ pub enum LayerKind {
     Unknown(u32),
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, DekuRead, Hash, JsonSchema, PartialEq, Serialize)]
+#[derive(
+    Clone, Debug, Deserialize, Eq, DekuRead, DekuWrite, Hash, JsonSchema, PartialEq, Serialize,
+)]
 #[deku(id_type = "u32")]
 pub enum TileKind {
     #[deku(id = "0")]
@@ -289,7 +293,7 @@ pub enum TileKind {
     Unknown(u32),
 }
 
-#[derive(Debug, DekuRead, Serialize)]
+#[derive(Debug, DekuRead, DekuWrite, Serialize)]
 #[deku(id_type = "u32")]
 pub enum PowerSignalMode {
     Off = 0,
@@ -299,7 +303,7 @@ pub enum PowerSignalMode {
     Automatic = 4,
 }
 
-#[derive(Debug, DekuRead, Serialize)]
+#[derive(Debug, DekuRead, DekuWrite, Serialize)]
 #[deku(id_type = "u32")]
 pub enum LightStoneColorMode {
     Off = 0,

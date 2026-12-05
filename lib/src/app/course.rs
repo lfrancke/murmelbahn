@@ -17,7 +17,7 @@ pub enum Error {
     IoError { path: PathBuf, source: io::Error },
 }
 
-#[derive(Clone, Debug, DekuRead, Serialize)]
+#[derive(Clone, Debug, DekuRead, DekuWrite, Serialize)]
 #[deku(id_type = "u32")]
 pub enum CourseKind {
     None = 0,
@@ -33,7 +33,7 @@ pub enum CourseKind {
     PowerEditorial = 10,
 }
 
-#[derive(Clone, Debug, DekuRead, Serialize)]
+#[derive(Clone, Debug, DekuRead, DekuWrite, Serialize)]
 #[deku(id_type = "u32")]
 pub enum ObjectiveKind {
     #[deku(id = "0")]
@@ -46,7 +46,7 @@ pub enum ObjectiveKind {
     Unknown(u32),
 }
 
-#[derive(Debug, DekuRead, Serialize)]
+#[derive(Debug, DekuRead, DekuWrite, Serialize)]
 #[deku(id_type = "u32")]
 pub enum CourseElementGeneration {
     #[deku(id = "0")]
@@ -269,7 +269,7 @@ impl SaveDataHeader {
 }
 
 // Copy needed for deku magic
-#[derive(Clone, Copy, Debug, DekuRead, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, DekuRead, DekuWrite, PartialEq, Serialize)]
 #[deku(id_type = "u32")]
 pub enum CourseSaveDataVersion {
     InitialLaunch = 100101,

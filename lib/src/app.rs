@@ -13,6 +13,7 @@ pub mod rail;
 mod rail_geometry;
 pub mod skytrax;
 pub mod wall;
+pub mod write;
 pub mod ziplineadded2019;
 
 pub use bom::BillOfMaterials;
