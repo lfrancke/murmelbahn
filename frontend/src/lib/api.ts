@@ -1,5 +1,6 @@
 import { env } from '$env/dynamic/private';
 import type { SceneResponse } from '$lib/scene/types';
+import type { CourseIndex } from '$lib/inventory';
 
 const BASE = env.INTERNAL_API ?? 'http://localhost:8080';
 
@@ -60,6 +61,10 @@ export function fetchScene(code: string, fetcher: typeof fetch) {
 
 export function fetchBom(code: string, fetcher: typeof fetch) {
   return getJson<Bom>(`/api/course/${encodeURIComponent(code)}/bom`, fetcher);
+}
+
+export function fetchCourseIndex(fetcher: typeof fetch) {
+  return getJson<CourseIndex>('/api/courses/index', fetcher);
 }
 
 export async function fetchSets(fetcher: typeof fetch): Promise<SetList> {

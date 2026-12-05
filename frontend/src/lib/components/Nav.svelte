@@ -4,6 +4,7 @@
   const links = [
     { href: '/build', label: 'What can I build?' },
     { href: '/sets', label: 'Sets' },
+    { href: '/stats', label: 'Statistics' },
     { href: '/about', label: 'About' }
   ];
 </script>

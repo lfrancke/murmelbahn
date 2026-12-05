@@ -5,7 +5,7 @@ const CACHE_HEADERS = {
   'Cache-Control': 'public, max-age=3600'
 };
 
-const PATHS = ['/', '/build', '/sets', '/about'];
+const PATHS = ['/', '/build', '/sets', '/stats', '/about'];
 
 export const GET: RequestHandler = ({ url }) => {
   const entries = PATHS.map(
