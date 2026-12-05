@@ -41,18 +41,18 @@ pub struct CatchEntry {
     pub to: u8,
 }
 
-/// A throw over a piece: entered through local side `from`, the marble flies
-/// out over local side `to` and lands between `min_cells` and `max_cells`
-/// cells away, in a piece whose level lies between `min_rise` and `max_rise`
-/// small stackers above the thrower's.
+/// A throw over a piece: entered through local side `from`, the marble is
+/// thrown out over local side `to` at `speed` world units per second,
+/// `angle` degrees above the horizontal, from `height` world units above the
+/// thrower's underside, and flies under gravity until it comes down on a
+/// piece.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Throw {
     pub from: u8,
     pub to: u8,
-    pub min_cells: u32,
-    pub max_cells: u32,
-    pub min_rise: i32,
-    pub max_rise: i32,
+    pub speed: f32,
+    pub angle: f32,
+    pub height: f32,
 }
 
 /// An exit that throws the marble up into a neighbour whose entry is up to

@@ -810,7 +810,7 @@ impl Marble {
                 return Advance::Done(run);
             }
             states.insert(idx, THROWN);
-            let Some((landing, cells)) = thrown(board, cat, idx, side, throw, states) else {
+            let Some((landing, cells, mat)) = thrown(board, cat, idx, side, throw, states) else {
                 return Advance::Done(Run::ended(
                     Outcome::Lost,
                     steps,
@@ -830,11 +830,20 @@ impl Marble {
                 }
                 Landing::Through(target, to) => {
                     current = target;
-                    entered = None;
                     out = to;
                     lifted = None;
                     inside = None;
-                    energy = physics.caught;
+                    match mat {
+                        Some((drop, along)) => {
+                            entered = Some((side + 3) % 6);
+                            bounce = Some(drop);
+                            energy = along;
+                        }
+                        None => {
+                            entered = None;
+                            energy = physics.caught;
+                        }
+                    }
                     moved!(len + cells as f32 * CELL_RADIUS * 3f32.sqrt());
                 }
             }
@@ -1024,9 +1033,20 @@ const THROWN: i32 = 1;
 /// State a one-shot launcher, such as a jumper's spring, keeps once spent.
 const SPRUNG: i32 = 1;
 
+/// Gravity in world units per second squared. Speeds in the catalogue are
+/// in world units per second, and a speed `v` is worth `v * v / (2 *
+/// GRAVITY)` of energy, which is measured as a height.
+const GRAVITY: f32 = 9.81;
+
+/// Most cells a thrown marble is followed before it counts as lost.
+const MAX_THROW_CELLS: u32 = 16;
+
 /// Where a catapult at `from` throwing towards world `side` lands its marble:
-/// the nearest piece within the throw's range of cells that takes marbles
-/// from above. Returns the landing and the number of cells flown.
+/// the first cell along the throw where the arc comes down on a piece that
+/// takes marbles from above, or on a trampoline. Returns the landing, the
+/// number of cells flown and, on a trampoline, how far the marble dropped
+/// onto the mat together with the energy of its speed along the ground.
+#[allow(clippy::type_complexity)]
 fn thrown(
     board: &Board,
     cat: &Catalogue,
@@ -1034,35 +1054,62 @@ fn thrown(
     side: u8,
     throw: &Throw,
     states: &mut HashMap<usize, i32>,
-) -> Option<(Landing, u32)> {
+) -> Option<(Landing, u32, Option<(f32, f32)>)> {
     let origin = &board.tiles[from];
     let back = (side + 3) % 6;
+    let angle = throw.angle.to_radians();
+    let energy = |v: f32| v * v / (2.0 * GRAVITY);
+    let (along, up) = (
+        energy(throw.speed * angle.cos()),
+        energy(throw.speed * angle.sin()),
+    );
+    let apex = origin.height as f32 * SMALL_STACKER_HEIGHT + throw.height + up;
+    let pitch = CELL_RADIUS * 3f32.sqrt();
     let mut cell = origin.cell;
-    for k in 1..=throw.max_cells {
+    for k in 1..=MAX_THROW_CELLS {
         cell = neighbour(cell, side);
-        if k < throw.min_cells {
-            continue;
-        }
+        let (near, far) = (
+            k as f32 * pitch - pitch / 2.0,
+            k as f32 * pitch + pitch / 2.0,
+        );
         let target = board
             .tiles_at(cell)
-            .filter(|(_, n)| {
-                let rise = n.height - origin.height;
-                (throw.min_rise..=throw.max_rise).contains(&rise)
+            .filter_map(|(i, n)| {
+                let spec = cat.get(&n.kind)?;
+                let takes = spec.trampoline.is_some()
+                    || !spec.catches.is_empty()
+                    || !spec.releases.is_empty()
+                    || spec.transitions.iter().any(|t| t.from == Port::Middle);
+                if !takes {
+                    return None;
+                }
+                let lowest = match &spec.trampoline {
+                    Some(t) => t.mat,
+                    None => spec
+                        .exits
+                        .iter()
+                        .map(|e| e.height)
+                        .reduce(f32::min)
+                        .unwrap_or(0.0),
+                };
+                let groove = n.height as f32 * SMALL_STACKER_HEIGHT + lowest;
+                if groove >= apex - STEP_TOLERANCE {
+                    return None;
+                }
+                let range = 2.0 * along.sqrt() * (up.sqrt() + (apex - groove).sqrt());
+                (near..=far).contains(&range).then_some((i, n, groove))
             })
-            .filter(|(_, n)| {
-                cat.get(&n.kind).is_some_and(|s| {
-                    !s.catches.is_empty()
-                        || !s.releases.is_empty()
-                        || s.transitions.iter().any(|t| t.from == Port::Middle)
-                })
-            })
-            .max_by_key(|(_, n)| n.height);
-        let Some((i, n)) = target else {
+            .max_by(|a, b| a.2.total_cmp(&b.2));
+        let Some((i, n, groove)) = target else {
             continue;
         };
         let spec = cat.get(&n.kind)?;
+        if spec.trampoline.is_some() {
+            let to = trampoline_out(spec, n, side);
+            return Some((Landing::Through(i, to), k, Some((apex - groove, along))));
+        }
         if !spec.releases.is_empty() {
-            return Some((Landing::Release(i), k));
+            return Some((Landing::Release(i), k, None));
         }
         let state = states
             .get(&i)
@@ -1072,7 +1119,7 @@ fn thrown(
             if let Some((_, next)) = t.switch {
                 states.insert(i, next);
             }
-            return Some((Landing::Through(i, t.to), k));
+            return Some((Landing::Through(i, t.to), k, None));
         }
         let local = local_side(back, n.rotation);
         let catch = spec
@@ -1080,7 +1127,7 @@ fn thrown(
             .iter()
             .find(|c| c.side == local)
             .or_else(|| spec.catches.first())?;
-        return Some((Landing::Through(i, Port::Side(catch.to)), k));
+        return Some((Landing::Through(i, Port::Side(catch.to)), k, None));
     }
     None
 }
@@ -2067,13 +2114,13 @@ mod tests {
     }
 
     fn catapult_board() -> Board {
-        // The catapult throws over its back, two cells on, into a catch four
+        // The catapult throws over its back, three cells on, into a catch four
         // small stackers up that lets the marble out towards a goal.
         board(vec![
             tile(TileKind::Starter, (0, 0), 0, 1),
             tile(TileKind::Catapult, (0, -1), 3, 0),
-            tile(TileKind::Catch, (0, -3), 0, 4),
-            tile(TileKind::GoalRail, (0, -4), 3, 4),
+            tile(TileKind::Catch, (0, -4), 0, 4),
+            tile(TileKind::GoalRail, (0, -5), 3, 4),
         ])
     }
 
