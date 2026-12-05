@@ -1,17 +1,13 @@
 {
   "Cascade": {
-    "catches": [
+    "lifts": [
       {
-        "side": 3,
-        "low": 2.3,
-        "high": 3.7,
-        "to": 0
+        "from": 0,
+        "to": 3,
+        "height": 3.55
       }
     ],
-    "transitions": [],
-    "rests": [
-      0
-    ]
+    "reset_seconds": 3.5
   },
   "Catch": {
     "catches": [

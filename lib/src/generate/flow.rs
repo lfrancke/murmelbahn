@@ -309,6 +309,8 @@ fn roll_from(
     let mut current = start;
     let mut out = out;
     let mut entered = None;
+    // Height a lift lets the marble out at, for the side it leaves through.
+    let mut lifted: Option<f32> = None;
     // A marble that bounces back can run the same stretch again with the same
     // switch positions, which would repeat forever.
     let mut seen: HashSet<Visit> = HashSet::new();
@@ -344,6 +346,7 @@ fn roll_from(
                         current = idx;
                         entered = None;
                         out = to;
+                        lifted = None;
                         continue;
                     }
                     Landing::Release(idx) => {
@@ -390,7 +393,9 @@ fn roll_from(
                     // A rail can end above a piece that catches what drops off it.
                     .or_else(|| rail_height.and_then(|r| caught(board, cat, cell, in_side, r)))
             }
-            None => exit_heights(cat, t, side)
+            None => lifted
+                .map(|h| vec![h])
+                .unwrap_or_else(|| exit_heights(cat, t, side))
                 .into_iter()
                 .reduce(f32::min)
                 .and_then(|out| {
@@ -456,6 +461,7 @@ fn roll_from(
             current = idx;
             entered = Some(in_side);
             out = Port::Side(local_in);
+            lifted = None;
             continue;
         }
         let Some(chosen) = options.first() else {
@@ -473,6 +479,11 @@ fn roll_from(
         if let Some((_, new_state)) = chosen.switch {
             states.insert(idx, new_state);
         }
+        lifted = spec
+            .lifts
+            .iter()
+            .find(|l| l.from == local_in && chosen.to == Port::Side(l.to))
+            .map(|l| n.height as f32 * SMALL_STACKER_HEIGHT + l.height);
         current = idx;
         entered = Some(in_side);
         out = chosen.to;
@@ -631,6 +642,21 @@ mod tests {
             .filter(|r| r.outcome == Outcome::Finished)
             .count();
         assert_eq!(finished, 1);
+    }
+
+    #[test]
+    fn a_cascade_lifts_a_marble_from_its_bottom_to_its_top() {
+        // The starter rolls into the cascade's bottom (local 0), and the goal
+        // waits beside its top (local 3), eight small stackers up.
+        let b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 1),
+            tile(TileKind::Cascade, (0, -1), 3, 0),
+            tile(TileKind::GoalRail, (0, -2), 3, 8),
+        ]);
+        let run = roll(&b, Catalogue::shared(), 0, 0, &mut HashMap::new());
+        assert_eq!(run.outcome, Outcome::Finished);
+        let tiles: Vec<usize> = run.steps.iter().map(|s| s.tile).collect();
+        assert_eq!(tiles, vec![0, 1, 2]);
     }
 
     #[test]

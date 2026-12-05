@@ -8,7 +8,12 @@
 //! side of catches, cascades, flips and volcanoes mostly ends in loops or
 //! back at the start over the corpus, so no kind has one. A kind's `releases`
 //! lists the sides that each let out one waiting marble when a marble is
-//! caught in the piece or falls into it, as a Splash does.
+//! caught in the piece or falls into it, as a Splash does. A kind's `lifts`
+//! carry a marble from one side to another and let it out higher than any
+//! exit: a cascade tips over, lifts the marble that rolls in at its bottom
+//! and releases it at the top. A kind's `reset_seconds` is how long the
+//! piece needs after a marble before it takes the next one, about 3.5 for a
+//! cascade. The flow model does not time marbles, so nothing reads it yet.
 
 use std::collections::HashMap;
 
@@ -38,6 +43,15 @@ pub struct CatchEntry {
 pub struct Launch {
     pub side: u8,
     pub rise: f32,
+}
+
+/// A marble entering through `from` leaves through `to`, `height` world units
+/// above the tile's underside.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Lift {
+    pub from: u8,
+    pub to: u8,
+    pub height: f32,
 }
 
 #[derive(Clone, Debug, Deserialize, serde::Serialize)]
@@ -88,6 +102,9 @@ pub struct TileSpec {
     /// Switch position before the first marble passes. The kind names it:
     /// a right switch starts with its flipper the other way to a left one.
     pub start_state: i32,
+    pub lifts: Vec<Lift>,
+    /// Seconds after a marble before the piece takes the next one.
+    pub reset_seconds: Option<f32>,
 }
 
 impl TileSpec {
@@ -174,6 +191,19 @@ impl Catalogue {
             }
             if let Some(l) = entry.get("launches") {
                 spec.launches = serde_json::from_value(l.clone()).expect("launches are valid");
+            }
+            if let Some(r) = entry.get("reset_seconds").and_then(|v| v.as_f64()) {
+                spec.reset_seconds = Some(r as f32);
+            }
+            if let Some(l) = entry.get("lifts") {
+                spec.lifts = serde_json::from_value(l.clone()).expect("lifts are valid");
+                for lift in &spec.lifts {
+                    spec.transitions.push(Transition {
+                        from: Port::Side(lift.from),
+                        to: Port::Side(lift.to),
+                        switch: None,
+                    });
+                }
             }
         }
         Catalogue { tiles }
