@@ -1,12 +1,14 @@
-//! Rolls every start of every corpus course through the flow model and reports
-//! how many reach a finish, and where the rest stop.
+//! Rolls one marble out of every start of every corpus course through the flow
+//! model and reports how many reach a finish, how many come to rest on
+//! purpose, why the others stop, and which unmodelled pieces block the most
+//! courses.
 //!
 //! Usage: `cargo run --release -p murmelbahn-lib --example flow_score [DIR]`
 
 use murmelbahn_lib::app::course::SavedCourse;
-use murmelbahn_lib::generate::catalogue::{Catalogue, Port};
-use murmelbahn_lib::generate::flow::{Board, Outcome, roll};
-use std::collections::{BTreeMap, HashMap};
+use murmelbahn_lib::generate::catalogue::Catalogue;
+use murmelbahn_lib::generate::flow::{Board, Outcome, Stop, routes};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 fn main() {
     let dir = std::env::args()
@@ -22,68 +24,73 @@ fn main() {
     paths.sort();
 
     let (mut courses, mut with_start, mut course_ok) = (0, 0, 0);
-    let (mut starts, mut finished, mut outlets, mut outlets_finished) = (0, 0, 0, 0);
-    let mut outcomes: BTreeMap<String, usize> = BTreeMap::new();
-    let mut stop_kinds: HashMap<String, usize> = HashMap::new();
+    let (mut starts, mut finished, mut resting) = (0, 0, 0);
+    let mut reasons: BTreeMap<&'static str, usize> = BTreeMap::new();
+    let mut blocking: HashMap<String, usize> = HashMap::new();
     for path in &paths {
         let Ok(course) = SavedCourse::from_path(path) else {
             continue;
         };
         courses += 1;
         let board = Board::from_course(&course.course);
-        let mut any_start = false;
-        let mut any_finish = false;
-        for (i, tile) in board.tiles.iter().enumerate() {
-            let Some(spec) = cat.get(&tile.kind) else {
-                continue;
-            };
-            if !spec.is_start() {
-                continue;
-            }
-            any_start = true;
+        let runs = routes(&board, cat);
+        if runs.is_empty() {
+            continue;
+        }
+        with_start += 1;
+        let mut course_blockers = BTreeSet::new();
+        let mut complete = false;
+        for (_, run) in &runs {
             starts += 1;
-            let choices = spec.next(Port::Outside, 0).len();
-            let runs: Vec<_> = (0..choices)
-                .map(|c| roll(&board, cat, i, c, &mut HashMap::new()))
-                .collect();
-            outlets += runs.len();
-            outlets_finished += runs
-                .iter()
-                .filter(|r| r.outcome == Outcome::Finished)
-                .count();
-            if runs.iter().any(|r| r.outcome == Outcome::Finished) {
-                finished += 1;
-                any_finish = true;
-                continue;
-            }
-            let run = runs.iter().max_by_key(|r| r.steps.len()).unwrap();
-            *outcomes.entry(format!("{:?}", run.outcome)).or_default() += 1;
-            if let Some(last) = run.steps.last() {
-                let kind = format!("{:?}", board.tiles[last.tile].kind);
-                *stop_kinds
-                    .entry(format!("{:?} at {kind}", run.outcome))
-                    .or_default() += 1;
+            match (&run.outcome, &run.stop) {
+                (Outcome::Finished, _) => {
+                    finished += 1;
+                    complete = true;
+                }
+                (Outcome::Rest, None) => {
+                    resting += 1;
+                    complete = true;
+                }
+                (_, Some(stop)) => {
+                    *reasons.entry(reason_name(stop)).or_default() += 1;
+                    if let Stop::NotModelled { kind } = stop {
+                        course_blockers.insert(format!("{kind:?}"));
+                    }
+                }
+                (_, None) => *reasons.entry("unexplained").or_default() += 1,
             }
         }
-        with_start += usize::from(any_start);
-        course_ok += usize::from(any_finish);
+        course_ok += usize::from(complete);
+        if !complete {
+            for kind in course_blockers {
+                *blocking.entry(kind).or_default() += 1;
+            }
+        }
     }
     println!(
-        "{courses} courses, {with_start} with a start, {course_ok} with a start reaching a finish"
+        "{courses} courses, {with_start} with a start, {course_ok} where a marble finishes or rests on purpose"
     );
-    println!("{starts} starts, {finished} reach a finish through at least one outlet");
-    println!("{outlets} start outlets, {outlets_finished} reach a finish");
-    println!(
-        "{} more starts come to rest in a piece",
-        outcomes.get("Rest").copied().unwrap_or(0)
-    );
-    for (outcome, n) in &outcomes {
-        println!("  {outcome}: {n}");
+    println!("{starts} starts: {finished} finish, {resting} come to rest on purpose");
+    println!("why the other starts stop:");
+    for (reason, n) in &reasons {
+        println!("  {reason}: {n}");
     }
-    let mut stops: Vec<_> = stop_kinds.into_iter().collect();
-    stops.sort_by_key(|(k, n)| (std::cmp::Reverse(*n), k.clone()));
-    println!("most common last tiles of failing runs:");
-    for (k, n) in stops.iter().take(40) {
-        println!("  {n:5} {k}");
+    let mut ranked: Vec<_> = blocking.into_iter().collect();
+    ranked.sort_by_key(|(k, n)| (std::cmp::Reverse(*n), k.clone()));
+    println!("unmodelled pieces by courses they block (no start completes):");
+    for (kind, n) in ranked.iter().take(25) {
+        println!("  {n:4} {kind}");
+    }
+}
+
+fn reason_name(stop: &Stop) -> &'static str {
+    match stop {
+        Stop::NotModelled { .. } => "piece not modelled",
+        Stop::NothingAttached { .. } => "nothing attached",
+        Stop::HeightMismatch { .. } => "height mismatch",
+        Stop::RailEnd => "rail end without a piece",
+        Stop::Fall => "fall with nothing below",
+        Stop::Loop => "loop",
+        Stop::RestBeforeFinish { .. } => "rest before an unreached finish",
     }
 }

@@ -172,6 +172,49 @@ pub enum Outcome {
     Rest,
 }
 
+/// Why a marble stops short of a finish, as far as the model can tell.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "reason")]
+pub enum Stop {
+    /// The piece has no known path for the way the marble came in, or no
+    /// path data at all.
+    NotModelled {
+        kind: TileKind,
+    },
+    /// Left through `side` (world) with no rail and no neighbour facing it.
+    NothingAttached {
+        side: u8,
+    },
+    /// A neighbour faces `side` (world), but none of its entries is at a
+    /// height the marble can roll or drop into.
+    HeightMismatch {
+        side: u8,
+    },
+    /// A rail leads to a cell without a piece to take the marble.
+    RailEnd,
+    /// Fell through a piece with nothing below to catch it.
+    Fall,
+    Loop,
+    /// Came to rest in `kind` although the course has a finish no other
+    /// marble reaches.
+    RestBeforeFinish {
+        kind: TileKind,
+    },
+}
+
+/// Tile kinds where a course is meant to end.
+pub fn is_finish(kind: &TileKind) -> bool {
+    matches!(
+        kind,
+        TileKind::GoalBasin
+            | TileKind::GoalRail
+            | TileKind::FinishArena
+            | TileKind::KstFinish
+            | TileKind::FinishTrigger
+            | TileKind::Splash
+    )
+}
+
 /// One step of a marble's way: the tile it is on and the world sides it used.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct Step {
@@ -184,6 +227,19 @@ pub struct Step {
 pub struct Run {
     pub outcome: Outcome,
     pub steps: Vec<Step>,
+    /// Set for every run that does not finish, except a rest that ends the
+    /// course on purpose.
+    pub stop: Option<Stop>,
+}
+
+impl Run {
+    fn ended(outcome: Outcome, steps: Vec<Step>, stop: Option<Stop>) -> Run {
+        Run {
+            outcome,
+            steps,
+            stop,
+        }
+    }
 }
 
 /// Rolls one marble out of `start` through its start transition `choice`.
@@ -197,18 +253,17 @@ pub fn roll(
 ) -> Run {
     let mut steps = Vec::new();
     let tile = &board.tiles[start];
+    let not_modelled = || {
+        Some(Stop::NotModelled {
+            kind: tile.kind.clone(),
+        })
+    };
     let Some(spec) = cat.get(&tile.kind) else {
-        return Run {
-            outcome: Outcome::Unmodelled,
-            steps,
-        };
+        return Run::ended(Outcome::Unmodelled, steps, not_modelled());
     };
     let starts: Vec<_> = spec.next(Port::Outside, 0);
     let Some(first) = starts.get(choice) else {
-        return Run {
-            outcome: Outcome::Unmodelled,
-            steps,
-        };
+        return Run::ended(Outcome::Unmodelled, steps, not_modelled());
     };
     let mut current = start;
     let mut out = first.to;
@@ -224,17 +279,11 @@ pub fn roll(
                     entered,
                     left: None,
                 });
-                return Run {
-                    outcome: Outcome::Finished,
-                    steps,
-                };
+                return Run::ended(Outcome::Finished, steps, None);
             }
             Port::Middle => {
                 let Some((idx, to)) = fall(board, cat, current, states) else {
-                    return Run {
-                        outcome: Outcome::Dropped,
-                        steps,
-                    };
+                    return Run::ended(Outcome::Dropped, steps, Some(Stop::Fall));
                 };
                 steps.push(Step {
                     tile: current,
@@ -247,10 +296,8 @@ pub fn roll(
                 continue;
             }
             Port::Other => {
-                return Run {
-                    outcome: Outcome::Unmodelled,
-                    steps,
-                };
+                let kind = t.kind.clone();
+                return Run::ended(Outcome::Unmodelled, steps, Some(Stop::NotModelled { kind }));
             }
         };
         steps.push(Step {
@@ -261,6 +308,9 @@ pub fn roll(
 
         let via_rail = board.rails.get(&(t.cell, side)).copied();
         let (cell, in_side) = via_rail.unwrap_or((neighbour(t.cell, side), (side + 3) % 6));
+        let facing = board
+            .tiles_at(cell)
+            .any(|(_, n)| !exit_heights(cat, n, in_side).is_empty());
         let candidates = board.tiles_at(cell).filter_map(|(i, n)| {
             let entries = exit_heights(cat, n, in_side);
             (!entries.is_empty()).then_some((i, n, entries))
@@ -306,10 +356,12 @@ pub fn roll(
                 }),
         };
         let Some((idx, n, forced)) = next else {
-            return Run {
-                outcome: Outcome::Lost,
-                steps,
+            let stop = match (via_rail, facing) {
+                (Some(_), _) => Stop::RailEnd,
+                (None, true) => Stop::HeightMismatch { side },
+                (None, false) => Stop::NothingAttached { side },
             };
+            return Run::ended(Outcome::Lost, steps, Some(stop));
         };
         let spec = cat.get(&n.kind).unwrap();
         let state = states.get(&idx).copied().unwrap_or(0);
@@ -331,15 +383,11 @@ pub fn roll(
                 entered: Some(in_side),
                 left: None,
             });
-            let rests = spec.rests.contains(&local_side(in_side, n.rotation));
-            return Run {
-                outcome: if rests {
-                    Outcome::Rest
-                } else {
-                    Outcome::Blocked
-                },
-                steps,
-            };
+            if spec.rests.contains(&local_side(in_side, n.rotation)) {
+                return Run::ended(Outcome::Rest, steps, None);
+            }
+            let kind = n.kind.clone();
+            return Run::ended(Outcome::Blocked, steps, Some(Stop::NotModelled { kind }));
         };
         if let Some((_, new_state)) = chosen.switch {
             states.insert(idx, new_state);
@@ -348,10 +396,7 @@ pub fn roll(
         entered = Some(in_side);
         out = chosen.to;
     }
-    Run {
-        outcome: Outcome::Looped,
-        steps,
-    }
+    Run::ended(Outcome::Looped, steps, Some(Stop::Loop))
 }
 
 /// For each starter, whether any of its outputs leads a marble to a finish.
@@ -371,9 +416,39 @@ pub fn starters_finishing(board: &Board, cat: &Catalogue) -> Vec<bool> {
 }
 
 /// The way of one marble out of every start: the run that reaches a finish if
-/// any choice does, else one that comes to rest in a piece, else the longest. Tile indices refer to
-/// `board.tiles`.
+/// any choice does, else one that comes to rest in a piece, else the longest.
+/// Tile indices refer to `board.tiles`. A rest counts as deliberate only when
+/// the course has no finish or every finish is reached by another marble;
+/// otherwise its run gets [`Stop::RestBeforeFinish`].
 pub fn routes(board: &Board, cat: &Catalogue) -> Vec<(usize, Run)> {
+    let mut runs = best_runs(board, cat);
+    classify_rests(board, &mut runs);
+    runs
+}
+
+fn classify_rests(board: &Board, runs: &mut [(usize, Run)]) {
+    let finishes: Vec<usize> = (0..board.tiles.len())
+        .filter(|&i| is_finish(&board.tiles[i].kind))
+        .collect();
+    let reached: Vec<usize> = runs
+        .iter()
+        .filter(|(_, r)| r.outcome == Outcome::Finished)
+        .filter_map(|(_, r)| r.steps.last().map(|s| s.tile))
+        .collect();
+    let all_reached = finishes.iter().all(|f| reached.contains(f));
+    for (_, run) in runs.iter_mut() {
+        if run.outcome != Outcome::Rest || all_reached {
+            continue;
+        }
+        if let Some(last) = run.steps.last() {
+            run.stop = Some(Stop::RestBeforeFinish {
+                kind: board.tiles[last.tile].kind.clone(),
+            });
+        }
+    }
+}
+
+fn best_runs(board: &Board, cat: &Catalogue) -> Vec<(usize, Run)> {
     board
         .tiles
         .iter()
@@ -393,4 +468,87 @@ pub fn routes(board: &Board, cat: &Catalogue) -> Vec<(usize, Run)> {
                 .map(|run| (i, run))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tile(kind: TileKind, cell: Cell, rotation: i32, height: i32) -> PlacedTile {
+        PlacedTile {
+            cell,
+            kind,
+            rotation,
+            height,
+        }
+    }
+
+    fn board(tiles: Vec<PlacedTile>) -> Board {
+        Board {
+            tiles,
+            ..Board::default()
+        }
+    }
+
+    #[test]
+    fn a_piece_without_paths_is_not_modelled() {
+        let b = board(vec![tile(TileKind::Transfer, (0, 0), 0, 10)]);
+        let run = roll(&b, Catalogue::shared(), 0, 0, &mut HashMap::new());
+        assert_eq!(
+            run.stop,
+            Some(Stop::NotModelled {
+                kind: TileKind::Transfer
+            })
+        );
+    }
+
+    #[test]
+    fn a_marble_leaving_into_an_empty_cell_has_nothing_attached() {
+        let b = board(vec![tile(TileKind::Starter, (0, 0), 0, 10)]);
+        let run = roll(&b, Catalogue::shared(), 0, 0, &mut HashMap::new());
+        assert_eq!(run.outcome, Outcome::Lost);
+        assert_eq!(run.stop, Some(Stop::NothingAttached { side: 0 }));
+    }
+
+    #[test]
+    fn a_neighbour_far_below_is_a_height_mismatch() {
+        // The curve's local side 4 faces back towards the starter.
+        let b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 20),
+            tile(TileKind::Curve, (0, -1), 1, 0),
+        ]);
+        let run = roll(&b, Catalogue::shared(), 0, 0, &mut HashMap::new());
+        assert_eq!(run.stop, Some(Stop::HeightMismatch { side: 0 }));
+    }
+
+    /// A starter feeding straight into the exit side of a catch.
+    fn starter_into_catch() -> Vec<PlacedTile> {
+        vec![
+            tile(TileKind::Starter, (0, 0), 0, 10),
+            tile(TileKind::Catch, (0, -1), 3, 10),
+        ]
+    }
+
+    #[test]
+    fn a_rest_in_a_course_without_finish_is_deliberate() {
+        let b = board(starter_into_catch());
+        let runs = routes(&b, Catalogue::shared());
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].1.outcome, Outcome::Rest);
+        assert_eq!(runs[0].1.stop, None);
+    }
+
+    #[test]
+    fn a_rest_with_an_unreached_finish_is_a_failure() {
+        let mut tiles = starter_into_catch();
+        tiles.push(tile(TileKind::GoalBasin, (5, 5), 0, 0));
+        let runs = routes(&board(tiles), Catalogue::shared());
+        assert_eq!(runs[0].1.outcome, Outcome::Rest);
+        assert_eq!(
+            runs[0].1.stop,
+            Some(Stop::RestBeforeFinish {
+                kind: TileKind::Catch
+            })
+        );
+    }
 }

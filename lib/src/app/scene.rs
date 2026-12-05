@@ -19,7 +19,7 @@ use crate::app::wall::{WallConstructionData, WallSide};
 use crate::generate::catalogue::{Catalogue, Exit, Port, TileSpec};
 
 /// Bumped whenever a field changes meaning, so clients can refuse old data.
-pub const SCENE_VERSION: u32 = 3;
+pub const SCENE_VERSION: u32 = 4;
 pub const CELL_RADIUS: f32 = 2.5;
 pub const EXIT_DISTANCE: f32 = 2.1;
 pub const SMALL_STACKER_HEIGHT: f32 = 0.36;
