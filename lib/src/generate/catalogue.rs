@@ -3,7 +3,10 @@
 //! from tracing the grooves of each tile's geometry, plus role rules for
 //! starts, finishes and funnels. The catches file is read off the corpus:
 //! where builders put the tiles that feed a piece and the tiles it feeds.
-//! Its `transitions` replace those of the flow file.
+//! Its `transitions` replace those of the flow file. A kind's `bounces` list
+//! the sides a marble rolls back out of. Letting marbles bounce off the exit
+//! side of catches, cascades, flips and volcanoes mostly ends in loops or
+//! back at the start over the corpus, so no kind has one.
 
 use std::collections::HashMap;
 
@@ -74,6 +77,9 @@ pub struct TileSpec {
     /// Sides a marble can roll in through but not out of again: it comes to
     /// rest in the piece.
     pub rests: Vec<u8>,
+    /// Sides a marble rolling in leaves again the same way, after running up
+    /// into the piece and back.
+    pub bounces: Vec<u8>,
 }
 
 impl TileSpec {
@@ -149,6 +155,9 @@ impl Catalogue {
             if let Some(r) = entry.get("rests") {
                 spec.rests = serde_json::from_value(r.clone()).expect("rests are valid");
             }
+            if let Some(b) = entry.get("bounces") {
+                spec.bounces = serde_json::from_value(b.clone()).expect("bounces are valid");
+            }
             if let Some(l) = entry.get("launches") {
                 spec.launches = serde_json::from_value(l.clone()).expect("launches are valid");
             }
@@ -160,6 +169,12 @@ impl Catalogue {
     pub fn shared() -> &'static Catalogue {
         static SHARED: std::sync::LazyLock<Catalogue> = std::sync::LazyLock::new(Catalogue::load);
         &SHARED
+    }
+
+    /// Replaces the sides of `kind` that marbles bounce back from, for
+    /// trying out a rule against the corpus.
+    pub fn set_bounces(&mut self, kind: &TileKind, sides: Vec<u8>) {
+        self.tiles.entry(kind.clone()).or_default().bounces = sides;
     }
 
     pub fn get(&self, kind: &TileKind) -> Option<&TileSpec> {

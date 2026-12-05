@@ -6,6 +6,7 @@
 //! Usage: `cargo run --release -p murmelbahn-lib --example flow_score [DIR]`
 
 use murmelbahn_lib::app::course::SavedCourse;
+use murmelbahn_lib::app::layer::TileKind;
 use murmelbahn_lib::generate::catalogue::Catalogue;
 use murmelbahn_lib::generate::flow::{Board, Outcome, Stop, routes};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -14,7 +15,19 @@ fn main() {
     let dir = std::env::args()
         .nth(1)
         .unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/tests/test-data").to_string());
-    let cat = Catalogue::shared();
+    // BOUNCES="Catch:0,Cascade:0" tries bounce-back rules without editing
+    // data/tile_catches.json.
+    let mut catalogue = Catalogue::load();
+    if let Ok(spec) = std::env::var("BOUNCES") {
+        for item in spec.split(',').filter(|s| !s.is_empty()) {
+            let (kind, sides) = item.split_once(':').expect("KIND:SIDES");
+            let kind: TileKind =
+                serde_json::from_value(serde_json::Value::String(kind.into())).expect("tile kind");
+            let sides = sides.split('+').map(|s| s.parse().expect("side")).collect();
+            catalogue.set_bounces(&kind, sides);
+        }
+    }
+    let cat = &catalogue;
     let mut paths: Vec<_> = std::fs::read_dir(&dir)
         .expect("corpus dir")
         .flatten()

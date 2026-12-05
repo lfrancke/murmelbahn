@@ -2,7 +2,7 @@
 //! tiles' paths, through straight rails and between neighbouring tiles. There
 //! is no speed, so it answers "where can a marble go", not "does it make it".
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::app::course::Course;
 use crate::app::layer::TileKind;
@@ -242,6 +242,9 @@ impl Run {
     }
 }
 
+/// Tile, side entered through and all switch positions at one point of a run.
+type Visit = (usize, Option<u8>, Vec<(usize, i32)>);
+
 /// Rolls one marble out of `start` through its start transition `choice`.
 /// `states` keeps switch positions between marbles.
 pub fn roll(
@@ -268,8 +271,16 @@ pub fn roll(
     let mut current = start;
     let mut out = first.to;
     let mut entered = None;
+    // A marble that bounces back can run the same stretch again with the same
+    // switch positions, which would repeat forever.
+    let mut seen: HashSet<Visit> = HashSet::new();
 
     for _ in 0..400 {
+        let mut snapshot: Vec<(usize, i32)> = states.iter().map(|(k, v)| (*k, *v)).collect();
+        snapshot.sort_unstable();
+        if !seen.insert((current, entered, snapshot)) {
+            return Run::ended(Outcome::Looped, steps, Some(Stop::Loop));
+        }
         let t = &board.tiles[current];
         let side = match out {
             Port::Side(s) => world_side(s, t.rotation),
@@ -377,13 +388,20 @@ pub fn roll(
                 .cloned()
                 .collect(),
         };
+        let local_in = local_side(in_side, n.rotation);
+        if options.is_empty() && spec.bounces.contains(&local_in) {
+            current = idx;
+            entered = Some(in_side);
+            out = Port::Side(local_in);
+            continue;
+        }
         let Some(chosen) = options.first() else {
             steps.push(Step {
                 tile: idx,
                 entered: Some(in_side),
                 left: None,
             });
-            if spec.rests.contains(&local_side(in_side, n.rotation)) {
+            if spec.rests.contains(&local_in) {
                 return Run::ended(Outcome::Rest, steps, None);
             }
             let kind = n.kind.clone();
@@ -519,6 +537,35 @@ mod tests {
         ]);
         let run = roll(&b, Catalogue::shared(), 0, 0, &mut HashMap::new());
         assert_eq!(run.stop, Some(Stop::HeightMismatch { side: 0 }));
+    }
+
+    /// Starter into side 4 of a switch, out of side 0 into the exit side of a
+    /// catch, with a goal basin on the switch's side 2.
+    fn switch_catch_goal() -> Board {
+        board(vec![
+            tile(TileKind::Starter, (-1, 1), 5, 10),
+            tile(TileKind::SwitchLeft, (0, 0), 0, 10),
+            tile(TileKind::Catch, (0, -1), 3, 10),
+            tile(TileKind::GoalBasin, (1, 0), 1, 10),
+        ])
+    }
+
+    #[test]
+    fn a_bouncing_marble_runs_back_through_the_switch_to_the_finish() {
+        let mut cat = Catalogue::load();
+        cat.set_bounces(&TileKind::Catch, vec![0]);
+        let run = roll(&switch_catch_goal(), &cat, 0, 0, &mut HashMap::new());
+        assert_eq!(run.outcome, Outcome::Finished);
+        let tiles: Vec<usize> = run.steps.iter().map(|s| s.tile).collect();
+        assert_eq!(tiles, vec![0, 1, 2, 1, 3]);
+    }
+
+    #[test]
+    fn without_bounce_back_the_marble_rests_in_the_catch() {
+        let mut cat = Catalogue::load();
+        cat.set_bounces(&TileKind::Catch, Vec::new());
+        let run = roll(&switch_catch_goal(), &cat, 0, 0, &mut HashMap::new());
+        assert_eq!(run.outcome, Outcome::Rest);
     }
 
     /// A starter feeding straight into the exit side of a catch.
