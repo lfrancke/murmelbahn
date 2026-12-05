@@ -182,9 +182,21 @@ pub(crate) struct CountContext {
 }
 
 impl CountContext {
-    fn local_to_world_hex_vector(&self, local_hex_vector: &HexVector, layer_id: i32) -> HexVector {
-        let layer = self.retainer_positions.get(&layer_id).unwrap(); // TODO;
-        HexVector::new(local_hex_vector.x + layer.x, local_hex_vector.y + layer.y)
+    /// World position of a cell given relative to a retainer, or `None` when
+    /// the course refers to a retainer it does not define.
+    fn local_to_world_hex_vector(
+        &self,
+        local_hex_vector: &HexVector,
+        layer_id: i32,
+    ) -> Option<HexVector> {
+        let Some(layer) = self.retainer_positions.get(&layer_id) else {
+            warn!("ignoring a piece on unknown retainer {layer_id}");
+            return None;
+        };
+        Some(HexVector::new(
+            local_hex_vector.x.wrapping_add(layer.x),
+            local_hex_vector.y.wrapping_add(layer.y),
+        ))
     }
 
     fn add_layer(&mut self, layer: &LayerConstructionData) -> RetainerHeight {
@@ -317,8 +329,11 @@ fn process_layer_construction_data(layers: &[LayerConstructionData], context: &m
         // And now process all its (potential) children
         for cell in layer.cell_construction_datas.iter() {
             // Convert from local to world position as early as possible
-            let world_cell_position =
-                context.local_to_world_hex_vector(&cell.local_hex_position, layer.layer_id);
+            let Some(world_cell_position) =
+                context.local_to_world_hex_vector(&cell.local_hex_position, layer.layer_id)
+            else {
+                continue;
+            };
             process_tree_node_data(
                 &cell.tree_node_data,
                 &world_cell_position,
@@ -469,8 +484,11 @@ fn process_skytrax_layers(layers: &[skytrax::Layer], context: &mut CountContext)
         context.retainer_heights.insert(layer.layer_id, height);
 
         for cell in layer.cells.iter() {
-            let world_cell_position =
-                context.local_to_world_hex_vector(&cell.local_hex_position, layer.layer_id);
+            let Some(world_cell_position) =
+                context.local_to_world_hex_vector(&cell.local_hex_position, layer.layer_id)
+            else {
+                continue;
+            };
             process_tree_node_data(
                 &cell.tree_node_data,
                 &world_cell_position,
@@ -489,14 +507,16 @@ fn process_pillar_construction_data(
     context: &mut CountContext,
 ) {
     for pillar in pillars.iter() {
-        let lower_layer_height = context
-            .retainer_heights
-            .get(&pillar.lower_layer_id)
-            .unwrap();
-        let upper_layer_height = context
-            .retainer_heights
-            .get(&pillar.upper_layer_id)
-            .unwrap();
+        let (Some(lower_layer_height), Some(upper_layer_height)) = (
+            context.retainer_heights.get(&pillar.lower_layer_id),
+            context.retainer_heights.get(&pillar.upper_layer_id),
+        ) else {
+            warn!(
+                "ignoring a pillar between unknown retainers {} and {}",
+                pillar.lower_layer_id, pillar.upper_layer_id
+            );
+            continue;
+        };
 
         // A pillar fills the gap between the top of the lower retainer and the
         // lower edge of the upper layer, so the number of small stackers it
@@ -539,14 +559,19 @@ fn process_wall_construction_data(walls: &[WallConstructionData], context: &mut 
         context.balconies += wall.balcony_construction_datas.len() as i32;
 
         // Convert all local coordinates to world coordinates as soon as possible
-        let tower_1_world_pos = &context.local_to_world_hex_vector(
-            &wall.lower_stacker_tower_1_local_hex_pos,
-            wall.lower_stacker_tower_1_retainer_id,
-        );
-        let tower_2_world_pos = &context.local_to_world_hex_vector(
-            &wall.lower_stacker_tower_2_local_hex_pos,
-            wall.lower_stacker_tower_2_retainer_id,
-        );
+        let (Some(tower_1_world_pos), Some(tower_2_world_pos)) = (
+            context.local_to_world_hex_vector(
+                &wall.lower_stacker_tower_1_local_hex_pos,
+                wall.lower_stacker_tower_1_retainer_id,
+            ),
+            context.local_to_world_hex_vector(
+                &wall.lower_stacker_tower_2_local_hex_pos,
+                wall.lower_stacker_tower_2_retainer_id,
+            ),
+        ) else {
+            continue;
+        };
+        let (tower_1_world_pos, tower_2_world_pos) = (&tower_1_world_pos, &tower_2_world_pos);
 
         // Distance in fields -1 because we usually want to know how long a thing needs to be between
         // both cells (e.g. rails and walls)
@@ -627,14 +652,18 @@ fn process_rail_construction_data(rails: &[RailConstructionData], context: &mut 
         if rail.rail_kind == RailKind::Straight {
             // A rail has two ends/exits, both are located on a layer,
             // the layer in question is found in the `retainer_id` field
-            let exit_1_world_pos = context.local_to_world_hex_vector(
-                &rail.exit_1_identifier.cell_local_hex_pos,
-                rail.exit_1_identifier.retainer_id,
-            );
-            let exit_2_world_pos = context.local_to_world_hex_vector(
-                &rail.exit_2_identifier.cell_local_hex_pos,
-                rail.exit_2_identifier.retainer_id,
-            );
+            let (Some(exit_1_world_pos), Some(exit_2_world_pos)) = (
+                context.local_to_world_hex_vector(
+                    &rail.exit_1_identifier.cell_local_hex_pos,
+                    rail.exit_1_identifier.retainer_id,
+                ),
+                context.local_to_world_hex_vector(
+                    &rail.exit_2_identifier.cell_local_hex_pos,
+                    rail.exit_2_identifier.retainer_id,
+                ),
+            ) else {
+                continue;
+            };
 
             let hex_distance = exit_1_world_pos.distance(&exit_2_world_pos);
             let length = straight_length(rail, context);

@@ -15,6 +15,9 @@ pub enum Error {
 
     #[snafu(display("Failed to read file [{path:?}]"))]
     IoError { path: PathBuf, source: io::Error },
+
+    #[snafu(display("Course data is implausible, the file is probably damaged: {reason}"))]
+    ImplausibleError { reason: String },
 }
 
 #[derive(Clone, Debug, DekuRead, DekuWrite, Serialize)]
@@ -204,10 +207,18 @@ impl SavedCourse {
     ///
     /// Note: This does not take an offset or return the rest as it wasn't required for my use-case.
     /// Such a method could be included easily if needed.
+    ///
+    /// Courses with values far outside anything the app builds are rejected
+    /// as damaged, so code working on the result can add heights and
+    /// positions without overflowing.
     pub fn from_bytes(bytes: &[u8]) -> Result<SavedCourse, Error> {
-        Ok(<SavedCourse as DekuContainerRead>::from_bytes((bytes, 0))
+        let course = <SavedCourse as DekuContainerRead>::from_bytes((bytes, 0))
             .context(DeserializationFailedSnafu)?
-            .1)
+            .1;
+        if let Some(reason) = crate::app::plausible::problem(&course.course) {
+            return ImplausibleSnafu { reason }.fail();
+        }
+        Ok(course)
     }
 }
 

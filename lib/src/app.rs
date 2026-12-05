@@ -9,6 +9,7 @@ pub mod download;
 pub mod layer;
 pub mod pillar;
 pub(crate) mod placement;
+pub(crate) mod plausible;
 pub mod power2022;
 pub mod rail;
 pub mod scene;
