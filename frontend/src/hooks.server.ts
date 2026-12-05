@@ -1,7 +1,20 @@
-import type { Handle } from '@sveltejs/kit';
+import type { Handle, RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 
 const BASE = env.INTERNAL_API ?? 'http://localhost:8080';
+
+/**
+ * The visitor's address. With ADDRESS_HEADER set (Fly-Client-IP in the
+ * image), adapter-node throws for requests that lack the header, such as
+ * local runs of the image; those share one rate-limit bucket instead.
+ */
+function clientAddress(event: RequestEvent): string {
+  try {
+    return event.getClientAddress();
+  } catch {
+    return 'unknown';
+  }
+}
 
 export const handle: Handle = async ({ event, resolve }) => {
   // Forward the JSON/CSV API and the Prometheus metrics to the Rust backend.
@@ -15,7 +28,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     const headers: Record<string, string> = {
       'content-type': event.request.headers.get('content-type') ?? 'application/json',
       // The backend rate-limits per client, so it needs the real address.
-      'x-forwarded-for': event.getClientAddress()
+      'x-forwarded-for': clientAddress(event)
     };
     const ifNoneMatch = event.request.headers.get('if-none-match');
     if (ifNoneMatch) headers['if-none-match'] = ifNoneMatch;
