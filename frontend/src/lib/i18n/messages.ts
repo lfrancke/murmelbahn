@@ -132,6 +132,10 @@ const en = {
     nothingBelow: (piece: string) =>
       `The marble falls through the ${piece} and nothing is below it.`,
     marblesCollide: 'Two marbles run into each other and stop. The app stops them too.',
+    stuckOnTrampoline: (piece: string) =>
+      `The marble is too slow to climb on, rolls back onto the ${piece} and stays there. It does in the app too.`,
+    endless:
+      'In our simulation the marble goes round and round: a battery lift carries it back up.',
     oneFinishes: 'The marble reaches the finish in our simulation.',
     someFinish: (n: number, total: number) =>
       `${n} of ${total} marbles reach the finish in our simulation.`,
@@ -144,6 +148,7 @@ const en = {
     reachesFinish: 'reaches the finish',
     setsFree: (piece: string) => `drops into the ${piece} and sets marbles free`,
     comesToRest: (piece: string) => `comes to rest in the ${piece}`,
+    goesRound: 'goes round and round, carried back up by a battery lift',
     losesHere: (reason: string) => `our simulation loses this marble here: ${reason}`,
     losesAt: (piece: string) => `our simulation loses this marble at the ${piece}`,
     doesNotMove: 'does not move',
@@ -567,6 +572,10 @@ const de: Messages = {
     railToNowhere: 'Eine Schiene führt an eine Stelle ohne Bauteil.',
     nothingBelow: (piece) => `Die Kugel fällt durch den Baustein „${piece}“, darunter ist nichts.`,
     marblesCollide: 'Zwei Kugeln stoßen zusammen und bleiben stehen. In der App ebenso.',
+    stuckOnTrampoline: (piece) =>
+      `Die Kugel schafft den Anstieg nicht, rollt zurück auf den Baustein „${piece}“ und bleibt dort liegen. In der App ebenso.`,
+    endless:
+      'In unserer Simulation läuft die Kugel endlos im Kreis: ein Batterie-Lift bringt sie immer wieder nach oben.',
     oneFinishes: 'In unserer Simulation erreicht die Kugel das Ziel.',
     someFinish: (n, total) => `In unserer Simulation erreichen ${n} von ${total} Kugeln das Ziel.`,
     restsIn: (piece) =>
@@ -578,6 +587,7 @@ const de: Messages = {
     reachesFinish: 'erreicht das Ziel',
     setsFree: (piece) => `fällt in den Baustein „${piece}“ und gibt Kugeln frei`,
     comesToRest: (piece) => `bleibt im Baustein „${piece}“ liegen`,
+    goesRound: 'läuft endlos im Kreis, ein Batterie-Lift bringt sie wieder nach oben',
     losesHere: (reason) => `unsere Simulation verliert diese Kugel hier: ${reason}`,
     losesAt: (piece) => `unsere Simulation verliert diese Kugel am Baustein „${piece}“`,
     doesNotMove: 'bewegt sich nicht',

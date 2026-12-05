@@ -166,7 +166,14 @@ describe('marbleLines', () => {
 describe('statusText', () => {
   it('counts marbles and speaks of the simulation', async () => {
     const { statusText } = await import('./route');
-    const base = { starts: 1, restsIn: null, reason: null, rollable: true, courseReason: null };
+    const base = {
+      starts: 1,
+      restsIn: null,
+      endless: false,
+      reason: null,
+      rollable: true,
+      courseReason: null
+    };
     expect(statusText({ ...base, finished: 2, total: 4 })?.text).toBe(
       '2 of 4 marbles reach the finish in our simulation.'
     );
@@ -182,6 +189,10 @@ describe('statusText', () => {
     expect(statusText({ ...base, starts: 0, finished: 0, total: 0, courseReason: own })?.text).toBe(
       own
     );
+    expect(statusText({ ...base, finished: 0, total: 1, endless: true })).toEqual({
+      text: 'In our simulation the marble goes round and round: a battery lift carries it back up.',
+      ok: true
+    });
   });
 });
 
@@ -195,7 +206,8 @@ describe('stopReason', () => {
       JSON.parse('{"reason":"HeightMismatch","side":3}'),
       JSON.parse('{"reason":"RailEnd"}'),
       JSON.parse('{"reason":"Fall"}'),
-      JSON.parse('{"reason":"Loop"}')
+      JSON.parse('{"reason":"Loop"}'),
+      JSON.parse('{"reason":"StuckOnTrampoline","kind":"Trampolin0"}')
     ];
     const texts = shapes.map((s) => stopReason(s));
     expect(texts[0]).toContain('Catapult');

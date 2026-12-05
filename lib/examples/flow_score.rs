@@ -164,7 +164,7 @@ fn main() {
                     finished += 1;
                     complete = true;
                 }
-                (Outcome::Rest, None) => {
+                (Outcome::Rest | Outcome::Looped, None) => {
                     resting += 1;
                     complete = true;
                 }
@@ -225,6 +225,7 @@ fn reason_name(stop: &Stop) -> &'static str {
         Stop::HeightMismatch { .. } => "height mismatch",
         Stop::RailEnd => "rail end without a piece",
         Stop::TooSlow { .. } => "too slow to get there",
+        Stop::StuckOnTrampoline { .. } => "rolls back onto a trampoline",
         Stop::Fall => "fall with nothing below",
         Stop::Loop => "loop",
         Stop::RestBeforeFinish { .. } => "rest before an unreached finish",

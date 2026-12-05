@@ -255,6 +255,8 @@ pub enum Outcome {
     Dropped,
     /// Reached a port the model does not follow.
     Unmodelled,
+    /// Came back to where it was before. Without a stop, a battery driven
+    /// lift keeps it going round on purpose.
     Looped,
     /// Rolled into a piece through a side it keeps marbles at, such as the
     /// exit of a catch: the marble stops there.
@@ -287,6 +289,11 @@ pub enum Stop {
     /// `side` (world): the way there climbs more than its speed allows.
     TooSlow {
         side: u8,
+    },
+    /// Rolled back too slowly onto the mat of a trampoline it had bounced off
+    /// and stays there.
+    StuckOnTrampoline {
+        kind: TileKind,
     },
     /// A rail leads to a cell without a piece to take the marble.
     RailEnd,
@@ -353,6 +360,13 @@ pub struct Run {
 }
 
 impl Run {
+    /// The marble reaches a finish, comes to rest where the course means it
+    /// to, or goes round a battery driven loop for good.
+    pub fn ends_on_purpose(&self) -> bool {
+        self.outcome == Outcome::Finished
+            || (matches!(self.outcome, Outcome::Rest | Outcome::Looped) && self.stop.is_none())
+    }
+
     fn ended(outcome: Outcome, steps: Vec<Step>, stop: Option<Stop>) -> Run {
         Run {
             outcome,
@@ -512,12 +526,19 @@ impl Marble {
         }
         self.moves += 1;
         if self.moves > 400 {
-            return Advance::Done(Run::ended(Outcome::Looped, steps, Some(Stop::Loop)));
+            let from = steps.len().saturating_sub(100);
+            let stop = loop_stop(board, &steps[from..]);
+            return Advance::Done(Run::ended(Outcome::Looped, steps, stop));
         }
         let mut snapshot: Vec<(usize, i32)> = states.iter().map(|(k, v)| (*k, *v)).collect();
         snapshot.sort_unstable();
         if !seen.insert((current, entered, snapshot)) {
-            return Advance::Done(Run::ended(Outcome::Looped, steps, Some(Stop::Loop)));
+            let from = steps
+                .iter()
+                .rposition(|s| s.tile == current && s.entered == entered)
+                .unwrap_or(0);
+            let stop = loop_stop(board, &steps[from..]);
+            return Advance::Done(Run::ended(Outcome::Looped, steps, stop));
         }
         let t = &board.tiles[current];
         let side = match out {
@@ -794,6 +815,29 @@ impl Marble {
                     energy -= physics.rail_friction * rail;
                 }
                 if energy < 0.0 {
+                    // Too slow to climb on, it rolls back. Onto the mat of a
+                    // trampoline it bounced off it rolls too slowly to be
+                    // thrown again, and stays there.
+                    let back = steps
+                        .len()
+                        .checked_sub(2)
+                        .map(|i| (steps[i].tile, steps[i].left));
+                    if let Some((mat, over)) = back.filter(|&(b, _)| is_trampoline(cat, b, board)) {
+                        steps.push(Step {
+                            tile: mat,
+                            entered: over,
+                            left: None,
+                            flight: false,
+                            time: rounded(time),
+                        });
+                        return Advance::Done(Run::ended(
+                            Outcome::Lost,
+                            steps,
+                            Some(Stop::StuckOnTrampoline {
+                                kind: board.tiles[mat].kind.clone(),
+                            }),
+                        ));
+                    }
                     return Advance::Done(Run::ended(
                         Outcome::Lost,
                         steps,
@@ -1228,6 +1272,19 @@ pub fn marble_sequence(
     runs
 }
 
+/// Why a marble that goes round in circles stops: not at all when a battery
+/// driven lift on the circle carries it back up, which runs on the table as
+/// long as the batteries last.
+fn loop_stop(board: &Board, cycle: &[Step]) -> Option<Stop> {
+    let powered = cycle.iter().any(|s| {
+        matches!(
+            board.tiles[s.tile].kind,
+            TileKind::Lever | TileKind::Elevator | TileKind::LiftSmall | TileKind::LiftLarge
+        )
+    });
+    (!powered).then_some(Stop::Loop)
+}
+
 /// Starts that hold one marble per outlet and let all of them go: a starter
 /// has a marble behind each of its three gates, a spinner throws one out of
 /// each side. The other starts (dome starter, zipline) release marbles one
@@ -1239,9 +1296,8 @@ fn one_marble_per_outlet(kind: &TileKind) -> bool {
     )
 }
 
-/// Whether the marble of start transition `choice` has anywhere to go: an
-/// outlet with nothing attached loses its marble on the first step, and a
-/// builder leaves such a gate empty.
+/// Whether something is attached to the outlet of start transition `choice`.
+/// A builder leaves a gate with nothing attached empty.
 fn outlet_attached(
     board: &Board,
     cat: &Catalogue,
@@ -1250,9 +1306,13 @@ fn outlet_attached(
     states: &HashMap<usize, i32>,
 ) -> bool {
     let run = roll(board, cat, start, choice, &mut states.clone());
-    !(run.outcome == Outcome::Lost
+    let lost_at_once = run.outcome == Outcome::Lost
         && run.steps.len() <= 1
-        && matches!(run.stop, Some(Stop::NothingAttached { .. })))
+        && matches!(run.stop, Some(Stop::NothingAttached { .. }));
+    // A gate whose marble would fly off an open side has nothing attached, so
+    // the builder leaves it empty, even when something lies further below.
+    let flies_off = run.steps.first().is_some_and(|s| s.flight);
+    !(lost_at_once || flies_off)
 }
 
 /// Outlets of a starter or spinner that get a marble: those with something
@@ -1907,6 +1967,39 @@ mod tests {
         }
     }
 
+    fn first_way(kind: TileKind) -> Port {
+        let spec = Catalogue::shared().get(&kind).expect("switch in catalogue");
+        spec.next(Port::Side(0), spec.start_state)[0].to
+    }
+
+    #[test]
+    fn a_left_switch_first_sends_a_marble_out_of_local_side_4() {
+        assert_eq!(first_way(TileKind::SwitchLeft), Port::Side(4));
+    }
+
+    #[test]
+    fn a_right_switch_first_sends_a_marble_out_of_local_side_2() {
+        assert_eq!(first_way(TileKind::SwitchRight), Port::Side(2));
+    }
+
+    #[test]
+    fn a_tunnel_switch_starts_like_a_left_switch() {
+        assert_eq!(first_way(TileKind::SwitchTunnel), Port::Side(4));
+    }
+
+    #[test]
+    fn a_spinner_lets_marbles_out_only_where_something_is_attached() {
+        // A goal basin sits beside one of the spinner's six sides; the other
+        // five open onto nothing, or the air above the table.
+        let b = board(vec![
+            tile(TileKind::Spinner, (0, 0), 0, 4),
+            tile(TileKind::GoalBasin, (0, -1), 3, 4),
+        ]);
+        let runs = routes(&b, Catalogue::shared());
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].1.outcome, Outcome::Finished);
+    }
+
     #[test]
     fn a_marble_drops_through_stacked_skytrax_catch_drops_into_a_catch() {
         // A starter feeds a SkyTrax multi catch drop; the marble falls
@@ -2373,7 +2466,7 @@ mod tests {
     fn switch_catch_goal() -> Board {
         board(vec![
             tile(TileKind::Starter, (-1, 1), 5, 10),
-            tile(TileKind::SwitchLeft, (0, 0), 0, 10),
+            tile(TileKind::SwitchRight, (0, 0), 0, 10),
             tile(TileKind::Catch, (0, -1), 3, 10),
             tile(TileKind::GoalBasin, (1, 0), 1, 10),
         ])
@@ -2402,7 +2495,7 @@ mod tests {
     fn switch_between_two_goals() -> Board {
         board(vec![
             tile(TileKind::DomeStarter, (0, -1), 3, 12),
-            tile(TileKind::SwitchLeft, (0, 0), 0, 10),
+            tile(TileKind::SwitchRight, (0, 0), 0, 10),
             tile(TileKind::GoalBasin, (1, 0), 1, 10),
             tile(TileKind::GoalBasin, (-1, 1), 5, 10),
         ])

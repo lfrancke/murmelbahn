@@ -157,7 +157,7 @@
     "transitions": []
   },
   "SwitchRight": {
-    "start_state": 1
+    "start_state": 0
   },
   "Cannon": {
     "fires": [
@@ -526,5 +526,11 @@
       "mat": 1.47,
       "tilt": 8.5
     }
+  },
+  "SwitchLeft": {
+    "start_state": 1
+  },
+  "SwitchTunnel": {
+    "start_state": 1
   }
 }

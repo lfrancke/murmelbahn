@@ -264,9 +264,7 @@ impl CourseFacts {
                 .iter()
                 .filter(|(_, r)| r.outcome == Outcome::Finished)
                 .count(),
-            complete: runs.iter().any(|(_, r)| {
-                r.outcome == Outcome::Finished || (r.outcome == Outcome::Rest && r.stop.is_none())
-            }),
+            complete: runs.iter().any(|(_, r)| r.ends_on_purpose()),
             power: kinds.iter().any(|k| POWER_KINDS.contains(&k.as_str())),
             skytrax: kinds.iter().any(|k| k.starts_with("Kst")),
             verdict: verdict(&board, &runs, Catalogue::shared()),

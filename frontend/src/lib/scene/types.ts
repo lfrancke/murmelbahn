@@ -126,7 +126,8 @@ export type Stop =
   | { reason: 'HeightMismatch'; side: number }
   | { reason: 'TooSlow'; side: number }
   | { reason: 'RestBeforeFinish'; kind: string }
-  | { reason: 'Collision'; with: number };
+  | { reason: 'Collision'; with: number }
+  | { reason: 'StuckOnTrampoline'; kind: string };
 
 export interface Marble {
   start: number;
@@ -153,6 +154,7 @@ export interface Verdict {
     | 'RailToNowhere'
     | 'NothingBelow'
     | 'Collision'
+    | 'StuckOnTrampoline'
     | 'NotModelled'
     | 'HeightMismatch'
     | 'TooSlow'

@@ -9,7 +9,7 @@
 
 use crate::app::layer::TileKind;
 use crate::generate::catalogue::{Catalogue, Port};
-use crate::generate::flow::{Board, Cell, Outcome, Run, Stop, is_finish, neighbour, world_side};
+use crate::generate::flow::{Board, Cell, Run, Stop, is_finish, neighbour, world_side};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -36,6 +36,9 @@ pub enum Reason {
     NothingBelow,
     /// Two marbles run into each other. The app stops both as well.
     Collision,
+    /// Too slow to climb on, the marble rolls back onto the trampoline it
+    /// bounced off and stays on its mat, as it does in the app.
+    StuckOnTrampoline,
     NotModelled,
     HeightMismatch,
     TooSlow,
@@ -107,11 +110,9 @@ fn empty_ahead(board: &Board, cell: Cell, side: u8, height: i32) -> bool {
     true
 }
 
-/// `None` when a marble finishes or comes to rest where the course ends.
+/// `None` when a marble ends on purpose (see [`Run::ends_on_purpose`]).
 pub fn verdict(board: &Board, runs: &[(usize, Run)], cat: &Catalogue) -> Option<Verdict> {
-    if runs.iter().any(|(_, r)| {
-        r.outcome == Outcome::Finished || (r.outcome == Outcome::Rest && r.stop.is_none())
-    }) {
+    if runs.iter().any(|(_, r)| r.ends_on_purpose()) {
         return None;
     }
     let starts: Vec<usize> = (0..board.tiles.len())
@@ -223,6 +224,9 @@ fn route_verdict(board: &Board, start: usize, run: &Run) -> Verdict {
             }
         }
         Some(Stop::Collision { .. }) => Verdict::course(Reason::Collision, Some(piece), board),
+        Some(Stop::StuckOnTrampoline { .. }) => {
+            Verdict::course(Reason::StuckOnTrampoline, Some(piece), board)
+        }
         Some(Stop::NotModelled { kind }) => model(Reason::NotModelled, kind.clone()),
         Some(Stop::RestBeforeFinish { kind }) => model(Reason::RestBeforeFinish, kind.clone()),
         Some(Stop::HeightMismatch { .. }) => model(Reason::HeightMismatch, own),
@@ -253,6 +257,23 @@ mod tests {
     fn a_course_without_a_start_blames_the_course() {
         let v = of("OS9QUH62RD").expect("does not run");
         assert_eq!((v.blame, v.reason), (Blame::Course, Reason::NoStart));
+    }
+
+    #[test]
+    fn a_marble_rolling_back_onto_a_trampoline_blames_the_course() {
+        // The app loses this marble the same way: over the trampoline, up a
+        // slope it cannot climb, and back onto the mat.
+        let Some(v) = of("RVNU8SN7OP") else {
+            panic!("RVNU8SN7OP runs to the end");
+        };
+        assert_eq!(
+            (v.blame, v.reason, v.kind),
+            (
+                Blame::Course,
+                Reason::StuckOnTrampoline,
+                Some(TileKind::Trampolin0)
+            )
+        );
     }
 
     #[test]

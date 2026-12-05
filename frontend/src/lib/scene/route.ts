@@ -12,6 +12,8 @@ export interface RouteSummary {
   starts: number;
   /** Where a marble comes to rest on purpose, when none finishes. */
   restsIn: string | null;
+  /** A marble goes round a battery driven loop for good. */
+  endless: boolean;
   /** Why the furthest marble stops, when none finishes or rests on purpose. */
   reason: string | null;
   /** At least one marble moves past its start, so there is something to roll. */
@@ -43,6 +45,8 @@ export function courseReason(v: Verdict | undefined, lang: Lang = 'en'): string 
       return m.nothingBelow(piece);
     case 'Collision':
       return m.marblesCollide;
+    case 'StuckOnTrampoline':
+      return m.stuckOnTrampoline(piece);
     default:
       return null;
   }
@@ -70,6 +74,8 @@ export function stopReason(stop: Stop, lang: Lang = 'en'): string {
       return m.restBeforeFinish(pieceLabel(stop.kind, lang));
     case 'Collision':
       return m.collision(stop.with + 1);
+    case 'StuckOnTrampoline':
+      return m.stuckOnTrampoline(pieceLabel(stop.kind, lang));
     default:
       return m.stops;
   }
@@ -86,6 +92,7 @@ export function routeSummary(data: SceneResponse, lang: Lang = 'en'): RouteSumma
     return last ? (data.scene.tiles[last.tile]?.kind ?? null) : null;
   };
   const resting = marbles.find((m) => m.run.outcome === 'Rest' && !m.run.stop);
+  const endless = marbles.some((m) => m.run.outcome === 'Looped' && !m.run.stop);
   const longest = [...marbles].sort((a, b) => b.run.steps.length - a.run.steps.length)[0];
   const stop = longest?.run.stop;
   return {
@@ -93,8 +100,9 @@ export function routeSummary(data: SceneResponse, lang: Lang = 'en'): RouteSumma
     total: marbles.length,
     starts,
     restsIn: finished === 0 ? lastKind(resting) : null,
+    endless,
     reason:
-      finished === 0 && !resting
+      finished === 0 && !resting && !endless
         ? stop
           ? stopReason(stop, lang)
           : longest
@@ -115,13 +123,15 @@ export function statusText(
   lang: Lang = 'en'
 ): { text: string; ok: boolean } | null {
   const m = t(lang).route;
-  if (r.finished === 0 && !r.restsIn && r.courseReason) return { text: r.courseReason, ok: false };
+  if (r.finished === 0 && !r.restsIn && !r.endless && r.courseReason)
+    return { text: r.courseReason, ok: false };
   if (r.starts === 0) return { text: m.noStart, ok: false };
   if (r.finished > 0) {
     const text = r.total === 1 ? m.oneFinishes : m.someFinish(r.finished, r.total);
     return { text, ok: true };
   }
   if (r.restsIn) return { text: m.restsIn(pieceLabel(r.restsIn, lang)), ok: true };
+  if (r.endless) return { text: m.endless, ok: true };
   if (r.reason) return { text: m.lost(lowerFirst(r.reason, lang)), ok: false };
   return null;
 }
@@ -169,6 +179,9 @@ export function marbleLines(data: SceneResponse, lang: Lang = 'en'): MarbleLine[
       ok = true;
     } else if (run.outcome === 'Rest' && !run.stop) {
       outcome = msg.comesToRest(lastName);
+      ok = true;
+    } else if (run.outcome === 'Looped' && !run.stop) {
+      outcome = msg.goesRound;
       ok = true;
     } else if (run.stop) {
       outcome = msg.losesHere(lowerFirst(stopReason(run.stop, lang), lang));
