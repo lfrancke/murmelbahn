@@ -31,7 +31,7 @@
     current
       ? Object.entries(current.parts)
           .filter(([, n]) => n > 0)
-          .map(([part, n]) => ({ label: partLabel(part), n }))
+          .map(([part, n]) => ({ part, label: partLabel(part), n }))
           .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label))
       : []
   );
@@ -197,7 +197,7 @@
         <section class="block">
           <h2>Parts</h2>
           <ul class="parts sheet">
-            {#each parts as p (p.label)}
+            {#each parts as p (p.part)}
               <li><span class="n">{p.n}</span> {p.label}</li>
             {/each}
           </ul>
