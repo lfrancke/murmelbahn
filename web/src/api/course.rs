@@ -2,7 +2,7 @@ use crate::AppState;
 use crate::api::course::Error::CourseNotFound;
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use csv::Writer;
 use metrics::counter;
@@ -148,17 +148,27 @@ pub async fn course_scene(
         })?
         .course;
     let scene = Scene::from_course(&course);
-    let marbles = routes(&Board::from_scene(&scene), &Catalogue::load())
+    let marbles = routes(&Board::from_scene(&scene), Catalogue::shared())
         .into_iter()
         .map(|(start, run)| Marble { start, run })
         .collect();
-    Ok(Json(SceneResponse {
-        code: course_code.to_string(),
-        title: course.meta_data().title.clone(),
-        scene,
-        marbles,
-    })
-    .into_response())
+    // The bytes behind a course code never change, so a response only goes
+    // stale when the scene format or the flow model changes, which changes
+    // the scene version.
+    let etag = format!("\"scene-v{}\"", murmelbahn_lib::app::scene::SCENE_VERSION);
+    Ok((
+        [
+            (header::CACHE_CONTROL, "public, max-age=86400".to_string()),
+            (header::ETAG, etag),
+        ],
+        Json(SceneResponse {
+            code: course_code.to_string(),
+            title: course.meta_data().title.clone(),
+            scene,
+            marbles,
+        }),
+    )
+        .into_response())
 }
 
 /// Dumps a course in JSON format

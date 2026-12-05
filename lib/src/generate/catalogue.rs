@@ -1,5 +1,7 @@
-//! Exits and marble paths of every tile kind, from `data/tiles.json` and
-//! `data/tile_paths.json`.
+//! Exits and marble paths of every tile kind, from `data/tiles.json`,
+//! `data/tile_paths.json` and `data/tile_catches.json`. The last one is read
+//! off the corpus: where builders put the tiles that feed a piece and the
+//! tiles it feeds. Its `transitions` replace those of `tile_paths.json`.
 
 use std::collections::HashMap;
 
@@ -10,6 +12,26 @@ use crate::app::layer::TileKind;
 
 const TILES: &str = include_str!("../../../data/tiles.json");
 const PATHS: &str = include_str!("../../../data/tile_paths.json");
+const CATCHES: &str = include_str!("../../../data/tile_catches.json");
+
+/// A marble dropping in through a side from above, where the tile has no
+/// exit: it is caught when it arrives between `low` and `high` world units
+/// above the tile's underside, and leaves through `to`.
+#[derive(Clone, Debug, Deserialize)]
+pub struct CatchEntry {
+    pub side: u8,
+    pub low: f32,
+    pub high: f32,
+    pub to: u8,
+}
+
+/// An exit that throws the marble up into a neighbour whose entry is up to
+/// `rise` world units higher.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Launch {
+    pub side: u8,
+    pub rise: f32,
+}
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Exit {
@@ -45,6 +67,8 @@ pub struct Transition {
 pub struct TileSpec {
     pub exits: Vec<Exit>,
     pub transitions: Vec<Transition>,
+    pub catches: Vec<CatchEntry>,
+    pub launches: Vec<Launch>,
 }
 
 impl TileSpec {
@@ -91,7 +115,13 @@ impl Catalogue {
 
         let paths: HashMap<TileKind, Value> =
             serde_json::from_str(PATHS).expect("data/tile_paths.json is valid");
+        let catches: HashMap<TileKind, Value> =
+            serde_json::from_str(CATCHES).expect("data/tile_catches.json is valid");
         for (kind, entry) in paths {
+            let entry = match catches.get(&kind) {
+                Some(c) if c.get("transitions").is_some() => c,
+                _ => &entry,
+            };
             let spec = tiles.entry(kind).or_default();
             for t in entry["transitions"].as_array().into_iter().flatten() {
                 let (from, to) = (port(&t["from"]), port(&t["to"]));
@@ -112,7 +142,22 @@ impl Catalogue {
                 }
             }
         }
+        for (kind, entry) in catches {
+            let spec = tiles.entry(kind).or_default();
+            if let Some(c) = entry.get("catches") {
+                spec.catches = serde_json::from_value(c.clone()).expect("catches are valid");
+            }
+            if let Some(l) = entry.get("launches") {
+                spec.launches = serde_json::from_value(l.clone()).expect("launches are valid");
+            }
+        }
         Catalogue { tiles }
+    }
+
+    /// The catalogue, parsed once per process.
+    pub fn shared() -> &'static Catalogue {
+        static SHARED: std::sync::LazyLock<Catalogue> = std::sync::LazyLock::new(Catalogue::load);
+        &SHARED
     }
 
     pub fn get(&self, kind: &TileKind) -> Option<&TileSpec> {

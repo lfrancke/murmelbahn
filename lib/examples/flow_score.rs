@@ -12,7 +12,7 @@ fn main() {
     let dir = std::env::args()
         .nth(1)
         .unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/tests/test-data").to_string());
-    let cat = Catalogue::load();
+    let cat = Catalogue::shared();
     let mut paths: Vec<_> = std::fs::read_dir(&dir)
         .expect("corpus dir")
         .flatten()
@@ -22,7 +22,7 @@ fn main() {
     paths.sort();
 
     let (mut courses, mut with_start, mut course_ok) = (0, 0, 0);
-    let (mut starts, mut finished) = (0, 0);
+    let (mut starts, mut finished, mut outlets, mut outlets_finished) = (0, 0, 0, 0);
     let mut outcomes: BTreeMap<String, usize> = BTreeMap::new();
     let mut stop_kinds: HashMap<String, usize> = HashMap::new();
     for path in &paths {
@@ -44,8 +44,13 @@ fn main() {
             starts += 1;
             let choices = spec.next(Port::Outside, 0).len();
             let runs: Vec<_> = (0..choices)
-                .map(|c| roll(&board, &cat, i, c, &mut HashMap::new()))
+                .map(|c| roll(&board, cat, i, c, &mut HashMap::new()))
                 .collect();
+            outlets += runs.len();
+            outlets_finished += runs
+                .iter()
+                .filter(|r| r.outcome == Outcome::Finished)
+                .count();
             if runs.iter().any(|r| r.outcome == Outcome::Finished) {
                 finished += 1;
                 any_finish = true;
@@ -66,7 +71,8 @@ fn main() {
     println!(
         "{courses} courses, {with_start} with a start, {course_ok} with a start reaching a finish"
     );
-    println!("{starts} starts, {finished} reach a finish");
+    println!("{starts} starts, {finished} reach a finish through at least one outlet");
+    println!("{outlets} start outlets, {outlets_finished} reach a finish");
     for (outcome, n) in &outcomes {
         println!("  {outcome}: {n}");
     }

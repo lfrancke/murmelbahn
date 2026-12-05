@@ -134,6 +134,8 @@ pub struct PlacedTile {
     pub rotation: i32,
     /// Id under which other pieces refer to this tile when it holds them.
     pub retainer: Option<i32>,
+    /// Id of the layer, wall balcony or tile the tile stands on.
+    pub holder: i32,
 }
 
 impl Placement {
@@ -179,6 +181,7 @@ impl Placement {
                     stackers: tile.stackers,
                     rotation: tile.rotation,
                     retainer: tile.retainer,
+                    holder: tile.holder,
                 })
             })
             .collect()

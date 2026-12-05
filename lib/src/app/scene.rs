@@ -18,7 +18,7 @@ use crate::app::wall::{WallConstructionData, WallSide};
 use crate::generate::catalogue::Catalogue;
 
 /// Bumped whenever a field changes meaning, so clients can refuse old data.
-pub const SCENE_VERSION: u32 = 1;
+pub const SCENE_VERSION: u32 = 2;
 pub const CELL_RADIUS: f32 = 2.5;
 pub const EXIT_DISTANCE: f32 = 2.1;
 pub const SMALL_STACKER_HEIGHT: f32 = 0.36;
@@ -31,6 +31,8 @@ const DEFAULT_EXIT_HEIGHT: f32 = 0.27;
 pub struct Scene {
     pub version: u32,
     pub layers: Vec<SceneLayer>,
+    /// In a stable order: a tile's position in this list is its id, which
+    /// marble routes refer to.
     pub tiles: Vec<PlacedTile>,
     pub pillars: Vec<ScenePillar>,
     pub walls: Vec<SceneWall>,
@@ -180,7 +182,7 @@ impl Scene {
     /// Puts rail ends of formats without stored exit heights on the lowest
     /// exit of a tile in their cell that faces the same way.
     fn place_unstored_exits(&mut self) {
-        let catalogue = Catalogue::load();
+        let catalogue = Catalogue::shared();
         for end in self.rails.iter_mut().flat_map(|r| r.ends.iter_mut()) {
             let Some(point) = end.point.as_mut() else {
                 continue;
@@ -253,6 +255,7 @@ fn zipline_tiles(
                 stackers,
                 rotation: cell.hex_rotation,
                 retainer: None,
+                holder: layer.layer_id,
             });
             stackers = 0;
         }

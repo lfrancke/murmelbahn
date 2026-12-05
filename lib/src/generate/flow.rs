@@ -8,7 +8,7 @@ use crate::app::course::Course;
 use crate::app::layer::TileKind;
 use crate::app::placement::SIDE_OFFSETS;
 use crate::app::scene::{SMALL_STACKER_HEIGHT, Scene, SceneRailEnd};
-use crate::generate::catalogue::{Catalogue, Port};
+use crate::generate::catalogue::{Catalogue, Port, Transition};
 
 pub type Cell = (i32, i32);
 
@@ -30,9 +30,73 @@ pub struct Board {
     pub rail_heights: HashMap<(Cell, u8), f32>,
 }
 
-/// How far a marble may drop when rolling from one tile into its lower
-/// neighbour, in small stackers.
+/// How far below the exit a marble leaves through the neighbour's entry may
+/// be, in small stackers.
 pub const MAX_STEP_DOWN: i32 = 4;
+
+/// Slack for comparing exit heights, in world units.
+const STEP_TOLERANCE: f32 = 0.1;
+
+/// The tile a marble falling through `from` lands in: the highest one below it
+/// in the same cell that takes marbles from above. Returns the tile and the
+/// port the marble leaves it through.
+fn fall(
+    board: &Board,
+    cat: &Catalogue,
+    from: usize,
+    states: &mut HashMap<usize, i32>,
+) -> Option<(usize, Port)> {
+    let tile = &board.tiles[from];
+    let (idx, _) = board
+        .tiles_at(tile.cell)
+        .filter(|(_, n)| n.height < tile.height)
+        .filter(|(_, n)| {
+            cat.get(&n.kind)
+                .is_some_and(|s| s.transitions.iter().any(|t| t.from == Port::Middle))
+        })
+        .max_by_key(|(_, n)| n.height)?;
+    let state = states.get(&idx).copied().unwrap_or(0);
+    let spec = cat.get(&board.tiles[idx].kind)?;
+    let chosen = spec.next(Port::Middle, state).into_iter().next()?;
+    if let Some((_, new_state)) = chosen.switch {
+        states.insert(idx, new_state);
+    }
+    Some((idx, chosen.to))
+}
+
+/// A neighbour that catches a marble dropping in through `in_side` from an
+/// exit at height `out`.
+fn caught<'a>(
+    board: &'a Board,
+    cat: &Catalogue,
+    cell: Cell,
+    in_side: u8,
+    out: f32,
+) -> Option<(usize, &'a PlacedTile, Option<Port>)> {
+    board.tiles_at(cell).find_map(|(i, n)| {
+        let local = local_side(in_side, n.rotation);
+        let above = out - n.height as f32 * SMALL_STACKER_HEIGHT;
+        cat.get(&n.kind)?
+            .catches
+            .iter()
+            .find(|c| c.side == local && (c.low..=c.high).contains(&above))
+            .map(|c| (i, n, Some(Port::Side(c.to))))
+    })
+}
+
+/// World heights of a tile's exits on a world side.
+fn exit_heights(cat: &Catalogue, tile: &PlacedTile, world: u8) -> Vec<f32> {
+    let local = local_side(world, tile.rotation);
+    cat.get(&tile.kind)
+        .map(|s| {
+            s.exits
+                .iter()
+                .filter(|e| e.side == local)
+                .map(|e| tile.height as f32 * SMALL_STACKER_HEIGHT + e.height)
+                .collect()
+        })
+        .unwrap_or_default()
+}
 
 /// Tile rotation turns sides the opposite way to their numbering: a local
 /// side ends up at `local - rotation`. Every straight rail end in the corpus
@@ -163,10 +227,21 @@ pub fn roll(
                 };
             }
             Port::Middle => {
-                return Run {
-                    outcome: Outcome::Dropped,
-                    steps,
+                let Some((idx, to)) = fall(board, cat, current, states) else {
+                    return Run {
+                        outcome: Outcome::Dropped,
+                        steps,
+                    };
                 };
+                steps.push(Step {
+                    tile: current,
+                    entered,
+                    left: None,
+                });
+                current = idx;
+                entered = None;
+                out = to;
+                continue;
             }
             Port::Other => {
                 return Run {
@@ -181,37 +256,53 @@ pub fn roll(
             left: Some(side),
         });
 
-        let (cell, in_side, same_height, rail_height) = match board.rails.get(&(t.cell, side)) {
-            Some(&(cell, other)) => (cell, other, None, board.rail_heights.get(&(cell, other))),
-            None => (
-                neighbour(t.cell, side),
-                (side + 3) % 6,
-                Some(t.height),
-                None,
-            ),
-        };
-        let exits_at = |n: &PlacedTile, height: Option<f32>| {
-            cat.get(&n.kind).is_some_and(|s| {
-                let local = local_side(in_side, n.rotation);
-                s.exits.iter().filter(|e| e.side == local).any(|e| {
-                    height.is_none_or(|y| {
-                        (n.height as f32 * SMALL_STACKER_HEIGHT + e.height - y).abs() < 0.1
+        let via_rail = board.rails.get(&(t.cell, side)).copied();
+        let (cell, in_side) = via_rail.unwrap_or((neighbour(t.cell, side), (side + 3) % 6));
+        let candidates = board.tiles_at(cell).filter_map(|(i, n)| {
+            let entries = exit_heights(cat, n, in_side);
+            (!entries.is_empty()).then_some((i, n, entries))
+        });
+        let next = match via_rail {
+            Some(_) => {
+                let rail_height = board.rail_heights.get(&(cell, in_side)).copied();
+                let all: Vec<_> = candidates.collect();
+                all.iter()
+                    .find(|(_, _, ys)| {
+                        rail_height
+                            .is_some_and(|r| ys.iter().any(|y| (y - r).abs() < STEP_TOLERANCE))
                     })
-                })
-            })
+                    .or_else(|| all.first())
+                    .map(|(i, n, _)| (*i, *n, None))
+            }
+            None => exit_heights(cat, t, side)
+                .into_iter()
+                .reduce(f32::min)
+                .and_then(|out| {
+                    // A marble rolls into a neighbour whose entry is level with
+                    // or a little below the exit it leaves through, or is
+                    // thrown up into a higher one by a launching exit. Tiles
+                    // with several exits on one side are left through the
+                    // lowest.
+                    let max_drop = MAX_STEP_DOWN as f32 * SMALL_STACKER_HEIGHT + STEP_TOLERANCE;
+                    let local_out = local_side(side, t.rotation);
+                    let rise = cat
+                        .get(&t.kind)
+                        .and_then(|s| s.launches.iter().find(|l| l.side == local_out))
+                        .map_or(STEP_TOLERANCE, |l| l.rise);
+                    let rolled = candidates
+                        .filter_map(|(i, n, ys)| {
+                            ys.into_iter()
+                                .map(|y| out - y)
+                                .filter(|drop| (-rise..=max_drop).contains(drop))
+                                .reduce(|a, b| if a.abs() < b.abs() { a } else { b })
+                                .map(|drop| (drop.abs(), i, n))
+                        })
+                        .min_by(|a, b| a.0.total_cmp(&b.0))
+                        .map(|(_, i, n)| (i, n, None));
+                    rolled.or_else(|| caught(board, cat, cell, in_side, out))
+                }),
         };
-        let reachable = |n: &PlacedTile| {
-            same_height.is_none_or(|h| (h - n.height) >= -1 && (h - n.height) <= MAX_STEP_DOWN)
-        };
-        let next = board
-            .tiles_at(cell)
-            .find(|(_, n)| reachable(n) && exits_at(n, rail_height.copied()))
-            .or_else(|| {
-                board
-                    .tiles_at(cell)
-                    .find(|(_, n)| reachable(n) && exits_at(n, None))
-            });
-        let Some((idx, n)) = next else {
+        let Some((idx, n, forced)) = next else {
             return Run {
                 outcome: Outcome::Lost,
                 steps,
@@ -219,7 +310,18 @@ pub fn roll(
         };
         let spec = cat.get(&n.kind).unwrap();
         let state = states.get(&idx).copied().unwrap_or(0);
-        let options = spec.next(Port::Side(local_side(in_side, n.rotation)), state);
+        let options: Vec<Transition> = match forced {
+            Some(to) => vec![Transition {
+                from: Port::Side(local_side(in_side, n.rotation)),
+                to,
+                switch: None,
+            }],
+            None => spec
+                .next(Port::Side(local_side(in_side, n.rotation)), state)
+                .into_iter()
+                .cloned()
+                .collect(),
+        };
         let Some(chosen) = options.first() else {
             steps.push(Step {
                 tile: idx,

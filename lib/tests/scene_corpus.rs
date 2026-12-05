@@ -20,13 +20,14 @@ fn rail_ends_sit_on_tile_exits_at_their_height() {
         eprintln!("tests/test-data not present, skipping");
         return;
     };
-    let cat = Catalogue::load();
-    let (mut ends, mut courses) = (0, 0);
+    let cat = Catalogue::shared();
+    let (mut ends, mut courses, mut files, mut no_point, mut unknown_kinds) = (0, 0, 0, 0, 0);
     let mut misses: Vec<String> = Vec::new();
     let mut overlaps: Vec<String> = Vec::new();
     let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).collect();
     paths.sort();
     for path in paths {
+        files += 1;
         let Ok(course) = SavedCourse::from_path(&path) else {
             continue;
         };
@@ -37,6 +38,7 @@ fn rail_ends_sit_on_tile_exits_at_their_height() {
         let mut seen: HashMap<([i32; 2], i32), String> = HashMap::new();
         for tile in &scene.tiles {
             let Some(spec) = cat.get(&tile.kind) else {
+                unknown_kinds += 1;
                 continue;
             };
             if spec.exits.is_empty() {
@@ -52,7 +54,10 @@ fn rail_ends_sit_on_tile_exits_at_their_height() {
 
         for rail in &scene.rails {
             for end in &rail.ends {
-                let Some(point) = end.point else { continue };
+                let Some(point) = end.point else {
+                    no_point += 1;
+                    continue;
+                };
                 ends += 1;
                 let fits = scene.tiles.iter().filter(|t| t.cell == end.cell).any(|t| {
                     let local = (end.side + t.rotation).rem_euclid(6) as u8;
@@ -83,7 +88,8 @@ fn rail_ends_sit_on_tile_exits_at_their_height() {
         }
     }
     eprintln!(
-        "{courses} courses, {ends} rail ends, {} misses, {} overlaps",
+        "{courses} of {files} files parsed, {ends} rail ends, {} misses, {} overlaps, \
+         {no_point} rail ends without a position, {unknown_kinds} tiles of unknown kind",
         misses.len(),
         overlaps.len()
     );
@@ -93,6 +99,11 @@ fn rail_ends_sit_on_tile_exits_at_their_height() {
     for o in overlaps.iter().take(20) {
         eprintln!("overlap {o}");
     }
+    assert!(
+        courses * 100 >= files * 99,
+        "too many corpus files fail to parse"
+    );
+    assert_eq!(no_point, 0, "rail ends without a position");
     assert!(overlaps.is_empty());
     assert!(
         misses.len() * 1000 <= ends,
