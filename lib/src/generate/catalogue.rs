@@ -1,7 +1,9 @@
 //! Exits and marble paths of every tile kind, from `data/tiles.json`,
-//! `data/tile_paths.json` and `data/tile_catches.json`. The last one is read
-//! off the corpus: where builders put the tiles that feed a piece and the
-//! tiles it feeds. Its `transitions` replace those of `tile_paths.json`.
+//! `data/tile_flow.json` and `data/tile_catches.json`. The flow file comes
+//! from tracing the grooves of each tile's geometry, plus role rules for
+//! starts, finishes and funnels. The catches file is read off the corpus:
+//! where builders put the tiles that feed a piece and the tiles it feeds.
+//! Its `transitions` replace those of the flow file.
 
 use std::collections::HashMap;
 
@@ -11,7 +13,7 @@ use serde_json::Value;
 use crate::app::layer::TileKind;
 
 const TILES: &str = include_str!("../../../data/tiles.json");
-const PATHS: &str = include_str!("../../../data/tile_paths.json");
+const PATHS: &str = include_str!("../../../data/tile_flow.json");
 const CATCHES: &str = include_str!("../../../data/tile_catches.json");
 
 /// A marble dropping in through a side from above, where the tile has no
@@ -69,6 +71,9 @@ pub struct TileSpec {
     pub transitions: Vec<Transition>,
     pub catches: Vec<CatchEntry>,
     pub launches: Vec<Launch>,
+    /// Sides a marble can roll in through but not out of again: it comes to
+    /// rest in the piece.
+    pub rests: Vec<u8>,
 }
 
 impl TileSpec {
@@ -114,38 +119,35 @@ impl Catalogue {
         }
 
         let paths: HashMap<TileKind, Value> =
-            serde_json::from_str(PATHS).expect("data/tile_paths.json is valid");
+            serde_json::from_str(PATHS).expect("data/tile_flow.json is valid");
         let catches: HashMap<TileKind, Value> =
             serde_json::from_str(CATCHES).expect("data/tile_catches.json is valid");
-        for (kind, entry) in paths {
-            let entry = match catches.get(&kind) {
-                Some(c) if c.get("transitions").is_some() => c,
-                _ => &entry,
+        let mut kinds: Vec<&TileKind> = paths.keys().chain(catches.keys()).collect();
+        kinds.sort_by_key(|k| format!("{k:?}"));
+        kinds.dedup();
+        for kind in kinds {
+            let entry = match (catches.get(kind), paths.get(kind)) {
+                (Some(c), _) if c.get("transitions").is_some() => c,
+                (_, Some(p)) => p,
+                _ => continue,
             };
-            let spec = tiles.entry(kind).or_default();
+            let spec = tiles.entry(kind.clone()).or_default();
             for t in entry["transitions"].as_array().into_iter().flatten() {
                 let (from, to) = (port(&t["from"]), port(&t["to"]));
-                let switch = match &t["result"] {
-                    Value::Number(n) => {
-                        let need = t["condition"].as_i64().unwrap_or(0);
-                        n.as_i64().map(|result| (need as i32, result as i32))
-                    }
+                let switch = match (t["state"].as_i64(), t["next"].as_i64()) {
+                    (Some(state), Some(next)) => Some((state as i32, next as i32)),
                     _ => None,
                 };
                 spec.transitions.push(Transition { from, to, switch });
-                if t["reversible"].as_bool() == Some(true) {
-                    spec.transitions.push(Transition {
-                        from: to,
-                        to: from,
-                        switch: None,
-                    });
-                }
             }
         }
         for (kind, entry) in catches {
             let spec = tiles.entry(kind).or_default();
             if let Some(c) = entry.get("catches") {
                 spec.catches = serde_json::from_value(c.clone()).expect("catches are valid");
+            }
+            if let Some(r) = entry.get("rests") {
+                spec.rests = serde_json::from_value(r.clone()).expect("rests are valid");
             }
             if let Some(l) = entry.get("launches") {
                 spec.launches = serde_json::from_value(l.clone()).expect("launches are valid");

@@ -1,32 +1,112 @@
 {
   "Cascade": {
-    "catches": [{ "side": 3, "low": 2.3, "high": 3.7, "to": 0 }],
-    "transitions": []
+    "catches": [
+      {
+        "side": 3,
+        "low": 2.3,
+        "high": 3.7,
+        "to": 0
+      }
+    ],
+    "transitions": [],
+    "rests": [
+      0
+    ]
   },
   "Catch": {
     "catches": [
-      { "side": 0, "low": 2.3, "high": 3.3, "to": 0 },
-      { "side": 1, "low": 2.3, "high": 3.3, "to": 0 },
-      { "side": 2, "low": 2.3, "high": 3.3, "to": 0 },
-      { "side": 3, "low": 2.3, "high": 3.3, "to": 0 },
-      { "side": 4, "low": 2.3, "high": 3.3, "to": 0 },
-      { "side": 5, "low": 2.3, "high": 3.3, "to": 0 }
+      {
+        "side": 0,
+        "low": 2.3,
+        "high": 3.3,
+        "to": 0
+      },
+      {
+        "side": 1,
+        "low": 2.3,
+        "high": 3.3,
+        "to": 0
+      },
+      {
+        "side": 2,
+        "low": 2.3,
+        "high": 3.3,
+        "to": 0
+      },
+      {
+        "side": 3,
+        "low": 2.3,
+        "high": 3.3,
+        "to": 0
+      },
+      {
+        "side": 4,
+        "low": 2.3,
+        "high": 3.3,
+        "to": 0
+      },
+      {
+        "side": 5,
+        "low": 2.3,
+        "high": 3.3,
+        "to": 0
+      }
+    ],
+    "rests": [
+      0
     ]
   },
   "Flip": {
-    "catches": [{ "side": 0, "low": 2.3, "high": 3.3, "to": 0 }],
-    "transitions": []
+    "catches": [
+      {
+        "side": 0,
+        "low": 2.3,
+        "high": 3.3,
+        "to": 0
+      }
+    ],
+    "transitions": [],
+    "rests": [
+      0
+    ]
   },
   "Jumper": {
-    "launches": [{ "side": 0, "rise": 3.2 }]
+    "launches": [
+      {
+        "side": 0,
+        "rise": 3.2
+      }
+    ]
   },
   "Lever": {
-    "launches": [{ "side": 0, "rise": 3.7 }]
+    "launches": [
+      {
+        "side": 0,
+        "rise": 3.7
+      }
+    ],
+    "transitions": [
+      {
+        "from": 3,
+        "to": 0
+      }
+    ]
   },
   "Spiral": {
     "transitions": [
-      { "from": 0, "to": "M" },
-      { "from": 3, "to": "M" }
+      {
+        "from": 0,
+        "to": "M"
+      },
+      {
+        "from": 3,
+        "to": "M"
+      }
+    ]
+  },
+  "Volcano": {
+    "rests": [
+      0
     ]
   }
 }

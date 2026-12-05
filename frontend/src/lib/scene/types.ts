@@ -83,7 +83,14 @@ export interface MarbleStep {
   left: number | null;
 }
 
-export type Outcome = 'Finished' | 'Lost' | 'Blocked' | 'Dropped' | 'Unmodelled' | 'Looped';
+export type Outcome =
+  | 'Finished'
+  | 'Rest'
+  | 'Lost'
+  | 'Blocked'
+  | 'Dropped'
+  | 'Unmodelled'
+  | 'Looped';
 
 export interface Marble {
   start: number;

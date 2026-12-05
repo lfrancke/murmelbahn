@@ -1,0 +1,1575 @@
+{
+ "Bridge": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "Cannon": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "Catch": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": "M",
+    "to": 0
+   }
+  ]
+ },
+ "ColorSwapEmpty": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "ColorSwapPreloaded": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "Cross": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 1,
+    "to": 4
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 1
+   }
+  ]
+ },
+ "Curve": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 2
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 5
+   },
+   {
+    "from": 5,
+    "to": 4
+   }
+  ]
+ },
+ "CurveCrossing": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 5
+   },
+   {
+    "from": 1,
+    "to": 3
+   },
+   {
+    "from": 2,
+    "to": 4
+   },
+   {
+    "from": 3,
+    "to": 1
+   },
+   {
+    "from": 4,
+    "to": 2
+   },
+   {
+    "from": 5,
+    "to": 0
+   }
+  ]
+ },
+ "CurveTunnel": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 2
+   },
+   {
+    "from": 2,
+    "to": 0
+   }
+  ]
+ },
+ "DipperLeft": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 2
+   }
+  ]
+ },
+ "DipperRight": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 2
+   }
+  ]
+ },
+ "DomeStarter": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": "",
+    "to": 0
+   }
+  ]
+ },
+ "DoubleBigCurve": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 1,
+    "to": 5
+   },
+   {
+    "from": 2,
+    "to": 4
+   },
+   {
+    "from": 4,
+    "to": 2
+   },
+   {
+    "from": 5,
+    "to": 1
+   }
+  ]
+ },
+ "DoubleSmallCurve": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 5
+   },
+   {
+    "from": 1,
+    "to": 4
+   },
+   {
+    "from": 2,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 2
+   },
+   {
+    "from": 4,
+    "to": 1
+   },
+   {
+    "from": 5,
+    "to": 0
+   }
+  ]
+ },
+ "Drop": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 0,
+    "to": "M"
+   }
+  ]
+ },
+ "DropdownSwitchLeft": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 1,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 1
+   },
+   {
+    "from": 5,
+    "to": 3
+   }
+  ]
+ },
+ "DropdownSwitchRight": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 1,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 1
+   },
+   {
+    "from": 5,
+    "to": 3
+   }
+  ]
+ },
+ "ElectricCannon": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 2,
+    "to": 4
+   },
+   {
+    "from": 4,
+    "to": 2
+   }
+  ]
+ },
+ "Elevator": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 2,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 2
+   }
+  ]
+ },
+ "FinishArena": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 3,
+    "to": ""
+   }
+  ]
+ },
+ "FinishTrigger": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "FlexibleTwoInOneA": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 4
+   },
+   {
+    "from": 1,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 0
+   }
+  ]
+ },
+ "FlexibleTwoInOneB": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 5,
+    "to": 3
+   }
+  ]
+ },
+ "GoalBasin": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 0,
+    "to": ""
+   },
+   {
+    "from": 2,
+    "to": ""
+   },
+   {
+    "from": 4,
+    "to": ""
+   }
+  ]
+ },
+ "GoalRail": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 0,
+    "to": ""
+   }
+  ]
+ },
+ "Hammer": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "Helix": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 1,
+    "to": 4
+   },
+   {
+    "from": 2,
+    "to": 5
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 5,
+    "to": 2
+   }
+  ]
+ },
+ "Jumper": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "K120DoubleCurveSlope": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 2
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 3,
+    "to": 5
+   },
+   {
+    "from": 5,
+    "to": 3
+   }
+  ]
+ },
+ "K2In1Slope": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 2
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 0
+   }
+  ]
+ },
+ "K3In1Slope": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 2
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 0
+   }
+  ]
+ },
+ "KBoomerangSlope": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 1
+   },
+   {
+    "from": 1,
+    "to": 0
+   },
+   {
+    "from": 2,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 2
+   },
+   {
+    "from": 4,
+    "to": 5
+   },
+   {
+    "from": 5,
+    "to": 4
+   }
+  ]
+ },
+ "KCrossingSlope": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 2,
+    "to": 5
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 5,
+    "to": 2
+   }
+  ]
+ },
+ "KCurveSlope1": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 1
+   },
+   {
+    "from": 1,
+    "to": 0
+   },
+   {
+    "from": 3,
+    "to": 5
+   },
+   {
+    "from": 5,
+    "to": 3
+   }
+  ]
+ },
+ "KCurveSlope2": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 5
+   },
+   {
+    "from": 1,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 1
+   },
+   {
+    "from": 5,
+    "to": 0
+   }
+  ]
+ },
+ "KJumpCrossingSlope": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 1,
+    "to": 4
+   },
+   {
+    "from": 4,
+    "to": 1
+   }
+  ]
+ },
+ "Kst120CatchDrop60L": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 4,
+    "to": 5
+   },
+   {
+    "from": 5,
+    "to": 4
+   }
+  ]
+ },
+ "Kst120CatchDrop60R": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 1,
+    "to": 2
+   },
+   {
+    "from": 2,
+    "to": 1
+   }
+  ]
+ },
+ "Kst180Catch6060": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 1,
+    "to": 2
+   },
+   {
+    "from": 2,
+    "to": 1
+   },
+   {
+    "from": 4,
+    "to": 5
+   },
+   {
+    "from": 5,
+    "to": 4
+   }
+  ]
+ },
+ "Kst2In1L": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 1,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 5
+   },
+   {
+    "from": 5,
+    "to": 4
+   }
+  ]
+ },
+ "Kst2In1R": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 1,
+    "to": 2
+   },
+   {
+    "from": 2,
+    "to": 1
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 5,
+    "to": 3
+   }
+  ]
+ },
+ "Kst3In1": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 1,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 5,
+    "to": 3
+   }
+  ]
+ },
+ "KstCrossingCatchDrop": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 2,
+    "to": 5
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 5,
+    "to": 2
+   }
+  ]
+ },
+ "KstCurveCatch": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 1,
+    "to": 2
+   },
+   {
+    "from": 2,
+    "to": 1
+   },
+   {
+    "from": 3,
+    "to": 5
+   },
+   {
+    "from": 5,
+    "to": 3
+   }
+  ]
+ },
+ "KstCurveDrop": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 1,
+    "to": 2
+   },
+   {
+    "from": 2,
+    "to": 1
+   },
+   {
+    "from": 3,
+    "to": 5
+   },
+   {
+    "from": 5,
+    "to": 3
+   }
+  ]
+ },
+ "KstFinish": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 0,
+    "to": ""
+   },
+   {
+    "from": 1,
+    "to": ""
+   },
+   {
+    "from": 2,
+    "to": ""
+   },
+   {
+    "from": 3,
+    "to": ""
+   },
+   {
+    "from": 4,
+    "to": ""
+   },
+   {
+    "from": 5,
+    "to": ""
+   }
+  ]
+ },
+ "KstGtDrop": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 1,
+    "to": "M"
+   },
+   {
+    "from": 3,
+    "to": "M"
+   },
+   {
+    "from": 5,
+    "to": "M"
+   }
+  ]
+ },
+ "KstSpiral240CatchL": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 2,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 2
+   }
+  ]
+ },
+ "KstSpiral240CatchR": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 3,
+    "to": 4
+   },
+   {
+    "from": 4,
+    "to": 3
+   }
+  ]
+ },
+ "KstStarter": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": "",
+    "to": 0
+   },
+   {
+    "from": "",
+    "to": 2
+   },
+   {
+    "from": "",
+    "to": 4
+   }
+  ]
+ },
+ "LiftLarge": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "LiftSmall": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "Loop": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 2
+   }
+  ]
+ },
+ "MultiJunction": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 1,
+    "to": 4
+   },
+   {
+    "from": 2,
+    "to": 5
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 1
+   },
+   {
+    "from": 5,
+    "to": 2
+   }
+  ]
+ },
+ "Queue": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 0
+   }
+  ]
+ },
+ "Releaser1": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "next": 1,
+    "state": 0,
+    "to": 3
+   },
+   {
+    "from": 0,
+    "next": 0,
+    "state": 1,
+    "to": 4
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 0
+   }
+  ]
+ },
+ "Releaser2": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "next": 1,
+    "state": 0,
+    "to": 3
+   },
+   {
+    "from": 0,
+    "next": 0,
+    "state": 1,
+    "to": 4
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 0
+   }
+  ]
+ },
+ "Releaser3": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "next": 1,
+    "state": 0,
+    "to": 3
+   },
+   {
+    "from": 0,
+    "next": 0,
+    "state": 1,
+    "to": 4
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 0
+   }
+  ]
+ },
+ "Releaser4": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "next": 1,
+    "state": 0,
+    "to": 3
+   },
+   {
+    "from": 0,
+    "next": 0,
+    "state": 1,
+    "to": 4
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 0
+   }
+  ]
+ },
+ "RibbonCurve": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 2,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 2
+   }
+  ]
+ },
+ "ScrewLarge": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "ScrewMedium": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 2,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 2
+   }
+  ]
+ },
+ "ScrewSmall": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "SpaceTubeAligned": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 5,
+    "to": 2
+   }
+  ]
+ },
+ "Spinner": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": "",
+    "to": 0
+   },
+   {
+    "from": "",
+    "to": 1
+   },
+   {
+    "from": "",
+    "to": 2
+   },
+   {
+    "from": "",
+    "to": 3
+   },
+   {
+    "from": "",
+    "to": 4
+   },
+   {
+    "from": "",
+    "to": 5
+   }
+  ]
+ },
+ "Spiral": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 2
+   }
+  ]
+ },
+ "Splash": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": "M",
+    "to": ""
+   }
+  ]
+ },
+ "Splitter": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 1
+   },
+   {
+    "from": 5,
+    "to": 2
+   }
+  ]
+ },
+ "Starter": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": "",
+    "to": 0
+   },
+   {
+    "from": "",
+    "to": 2
+   },
+   {
+    "from": "",
+    "to": 4
+   }
+  ]
+ },
+ "StraightCurveCrossing": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 2,
+    "to": 4
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 2
+   }
+  ]
+ },
+ "StraightTunnel": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "SwitchLeft": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "next": 1,
+    "state": 0,
+    "to": 2
+   },
+   {
+    "from": 0,
+    "next": 0,
+    "state": 1,
+    "to": 4
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 0
+   }
+  ]
+ },
+ "SwitchRight": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "next": 1,
+    "state": 0,
+    "to": 2
+   },
+   {
+    "from": 0,
+    "next": 0,
+    "state": 1,
+    "to": 4
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 0
+   }
+  ]
+ },
+ "SwitchTunnel": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "next": 1,
+    "state": 0,
+    "to": 2
+   },
+   {
+    "from": 0,
+    "next": 0,
+    "state": 1,
+    "to": 4
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 0
+   }
+  ]
+ },
+ "ThreeEntranceFunnel": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 0,
+    "to": "M"
+   },
+   {
+    "from": 2,
+    "to": "M"
+   },
+   {
+    "from": 4,
+    "to": "M"
+   }
+  ]
+ },
+ "Threeway": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 1,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 5,
+    "to": 3
+   }
+  ]
+ },
+ "TipTube": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 1
+   },
+   {
+    "from": 1,
+    "to": 0
+   }
+  ]
+ },
+ "Trigger": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "TripleSmallCurve": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 5
+   },
+   {
+    "from": 1,
+    "to": 2
+   },
+   {
+    "from": 2,
+    "to": 1
+   },
+   {
+    "from": 3,
+    "to": 4
+   },
+   {
+    "from": 4,
+    "to": 3
+   },
+   {
+    "from": 5,
+    "to": 0
+   }
+  ]
+ },
+ "Turntable": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "TwoInOneSmallCurveA": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 5
+   },
+   {
+    "from": 5,
+    "to": 4
+   }
+  ]
+ },
+ "TwoInOneSmallCurveB": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 1,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 5
+   },
+   {
+    "from": 5,
+    "to": 4
+   }
+  ]
+ },
+ "TwoWay": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 0,
+    "next": 1,
+    "state": 0,
+    "to": 2
+   },
+   {
+    "from": 0,
+    "next": 0,
+    "state": 1,
+    "to": 4
+   },
+   {
+    "from": 2,
+    "to": 0
+   },
+   {
+    "from": 4,
+    "to": 0
+   }
+  ]
+ },
+ "VerticalCannon0": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 0,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 0
+   }
+  ]
+ },
+ "VerticalCannon120": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 3,
+    "to": 4
+   },
+   {
+    "from": 4,
+    "to": 3
+   }
+  ]
+ },
+ "VerticalCannon240": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 2,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 2
+   }
+  ]
+ },
+ "VerticalCannon300": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 1,
+    "to": 3
+   },
+   {
+    "from": 3,
+    "to": 1
+   }
+  ]
+ },
+ "VerticalCannon60": {
+  "source": "rule",
+  "transitions": [
+   {
+    "from": 3,
+    "to": 5
+   },
+   {
+    "from": 5,
+    "to": 3
+   }
+  ]
+ },
+ "Volcano": {
+  "source": "geometry",
+  "transitions": [
+   {
+    "from": 1,
+    "to": 5
+   }
+  ]
+ }
+}

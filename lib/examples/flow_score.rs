@@ -73,6 +73,10 @@ fn main() {
     );
     println!("{starts} starts, {finished} reach a finish through at least one outlet");
     println!("{outlets} start outlets, {outlets_finished} reach a finish");
+    println!(
+        "{} more starts come to rest in a piece",
+        outcomes.get("Rest").copied().unwrap_or(0)
+    );
     for (outcome, n) in &outcomes {
         println!("  {outcome}: {n}");
     }

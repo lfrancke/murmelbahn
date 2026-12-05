@@ -64,6 +64,8 @@
       <span class="dot ok"></span>{route.finished === route.starts
         ? 'The marble reaches the finish.'
         : `${route.finished} of ${route.starts} starts reach the finish.`}
+    {:else if route.restsIn}
+      <span class="dot ok"></span>The marble rolls to the {pieceLabel(route.restsIn)} and stops there.
     {:else if route.stopsAt}
       <span class="dot"></span>Marble route shown up to the {pieceLabel(route.stopsAt)}. What
       happens there is not modelled yet.

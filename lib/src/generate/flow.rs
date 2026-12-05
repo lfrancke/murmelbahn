@@ -167,6 +167,9 @@ pub enum Outcome {
     /// Reached a port the model does not follow.
     Unmodelled,
     Looped,
+    /// Rolled into a piece through a side it keeps marbles at, such as the
+    /// exit of a catch: the marble stops there.
+    Rest,
 }
 
 /// One step of a marble's way: the tile it is on and the world sides it used.
@@ -328,8 +331,13 @@ pub fn roll(
                 entered: Some(in_side),
                 left: None,
             });
+            let rests = spec.rests.contains(&local_side(in_side, n.rotation));
             return Run {
-                outcome: Outcome::Blocked,
+                outcome: if rests {
+                    Outcome::Rest
+                } else {
+                    Outcome::Blocked
+                },
                 steps,
             };
         };
@@ -363,7 +371,7 @@ pub fn starters_finishing(board: &Board, cat: &Catalogue) -> Vec<bool> {
 }
 
 /// The way of one marble out of every start: the run that reaches a finish if
-/// any choice does, the longest one otherwise. Tile indices refer to
+/// any choice does, else one that comes to rest in a piece, else the longest. Tile indices refer to
 /// `board.tiles`.
 pub fn routes(board: &Board, cat: &Catalogue) -> Vec<(usize, Run)> {
     board
@@ -375,7 +383,13 @@ pub fn routes(board: &Board, cat: &Catalogue) -> Vec<(usize, Run)> {
             let choices = spec.next(Port::Outside, 0).len();
             (0..choices)
                 .map(|c| roll(board, cat, i, c, &mut HashMap::new()))
-                .max_by_key(|r| (r.outcome == Outcome::Finished, r.steps.len()))
+                .max_by_key(|r| {
+                    (
+                        r.outcome == Outcome::Finished,
+                        r.outcome == Outcome::Rest,
+                        r.steps.len(),
+                    )
+                })
                 .map(|run| (i, run))
         })
         .collect()
