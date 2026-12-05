@@ -37,7 +37,8 @@ fn main() {
     paths.sort();
 
     let (mut courses, mut with_start, mut course_ok) = (0, 0, 0);
-    let (mut starts, mut finished, mut resting) = (0, 0, 0);
+    let (mut starts, mut finished, mut resting, mut triggering) = (0, 0, 0, 0);
+    let (mut freed, mut freed_finished) = (0, 0);
     let mut reasons: BTreeMap<&'static str, usize> = BTreeMap::new();
     let mut blocking: HashMap<String, usize> = HashMap::new();
     for path in &paths {
@@ -54,8 +55,19 @@ fn main() {
         let mut course_blockers = BTreeSet::new();
         let mut complete = false;
         for (_, run) in &runs {
+            if run.released_by.is_some() {
+                freed += 1;
+                if run.outcome == Outcome::Finished {
+                    freed_finished += 1;
+                    complete = true;
+                }
+                continue;
+            }
             starts += 1;
             match (&run.outcome, &run.stop) {
+                (Outcome::Released, _) => {
+                    triggering += 1;
+                }
                 (Outcome::Finished, _) => {
                     finished += 1;
                     complete = true;
@@ -83,7 +95,10 @@ fn main() {
     println!(
         "{courses} courses, {with_start} with a start, {course_ok} where a marble finishes or rests on purpose"
     );
-    println!("{starts} starts: {finished} finish, {resting} come to rest on purpose");
+    println!(
+        "{starts} starts: {finished} finish, {resting} come to rest on purpose, {triggering} set off a release"
+    );
+    println!("{freed} released marbles, {freed_finished} of them finish");
     println!("why the other starts stop:");
     for (reason, n) in &reasons {
         println!("  {reason}: {n}");

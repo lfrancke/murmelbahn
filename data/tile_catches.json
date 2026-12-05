@@ -108,5 +108,51 @@
     "rests": [
       0
     ]
+  },
+  "Splash": {
+    "catches": [
+      {
+        "side": 0,
+        "low": 2.2,
+        "high": 4.4,
+        "to": 0
+      },
+      {
+        "side": 1,
+        "low": 2.2,
+        "high": 4.4,
+        "to": 0
+      },
+      {
+        "side": 2,
+        "low": 2.2,
+        "high": 4.4,
+        "to": 0
+      },
+      {
+        "side": 3,
+        "low": 2.2,
+        "high": 4.4,
+        "to": 0
+      },
+      {
+        "side": 4,
+        "low": 2.2,
+        "high": 4.4,
+        "to": 0
+      },
+      {
+        "side": 5,
+        "low": 2.2,
+        "high": 4.4,
+        "to": 0
+      }
+    ],
+    "releases": [
+      0,
+      2,
+      4
+    ],
+    "transitions": []
   }
 }

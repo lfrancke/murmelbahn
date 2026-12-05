@@ -6,7 +6,9 @@
 //! Its `transitions` replace those of the flow file. A kind's `bounces` list
 //! the sides a marble rolls back out of. Letting marbles bounce off the exit
 //! side of catches, cascades, flips and volcanoes mostly ends in loops or
-//! back at the start over the corpus, so no kind has one.
+//! back at the start over the corpus, so no kind has one. A kind's `releases`
+//! lists the sides that each let out one waiting marble when a marble is
+//! caught in the piece or falls into it, as a Splash does.
 
 use std::collections::HashMap;
 
@@ -80,6 +82,9 @@ pub struct TileSpec {
     /// Sides a marble rolling in leaves again the same way, after running up
     /// into the piece and back.
     pub bounces: Vec<u8>,
+    /// Sides that each let out one waiting marble when a marble is caught in
+    /// the piece or falls into it. The arriving marble stays inside.
+    pub releases: Vec<u8>,
 }
 
 impl TileSpec {
@@ -154,6 +159,9 @@ impl Catalogue {
             }
             if let Some(r) = entry.get("rests") {
                 spec.rests = serde_json::from_value(r.clone()).expect("rests are valid");
+            }
+            if let Some(r) = entry.get("releases") {
+                spec.releases = serde_json::from_value(r.clone()).expect("releases are valid");
             }
             if let Some(b) = entry.get("bounces") {
                 spec.bounces = serde_json::from_value(b.clone()).expect("bounces are valid");

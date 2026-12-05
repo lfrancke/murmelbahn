@@ -37,31 +37,42 @@ pub const MAX_STEP_DOWN: i32 = 4;
 /// Slack for comparing exit heights, in world units.
 const STEP_TOLERANCE: f32 = 0.1;
 
+/// Where a falling marble ends up.
+enum Landing {
+    /// In a tile it leaves again through the port.
+    Through(usize, Port),
+    /// In a tile that keeps it and lets out its waiting marbles.
+    Release(usize),
+}
+
 /// The tile a marble falling through `from` lands in: the highest one below it
-/// in the same cell that takes marbles from above. Returns the tile and the
-/// port the marble leaves it through.
+/// in the same cell that takes marbles from above.
 fn fall(
     board: &Board,
     cat: &Catalogue,
     from: usize,
     states: &mut HashMap<usize, i32>,
-) -> Option<(usize, Port)> {
+) -> Option<Landing> {
     let tile = &board.tiles[from];
     let (idx, _) = board
         .tiles_at(tile.cell)
         .filter(|(_, n)| n.height < tile.height)
         .filter(|(_, n)| {
-            cat.get(&n.kind)
-                .is_some_and(|s| s.transitions.iter().any(|t| t.from == Port::Middle))
+            cat.get(&n.kind).is_some_and(|s| {
+                !s.releases.is_empty() || s.transitions.iter().any(|t| t.from == Port::Middle)
+            })
         })
         .max_by_key(|(_, n)| n.height)?;
-    let state = states.get(&idx).copied().unwrap_or(0);
     let spec = cat.get(&board.tiles[idx].kind)?;
+    if !spec.releases.is_empty() {
+        return Some(Landing::Release(idx));
+    }
+    let state = states.get(&idx).copied().unwrap_or(0);
     let chosen = spec.next(Port::Middle, state).into_iter().next()?;
     if let Some((_, new_state)) = chosen.switch {
         states.insert(idx, new_state);
     }
-    Some((idx, chosen.to))
+    Some(Landing::Through(idx, chosen.to))
 }
 
 /// A neighbour that catches a marble dropping in through `in_side` from an
@@ -170,6 +181,10 @@ pub enum Outcome {
     /// Rolled into a piece through a side it keeps marbles at, such as the
     /// exit of a catch: the marble stops there.
     Rest,
+    /// Was caught by or fell into a piece that keeps it and lets out the
+    /// marbles waiting in it, such as a Splash. The released marbles are runs
+    /// of their own.
+    Released,
 }
 
 /// Why a marble stops short of a finish, as far as the model can tell.
@@ -211,7 +226,6 @@ pub fn is_finish(kind: &TileKind) -> bool {
             | TileKind::FinishArena
             | TileKind::KstFinish
             | TileKind::FinishTrigger
-            | TileKind::Splash
     )
 }
 
@@ -228,8 +242,11 @@ pub struct Run {
     pub outcome: Outcome,
     pub steps: Vec<Step>,
     /// Set for every run that does not finish, except a rest that ends the
-    /// course on purpose.
+    /// course on purpose and a release.
     pub stop: Option<Stop>,
+    /// For a marble let out by a release: the position, in the list
+    /// [`routes`] returns, of the run whose marble set it free.
+    pub released_by: Option<usize>,
 }
 
 impl Run {
@@ -238,6 +255,7 @@ impl Run {
             outcome,
             steps,
             stop,
+            released_by: None,
         }
     }
 }
@@ -254,7 +272,7 @@ pub fn roll(
     choice: usize,
     states: &mut HashMap<usize, i32>,
 ) -> Run {
-    let mut steps = Vec::new();
+    let steps = Vec::new();
     let tile = &board.tiles[start];
     let not_modelled = || {
         Some(Stop::NotModelled {
@@ -268,8 +286,20 @@ pub fn roll(
     let Some(first) = starts.get(choice) else {
         return Run::ended(Outcome::Unmodelled, steps, not_modelled());
     };
+    roll_from(board, cat, start, first.to, states)
+}
+
+/// Rolls one marble that leaves tile `start` through `out`.
+fn roll_from(
+    board: &Board,
+    cat: &Catalogue,
+    start: usize,
+    out: Port,
+    states: &mut HashMap<usize, i32>,
+) -> Run {
+    let mut steps = Vec::new();
     let mut current = start;
-    let mut out = first.to;
+    let mut out = out;
     let mut entered = None;
     // A marble that bounces back can run the same stretch again with the same
     // switch positions, which would repeat forever.
@@ -293,7 +323,7 @@ pub fn roll(
                 return Run::ended(Outcome::Finished, steps, None);
             }
             Port::Middle => {
-                let Some((idx, to)) = fall(board, cat, current, states) else {
+                let Some(landing) = fall(board, cat, current, states) else {
                     return Run::ended(Outcome::Dropped, steps, Some(Stop::Fall));
                 };
                 steps.push(Step {
@@ -301,10 +331,22 @@ pub fn roll(
                     entered,
                     left: None,
                 });
-                current = idx;
-                entered = None;
-                out = to;
-                continue;
+                match landing {
+                    Landing::Through(idx, to) => {
+                        current = idx;
+                        entered = None;
+                        out = to;
+                        continue;
+                    }
+                    Landing::Release(idx) => {
+                        steps.push(Step {
+                            tile: idx,
+                            entered: None,
+                            left: None,
+                        });
+                        return Run::ended(Outcome::Released, steps, None);
+                    }
+                }
             }
             Port::Other => {
                 let kind = t.kind.clone();
@@ -337,6 +379,8 @@ pub fn roll(
                     })
                     .or_else(|| all.first())
                     .map(|(i, n, _)| (*i, *n, None))
+                    // A rail can end above a piece that catches what drops off it.
+                    .or_else(|| rail_height.and_then(|r| caught(board, cat, cell, in_side, r)))
             }
             None => exit_heights(cat, t, side)
                 .into_iter()
@@ -375,6 +419,14 @@ pub fn roll(
             return Run::ended(Outcome::Lost, steps, Some(stop));
         };
         let spec = cat.get(&n.kind).unwrap();
+        if forced.is_some() && !spec.releases.is_empty() {
+            steps.push(Step {
+                tile: idx,
+                entered: Some(in_side),
+                left: None,
+            });
+            return Run::ended(Outcome::Released, steps, None);
+        }
         let state = states.get(&idx).copied().unwrap_or(0);
         let options: Vec<Transition> = match forced {
             Some(to) => vec![Transition {
@@ -438,8 +490,38 @@ pub fn starters_finishing(board: &Board, cat: &Catalogue) -> Vec<bool> {
 /// Tile indices refer to `board.tiles`. A rest counts as deliberate only when
 /// the course has no finish or every finish is reached by another marble;
 /// otherwise its run gets [`Stop::RestBeforeFinish`].
+///
+/// A run that ends in a release is followed by one run per released marble,
+/// starting at the releasing tile. Each releasing tile lets its marbles out
+/// once, the first time a marble reaches it.
 pub fn routes(board: &Board, cat: &Catalogue) -> Vec<(usize, Run)> {
-    let mut runs = best_runs(board, cat);
+    let best = best_runs(board, cat);
+    let mut runs: Vec<(usize, Run)> = Vec::new();
+    let mut released: HashSet<usize> = HashSet::new();
+    let mut pending: Vec<(usize, Run, HashMap<usize, i32>)> = best;
+    pending.reverse();
+    while let Some((start, run, states)) = pending.pop() {
+        let position = runs.len();
+        let trigger = (run.outcome == Outcome::Released)
+            .then(|| run.steps.last().map(|s| s.tile))
+            .flatten()
+            .filter(|t| released.insert(*t));
+        runs.push((start, run));
+        let Some(tile) = trigger else { continue };
+        let Some(spec) = cat.get(&board.tiles[tile].kind) else {
+            continue;
+        };
+        let mut states = states;
+        let mut freed = Vec::new();
+        for &side in &spec.releases {
+            let mut run = roll_from(board, cat, tile, Port::Side(side), &mut states);
+            run.released_by = Some(position);
+            freed.push((tile, run, states.clone()));
+        }
+        // Released marbles come right after the run that set them free.
+        freed.reverse();
+        pending.extend(freed);
+    }
     classify_rests(board, &mut runs);
     runs
 }
@@ -466,7 +548,8 @@ fn classify_rests(board: &Board, runs: &mut [(usize, Run)]) {
     }
 }
 
-fn best_runs(board: &Board, cat: &Catalogue) -> Vec<(usize, Run)> {
+/// The best run out of every start, with the switch positions it left.
+fn best_runs(board: &Board, cat: &Catalogue) -> Vec<(usize, Run, HashMap<usize, i32>)> {
     board
         .tiles
         .iter()
@@ -475,15 +558,19 @@ fn best_runs(board: &Board, cat: &Catalogue) -> Vec<(usize, Run)> {
             let spec = cat.get(&t.kind)?;
             let choices = spec.next(Port::Outside, 0).len();
             (0..choices)
-                .map(|c| roll(board, cat, i, c, &mut HashMap::new()))
-                .max_by_key(|r| {
+                .map(|c| {
+                    let mut states = HashMap::new();
+                    let run = roll(board, cat, i, c, &mut states);
+                    (run, states)
+                })
+                .max_by_key(|(r, _)| {
                     (
-                        r.outcome == Outcome::Finished,
+                        r.outcome == Outcome::Finished || r.outcome == Outcome::Released,
                         r.outcome == Outcome::Rest,
                         r.steps.len(),
                     )
                 })
-                .map(|run| (i, run))
+                .map(|(run, states)| (i, run, states))
         })
         .collect()
 }
@@ -506,6 +593,33 @@ mod tests {
             tiles,
             ..Board::default()
         }
+    }
+
+    #[test]
+    fn a_marble_dropping_into_a_splash_lets_three_marbles_out() {
+        // Starter above a goal basin feeds a drop that sits over a splash.
+        // The splash's side 0 faces the goal basin, sides 2 and 4 face nothing.
+        let b = board(vec![
+            tile(TileKind::Starter, (0, -1), 1, 10),
+            tile(TileKind::Drop, (0, 0), 0, 10),
+            tile(TileKind::Splash, (0, 0), 0, 0),
+            tile(TileKind::GoalBasin, (0, -1), 1, 0),
+        ]);
+        let runs = routes(&b, Catalogue::shared());
+        let (_, trigger) = &runs[0];
+        assert_eq!(trigger.outcome, Outcome::Released);
+        assert_eq!(trigger.steps.last().map(|s| s.tile), Some(2));
+        let freed: Vec<&Run> = runs
+            .iter()
+            .map(|(_, r)| r)
+            .filter(|r| r.released_by == Some(0))
+            .collect();
+        assert_eq!(freed.len(), 3);
+        let finished = freed
+            .iter()
+            .filter(|r| r.outcome == Outcome::Finished)
+            .count();
+        assert_eq!(finished, 1);
     }
 
     #[test]
