@@ -34,7 +34,7 @@ const PLATE_POSITIONS: [Cell; 8] = [
 ];
 
 /// The 27 full slots of a base plate, by slot index, as offsets from the
-/// plate's position. The half slots on the plate's edge are left out.
+/// plate's position.
 const PLATE_SLOTS: [Cell; 27] = [
     (0, 0),
     (0, -1),
@@ -64,6 +64,11 @@ const PLATE_SLOTS: [Cell; 27] = [
     (5, -5),
     (5, -6),
 ];
+
+/// Half slots on a plate's top edge, by slot index from 27. A half slot is a
+/// full cell only where another plate sits directly above (at +(0, 5)) and
+/// supplies the other half.
+const HALF_SLOTS: [Cell; 3] = [(1, 0), (3, -1), (5, -2)];
 
 /// Layer id of the first base plate. The app numbers base plates from here.
 const FIRST_PLATE_ID: i32 = 129;
@@ -420,6 +425,16 @@ pub fn build_one(
     if b.plates.is_empty() {
         return None;
     }
+    for (p, pos) in b.plates.clone().iter().enumerate() {
+        if b.plates.contains(&(pos.0, pos.1 + 5)) {
+            for (i, offset) in HALF_SLOTS.iter().enumerate() {
+                b.board.insert(
+                    (pos.0 + offset.0, pos.1 + offset.1),
+                    (p, PLATE_SLOTS.len() + i),
+                );
+            }
+        }
+    }
 
     let stackers = b.stock.get(&Element::Stacker).copied().unwrap_or(0) * 2;
     let start_height = (6 + b.rng.below(MAX_START_HEIGHT as usize - 5) as i32).min(stackers / 2);
@@ -489,6 +504,11 @@ pub fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytrax::Cour
             let local = (cell.0 - pos.0, cell.1 - pos.1);
             if let Some(slot) = PLATE_SLOTS.iter().position(|s| *s == local) {
                 return (p, slot, HexVector::new(local.0, local.1));
+            }
+            if let Some(i) = HALF_SLOTS.iter().position(|s| *s == local) {
+                if plan.plates.contains(&(pos.0, pos.1 + 5)) {
+                    return (p, PLATE_SLOTS.len() + i, HexVector::new(local.0, local.1));
+                }
             }
         }
         panic!("tile outside every plate");
