@@ -1,0 +1,101 @@
+//! Placement invariants over the corpus: every rail end sits on an exit of a
+//! tile in its cell, at that exit's height, and no two tiles with exits share
+//! a cell and level, under the rotation rule in `generate::flow::world_side`.
+//! A handful of rail ends in the corpus sit several stackers away from any
+//! tile, so up to 0.1% may miss. The fixtures are local-only, so the test
+//! skips when they are absent.
+
+use murmelbahn_lib::app::course::SavedCourse;
+use murmelbahn_lib::app::scene::{SMALL_STACKER_HEIGHT, Scene};
+use murmelbahn_lib::generate::catalogue::Catalogue;
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+const HEIGHT_TOLERANCE: f32 = 0.05;
+
+#[test]
+fn rail_ends_sit_on_tile_exits_at_their_height() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/test-data");
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        eprintln!("tests/test-data not present, skipping");
+        return;
+    };
+    let cat = Catalogue::load();
+    let (mut ends, mut courses) = (0, 0);
+    let mut misses: Vec<String> = Vec::new();
+    let mut overlaps: Vec<String> = Vec::new();
+    let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+    paths.sort();
+    for path in paths {
+        let Ok(course) = SavedCourse::from_path(&path) else {
+            continue;
+        };
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        courses += 1;
+        let scene = Scene::from_course(&course.course);
+
+        let mut seen: HashMap<([i32; 2], i32), String> = HashMap::new();
+        for tile in &scene.tiles {
+            let Some(spec) = cat.get(&tile.kind) else {
+                continue;
+            };
+            if spec.exits.is_empty() {
+                continue;
+            }
+            if let Some(other) = seen.insert((tile.cell, tile.level), format!("{:?}", tile.kind)) {
+                overlaps.push(format!(
+                    "{name} {:?} level {}: {other} and {:?}",
+                    tile.cell, tile.level, tile.kind
+                ));
+            }
+        }
+
+        for rail in &scene.rails {
+            for end in &rail.ends {
+                let Some(point) = end.point else { continue };
+                ends += 1;
+                let fits = scene.tiles.iter().filter(|t| t.cell == end.cell).any(|t| {
+                    let local = (end.side + t.rotation).rem_euclid(6) as u8;
+                    cat.get(&t.kind).is_some_and(|s| {
+                        s.exits.iter().filter(|e| e.side == local).any(|e| {
+                            let y = t.level as f32 * SMALL_STACKER_HEIGHT + e.height;
+                            (y - point[1]).abs() < HEIGHT_TOLERANCE
+                        })
+                    })
+                });
+                if !fits {
+                    let here: Vec<_> = scene
+                        .tiles
+                        .iter()
+                        .filter(|t| t.cell == end.cell)
+                        .map(|t| format!("{:?} r{} l{}", t.kind, t.rotation, t.level))
+                        .collect();
+                    misses.push(format!(
+                        "{name} {:?} {:?} side {} y {:.2}: {}",
+                        rail.kind,
+                        end.cell,
+                        end.side,
+                        point[1],
+                        here.join(", ")
+                    ));
+                }
+            }
+        }
+    }
+    eprintln!(
+        "{courses} courses, {ends} rail ends, {} misses, {} overlaps",
+        misses.len(),
+        overlaps.len()
+    );
+    for m in misses.iter().take(40) {
+        eprintln!("miss {m}");
+    }
+    for o in overlaps.iter().take(20) {
+        eprintln!("overlap {o}");
+    }
+    assert!(overlaps.is_empty());
+    assert!(
+        misses.len() * 1000 <= ends,
+        "too many rail ends off a tile exit"
+    );
+}

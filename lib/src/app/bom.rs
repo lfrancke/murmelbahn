@@ -3,8 +3,8 @@ use crate::app::layer::{
     LayerConstructionData, LayerKind, TileKind, TileTowerConstructionData, TileTowerTreeNodeData,
 };
 use crate::app::pillar::PillarConstructionData;
+use crate::app::placement::{Placement, StraightRailLength};
 use crate::app::rail::{RailConstructionData, RailKind};
-use crate::app::rail_geometry::{RailGeometry, StraightRailLength};
 use crate::app::skytrax;
 use crate::app::wall::{WallConstructionData, WallKind, WallSide};
 use crate::app::ziplineadded2019::LayerConstructionData as ZiplineLayerConstructionData;
@@ -95,34 +95,7 @@ impl BillOfMaterials {
 // TODO: Use world positions everywhere?
 impl From<Course> for BillOfMaterials {
     fn from(value: Course) -> Self {
-        let mut context = CountContext::default();
-
-        match value {
-            Course::ZiplineAdded2019(course) => {
-                process_layer_construction_data_zipline(
-                    &course.layer_construction_data,
-                    &mut context,
-                );
-                process_pillar_construction_data(&course.pillar_construction_data, &mut context);
-                process_rail_construction_data(&course.rail_construction_data, &mut context);
-            }
-            Course::Power2022(course)
-            | Course::Pro2020(course)
-            | Course::LightStones2023(course) => {
-                process_layer_construction_data(&course.layer_construction_data, &mut context);
-                process_pillar_construction_data(&course.pillar_construction_data, &mut context);
-                process_wall_construction_data(&course.wall_construction_data, &mut context);
-                process_rail_construction_data(&course.rail_construction_data, &mut context);
-            }
-            Course::SkyTrax(course) => {
-                process_skytrax_layers(&course.layers, &mut context);
-                process_pillar_construction_data(&course.pillars, &mut context);
-                process_wall_construction_data(&course.walls, &mut context);
-                process_rail_construction_data(&course.rails, &mut context);
-                context.connectors = course.connectors.len() as i32;
-            }
-        }
-
+        let context = walk(&value);
         BillOfMaterials {
             layers: context.layers,
             tiles: context.tiles,
@@ -137,13 +110,41 @@ impl From<Course> for BillOfMaterials {
     }
 }
 
+/// Walks the whole course once, counting pieces and recording where they
+/// stand.
+pub(crate) fn walk(value: &Course) -> CountContext {
+    let mut context = CountContext::default();
+
+    match value {
+        Course::ZiplineAdded2019(course) => {
+            process_layer_construction_data_zipline(&course.layer_construction_data, &mut context);
+            process_pillar_construction_data(&course.pillar_construction_data, &mut context);
+            process_rail_construction_data(&course.rail_construction_data, &mut context);
+        }
+        Course::Power2022(course) | Course::Pro2020(course) | Course::LightStones2023(course) => {
+            process_layer_construction_data(&course.layer_construction_data, &mut context);
+            process_pillar_construction_data(&course.pillar_construction_data, &mut context);
+            process_wall_construction_data(&course.wall_construction_data, &mut context);
+            process_rail_construction_data(&course.rail_construction_data, &mut context);
+        }
+        Course::SkyTrax(course) => {
+            process_skytrax_layers(&course.layers, &mut context);
+            process_pillar_construction_data(&course.pillars, &mut context);
+            process_wall_construction_data(&course.walls, &mut context);
+            process_rail_construction_data(&course.rails, &mut context);
+            context.connectors = course.connectors.len() as i32;
+        }
+    }
+    context
+}
+
 /// This struct records the height of any retainer (e.g. a layer or a balcony).
 /// It keeps the height of the lower end as well as the upper end separately to account for
 /// different thicknesses.
 #[derive(Clone, Debug)]
-struct RetainerHeight {
-    lower: i32,
-    upper: i32,
+pub(crate) struct RetainerHeight {
+    pub(crate) lower: i32,
+    pub(crate) upper: i32,
 }
 
 impl RetainerHeight {
@@ -153,14 +154,14 @@ impl RetainerHeight {
 }
 
 #[derive(Default)]
-struct CountContext {
-    retainer_positions: HashMap<i32, HexVector>,
+pub(crate) struct CountContext {
+    pub(crate) retainer_positions: HashMap<i32, HexVector>,
 
     /// A 'retainer' is anything that can "hold" or "retain" other tiles or items.
     /// Base layers for example but also balconies, light bases and other things
     /// Each of those has a height which is measured in small stackers.
     /// We record the lower and the upper height here
-    retainer_heights: HashMap<i32, RetainerHeight>,
+    pub(crate) retainer_heights: HashMap<i32, RetainerHeight>,
 
     /// Retainer ids of light bases. A stacker column rising from one of these is
     /// lit, so its stackers count as light stackers rather than ordinary ones.
@@ -177,7 +178,7 @@ struct CountContext {
     pub connectors: i32,
 
     /// Positions and heights of tiles and retainers, for sizing straight rails.
-    rail_geometry: RailGeometry,
+    pub(crate) placement: Placement,
 }
 
 impl CountContext {
@@ -348,10 +349,11 @@ fn process_tree_node_data(
     holder: i32,
     holder_cell: Option<&HexVector>,
 ) {
-    context.rail_geometry.add_tile(
+    context.placement.add_tile(
         holder,
         holder_cell,
-        &data.construction_data.kind,
+        data.index,
+        &data.construction_data,
         current_height + data.construction_data.height_in_small_stacker,
     );
     context.add_tiletowerconstructiondata(&data.construction_data);
@@ -369,7 +371,7 @@ fn process_tree_node_data(
         context
             .retainer_positions
             .insert(retainer_id, world_cell_position.clone());
-        context.rail_geometry.add_stacked_retainer(
+        context.placement.add_stacked_retainer(
             retainer_id,
             holder,
             holder_cell.is_some(),
@@ -589,7 +591,7 @@ fn process_wall_construction_data(walls: &[WallConstructionData], context: &mut 
                 .retainer_heights
                 .get(&wall.lower_stacker_tower_1_retainer_id)
                 .map_or(0, |height| height.upper);
-            context.rail_geometry.add_wall_balcony(
+            context.placement.add_wall_balcony(
                 balcony.retainer_id,
                 balcony.wall_coordinate.row,
                 wall_base,
@@ -635,14 +637,7 @@ fn process_rail_construction_data(rails: &[RailConstructionData], context: &mut 
             );
 
             let hex_distance = exit_1_world_pos.distance(&exit_2_world_pos);
-            let length = context
-                .rail_geometry
-                .straight_rail_length(
-                    &rail.exit_1_identifier,
-                    &rail.exit_2_identifier,
-                    &context.retainer_positions,
-                )
-                .or_else(|| StraightRailLength::from_grid_distance(hex_distance));
+            let length = straight_length(rail, context);
 
             match length {
                 Some(StraightRailLength::Short) => context.rail_small += 1,
@@ -663,8 +658,31 @@ fn process_rail_construction_data(rails: &[RailConstructionData], context: &mut 
     }
 }
 
+/// Length of a straight rail, from the 3D distance of its exits where the
+/// format stores their height, from the grid distance otherwise.
+pub(crate) fn straight_length(
+    rail: &RailConstructionData,
+    context: &CountContext,
+) -> Option<StraightRailLength> {
+    let cell = |exit: &crate::app::rail::RailConstructionExitIdentifier| {
+        context
+            .retainer_positions
+            .get(&exit.retainer_id)
+            .map(|p| p.add(&exit.cell_local_hex_pos))
+    };
+    let hex_distance = cell(&rail.exit_1_identifier)?.distance(&cell(&rail.exit_2_identifier)?);
+    context
+        .placement
+        .straight_rail_length(
+            &rail.exit_1_identifier,
+            &rail.exit_2_identifier,
+            &context.retainer_positions,
+        )
+        .or_else(|| StraightRailLength::from_grid_distance(hex_distance))
+}
+
 /// This calculates the direction between two hexes if going from one to the other.
-fn hex_direction(from: &HexVector, to: &HexVector) -> Direction {
+pub(crate) fn hex_direction(from: &HexVector, to: &HexVector) -> Direction {
     let x_diff = to.x - from.x;
     let y_diff = to.y - from.y;
 
@@ -692,7 +710,7 @@ fn hex_direction(from: &HexVector, to: &HexVector) -> Direction {
 ///
 /// To calculate distances between elements on the board we need to know the absolute direction a balcony is facing.
 /// This methods takes care of calculating that direction.
-fn wall_side_direction(direction: &Direction, wall_side: &WallSide) -> Direction {
+pub(crate) fn wall_side_direction(direction: &Direction, wall_side: &WallSide) -> Direction {
     match (direction, wall_side) {
         (Direction::NorthEast, WallSide::East) => Direction::East,
         (Direction::NorthEast, WallSide::West) => Direction::NorthWest,

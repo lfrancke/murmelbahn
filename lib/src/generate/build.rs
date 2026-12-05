@@ -13,8 +13,8 @@ use crate::app::course::{
 use crate::app::layer::{
     CellConstructionData, LayerKind, TileKind, TileTowerConstructionData, TileTowerTreeNodeData,
 };
+use crate::app::placement::{SIDE_OFFSETS, StraightRailLength};
 use crate::app::rail::{RailConstructionData, RailConstructionExitIdentifier, RailKind};
-use crate::app::rail_geometry::{SIDE_OFFSETS, StraightRailLength};
 use crate::app::skytrax;
 use crate::generate::catalogue::{Catalogue, Port, TileSpec};
 use crate::generate::flow::{Cell, local_side, world_side};

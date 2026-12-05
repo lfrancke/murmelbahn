@@ -4,10 +4,10 @@
 
 use std::collections::HashMap;
 
-use crate::app::course::{Course, HexVector};
-use crate::app::layer::{CellConstructionData, LayerKind, TileKind};
-use crate::app::rail::{RailConstructionData, RailKind};
-use crate::app::rail_geometry::SIDE_OFFSETS;
+use crate::app::course::Course;
+use crate::app::layer::TileKind;
+use crate::app::placement::SIDE_OFFSETS;
+use crate::app::scene::{SMALL_STACKER_HEIGHT, Scene, SceneRailEnd};
 use crate::generate::catalogue::{Catalogue, Port};
 
 pub type Cell = (i32, i32);
@@ -26,8 +26,8 @@ pub struct Board {
     pub tiles: Vec<PlacedTile>,
     /// Both directions of every straight rail: (cell, world side) to the other end.
     pub rails: HashMap<(Cell, u8), (Cell, u8)>,
-    /// Tiles or rails this model cannot place (stacked retainers, walls, ...).
-    pub unsupported: usize,
+    /// World height of each rail end, where known.
+    pub rail_heights: HashMap<(Cell, u8), f32>,
 }
 
 /// How far a marble may drop when rolling from one tile into its lower
@@ -52,105 +52,35 @@ pub fn neighbour(cell: Cell, side: u8) -> Cell {
 
 impl Board {
     pub fn from_course(course: &Course) -> Board {
-        let mut board = Board::default();
-        let mut layers: HashMap<i32, (HexVector, i32)> = HashMap::new();
-        match course {
-            Course::Power2022(c) | Course::Pro2020(c) | Course::LightStones2023(c) => {
-                for layer in &c.layer_construction_data {
-                    let lower = (layer.layer_height / 0.36).round() as i32;
-                    layers.insert(
-                        layer.layer_id,
-                        (layer.world_hex_position.clone(), lower + 1),
-                    );
+        Board::from_scene(&Scene::from_course(course))
+    }
+
+    pub fn from_scene(scene: &Scene) -> Board {
+        let mut board = Board {
+            tiles: scene
+                .tiles
+                .iter()
+                .map(|t| PlacedTile {
+                    cell: (t.cell[0], t.cell[1]),
+                    kind: t.kind.clone(),
+                    rotation: t.rotation,
+                    height: t.level,
+                })
+                .collect(),
+            ..Board::default()
+        };
+        for rail in &scene.rails {
+            let [a, b] = &rail.ends;
+            let key = |e: &SceneRailEnd| ((e.cell[0], e.cell[1]), e.side.rem_euclid(6) as u8);
+            board.rails.insert(key(a), key(b));
+            board.rails.insert(key(b), key(a));
+            for end in [a, b] {
+                if let Some(point) = end.point {
+                    board.rail_heights.insert(key(end), point[1]);
                 }
-                for layer in &c.layer_construction_data {
-                    let (pos, surface) = layers[&layer.layer_id].clone();
-                    for cell in &layer.cell_construction_datas {
-                        board.add_cell(&pos, surface, cell);
-                    }
-                }
-                board.add_rails(&c.rail_construction_data, &layers);
-                board.unsupported += c.wall_construction_data.len();
             }
-            Course::SkyTrax(c) => {
-                for layer in &c.layers {
-                    let stored = layer.small_stacker_height;
-                    let surface = if layer.layer_kind == LayerKind::BaseLayerPiece {
-                        stored
-                    } else {
-                        stored + 1
-                    };
-                    layers.insert(layer.layer_id, (layer.position.clone(), surface));
-                }
-                for layer in &c.layers {
-                    let (pos, surface) = layers[&layer.layer_id].clone();
-                    for cell in &layer.cells {
-                        board.add_cell(&pos, surface, cell);
-                    }
-                }
-                board.add_rails(&c.rails, &layers);
-                board.unsupported += c.walls.len() + c.connectors.len();
-            }
-            Course::ZiplineAdded2019(_) => board.unsupported += 1,
         }
         board
-    }
-
-    fn add_cell(&mut self, layer: &HexVector, surface: i32, cell: &CellConstructionData) {
-        let node = &cell.tree_node_data;
-        let tile = &node.construction_data;
-        if tile.retainer_id.is_some() || !node.children.is_empty() {
-            self.unsupported += 1;
-            return;
-        }
-        self.tiles.push(PlacedTile {
-            cell: (
-                layer.x + cell.local_hex_position.x,
-                layer.y + cell.local_hex_position.y,
-            ),
-            kind: tile.kind.clone(),
-            rotation: tile.hex_rotation,
-            height: surface + tile.height_in_small_stacker,
-        });
-    }
-
-    fn add_rails(
-        &mut self,
-        rails: &[RailConstructionData],
-        layers: &HashMap<i32, (HexVector, i32)>,
-    ) {
-        for rail in rails {
-            if matches!(rail.materialized, Some(false)) {
-                continue;
-            }
-            let (e1, e2) = (&rail.exit_1_identifier, &rail.exit_2_identifier);
-            let (Some((p1, _)), Some((p2, _))) =
-                (layers.get(&e1.retainer_id), layers.get(&e2.retainer_id))
-            else {
-                self.unsupported += 1;
-                continue;
-            };
-            if rail.rail_kind != RailKind::Straight {
-                self.unsupported += 1;
-                continue;
-            }
-            let a = (
-                (
-                    p1.x + e1.cell_local_hex_pos.x,
-                    p1.y + e1.cell_local_hex_pos.y,
-                ),
-                e1.side_hex_rot as u8,
-            );
-            let b = (
-                (
-                    p2.x + e2.cell_local_hex_pos.x,
-                    p2.y + e2.cell_local_hex_pos.y,
-                ),
-                e2.side_hex_rot as u8,
-            );
-            self.rails.insert(a, b);
-            self.rails.insert(b, a);
-        }
     }
 
     fn tiles_at(&self, cell: Cell) -> impl Iterator<Item = (usize, &PlacedTile)> {
@@ -161,7 +91,7 @@ impl Board {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Outcome {
     Finished,
     /// Left a tile through a side with nothing attached.
@@ -176,13 +106,14 @@ pub enum Outcome {
 }
 
 /// One step of a marble's way: the tile it is on and the world sides it used.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Step {
     pub tile: usize,
     pub entered: Option<u8>,
     pub left: Option<u8>,
 }
 
+#[derive(Debug, serde::Serialize)]
 pub struct Run {
     pub outcome: Outcome,
     pub steps: Vec<Step>,
@@ -250,22 +181,36 @@ pub fn roll(
             left: Some(side),
         });
 
-        let target = match board.rails.get(&(t.cell, side)) {
-            Some(&(cell, other)) => Some((cell, other, None)),
-            None => Some((neighbour(t.cell, side), (side + 3) % 6, Some(t.height))),
+        let (cell, in_side, same_height, rail_height) = match board.rails.get(&(t.cell, side)) {
+            Some(&(cell, other)) => (cell, other, None, board.rail_heights.get(&(cell, other))),
+            None => (
+                neighbour(t.cell, side),
+                (side + 3) % 6,
+                Some(t.height),
+                None,
+            ),
         };
-        let Some((cell, in_side, same_height)) = target else {
-            return Run {
-                outcome: Outcome::Lost,
-                steps,
-            };
+        let exits_at = |n: &PlacedTile, height: Option<f32>| {
+            cat.get(&n.kind).is_some_and(|s| {
+                let local = local_side(in_side, n.rotation);
+                s.exits.iter().filter(|e| e.side == local).any(|e| {
+                    height.is_none_or(|y| {
+                        (n.height as f32 * SMALL_STACKER_HEIGHT + e.height - y).abs() < 0.1
+                    })
+                })
+            })
         };
-        let next = board.tiles_at(cell).find(|(_, n)| {
+        let reachable = |n: &PlacedTile| {
             same_height.is_none_or(|h| (h - n.height) >= -1 && (h - n.height) <= MAX_STEP_DOWN)
-                && cat
-                    .get(&n.kind)
-                    .is_some_and(|s| s.exit(local_side(in_side, n.rotation)).is_some())
-        });
+        };
+        let next = board
+            .tiles_at(cell)
+            .find(|(_, n)| reachable(n) && exits_at(n, rail_height.copied()))
+            .or_else(|| {
+                board
+                    .tiles_at(cell)
+                    .find(|(_, n)| reachable(n) && exits_at(n, None))
+            });
         let Some((idx, n)) = next else {
             return Run {
                 outcome: Outcome::Lost,
@@ -311,6 +256,25 @@ pub fn starters_finishing(board: &Board, cat: &Catalogue) -> Vec<bool> {
             (0..n).any(|choice| {
                 roll(board, cat, i, choice, &mut HashMap::new()).outcome == Outcome::Finished
             })
+        })
+        .collect()
+}
+
+/// The way of one marble out of every start: the run that reaches a finish if
+/// any choice does, the longest one otherwise. Tile indices refer to
+/// `board.tiles`.
+pub fn routes(board: &Board, cat: &Catalogue) -> Vec<(usize, Run)> {
+    board
+        .tiles
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| {
+            let spec = cat.get(&t.kind)?;
+            let choices = spec.next(Port::Outside, 0).len();
+            (0..choices)
+                .map(|c| roll(board, cat, i, c, &mut HashMap::new()))
+                .max_by_key(|r| (r.outcome == Outcome::Finished, r.steps.len()))
+                .map(|run| (i, run))
         })
         .collect()
 }

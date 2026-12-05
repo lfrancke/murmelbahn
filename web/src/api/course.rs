@@ -8,9 +8,12 @@ use csv::Writer;
 use metrics::counter;
 use murmelbahn_lib::app::BillOfMaterials;
 use murmelbahn_lib::app::course::SavedCourse;
+use murmelbahn_lib::app::scene::Scene;
 use murmelbahn_lib::common::CourseCode;
+use murmelbahn_lib::generate::catalogue::Catalogue;
+use murmelbahn_lib::generate::flow::{Board, Run, routes};
 use murmelbahn_lib::gravisheet::GraviSheetOutput;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use snafu::prelude::*;
 use std::string::FromUtf8Error;
 use std::sync::Arc;
@@ -107,6 +110,55 @@ pub(crate) async fn course_bom(
         None | Some(BomFormat::Json) => Json(bom).into_response(),
         Some(BomFormat::Rust) => format!("{bom:#?}").into_response(),
     })
+}
+
+#[derive(Serialize)]
+pub struct SceneResponse {
+    code: String,
+    title: String,
+    scene: Scene,
+    /// One marble per start. Tile indices refer to `scene.tiles`.
+    marbles: Vec<Marble>,
+}
+
+#[derive(Serialize)]
+struct Marble {
+    start: usize,
+    run: Run,
+}
+
+/// Every piece of a course with its world position, plus the way the flow
+/// model sends a marble from each start.
+pub async fn course_scene(
+    Path(course): Path<String>,
+    State(state): State<Arc<AppState>>,
+) -> Result<Response, Error> {
+    counter!("murmelbahn.scene.requests").increment(1);
+    let course_code = CourseCode::new(course);
+    let Some(course_bytes) = state.course_repo.get_course_bytes(&course_code).await? else {
+        return Ok((
+            StatusCode::NOT_FOUND,
+            format!("Course [{course_code}] could not be found"),
+        )
+            .into_response());
+    };
+    let course = SavedCourse::from_bytes(&course_bytes)
+        .context(DeserializationFailedSnafu {
+            course_code: course_code.clone(),
+        })?
+        .course;
+    let scene = Scene::from_course(&course);
+    let marbles = routes(&Board::from_scene(&scene), &Catalogue::load())
+        .into_iter()
+        .map(|(start, run)| Marble { start, run })
+        .collect();
+    Ok(Json(SceneResponse {
+        code: course_code.to_string(),
+        title: course.meta_data().title.clone(),
+        scene,
+        marbles,
+    })
+    .into_response())
 }
 
 /// Dumps a course in JSON format

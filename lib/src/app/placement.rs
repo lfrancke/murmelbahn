@@ -1,4 +1,5 @@
-//! Sizing straight rails from the 3D positions of the two exits they join.
+//! Where every tile and rail end sits in the world, and the straight rail
+//! lengths that follow from it.
 //!
 //! A save file stores a straight rail as two exit references, without its
 //! length. The length follows from the distance between the exits: each exit
@@ -10,7 +11,7 @@
 use std::collections::HashMap;
 
 use crate::app::course::HexVector;
-use crate::app::layer::TileKind;
+use crate::app::layer::{TileKind, TileTowerConstructionData};
 use crate::app::rail::RailConstructionExitIdentifier;
 
 /// Radius of a board cell, in world units.
@@ -33,7 +34,7 @@ const LONG_WINDOW: (f32, f32) = (13.0, 13.5);
 pub(crate) const SIDE_OFFSETS: [(i32, i32); 6] =
     [(0, -1), (1, -1), (1, 0), (0, 1), (-1, 1), (-1, 0)];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StraightRailLength {
     Short,
     Medium,
@@ -94,6 +95,13 @@ struct WallBalcony {
 }
 
 struct CellTile {
+    holder: i32,
+    /// Tree index of the tile below its holder. See [`child_offset`].
+    index: i32,
+    rotation: i32,
+    /// Small stackers directly below the tile, in its own stack.
+    stackers: i32,
+    retainer: Option<i32>,
     /// Local position of the cell in a layer or wall balcony. `None` for tiles
     /// on a stacked retainer, where the cell is not stored.
     cell: Option<HexVector>,
@@ -105,19 +113,90 @@ struct CellTile {
 
 /// Where tiles and retainers stand, collected while the course is walked.
 #[derive(Default)]
-pub struct RailGeometry {
+pub struct Placement {
     stacked: HashMap<i32, StackedRetainer>,
     balconies: HashMap<i32, WallBalcony>,
-    tiles: HashMap<i32, Vec<CellTile>>,
+    tiles: Vec<CellTile>,
 }
 
-impl RailGeometry {
-    pub fn add_tile(&mut self, holder: i32, cell: Option<&HexVector>, kind: &TileKind, base: i32) {
-        self.tiles.entry(holder).or_default().push(CellTile {
+/// A tile resolved to the world grid.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct PlacedTile {
+    pub kind: TileKind,
+    /// World hex cell, `[x, y]` in the format's axial coordinates.
+    pub cell: [i32; 2],
+    /// Height of the tile's underside, in small stackers.
+    pub level: i32,
+    /// Small stackers directly below the tile, ending at `level`.
+    pub stackers: i32,
+    /// Rotation in 60 degree steps. A tile exit on local side `s` faces world
+    /// side `s - rotation`.
+    pub rotation: i32,
+    /// Id under which other pieces refer to this tile when it holds them.
+    pub retainer: Option<i32>,
+}
+
+impl Placement {
+    pub fn add_tile(
+        &mut self,
+        holder: i32,
+        cell: Option<&HexVector>,
+        index: i32,
+        tile: &TileTowerConstructionData,
+        base: i32,
+    ) {
+        self.tiles.push(CellTile {
+            holder,
+            index,
+            rotation: tile.hex_rotation,
+            stackers: tile.height_in_small_stacker,
+            retainer: tile.retainer_id,
             cell: cell.cloned(),
             base,
-            kind: kind.clone(),
+            kind: tile.kind.clone(),
         });
+    }
+
+    /// All tiles in walk order, resolved to world cells and heights. Tiles on
+    /// unknown retainers are left out.
+    pub fn tiles(&self, positions: &HashMap<i32, HexVector>) -> Vec<PlacedTile> {
+        self.tiles
+            .iter()
+            .filter_map(|tile| {
+                let (q, r) = self.retainer_cell(tile.holder, positions)?;
+                let (dq, dr) = match (&tile.cell, self.stacked.get(&tile.holder)) {
+                    (Some(cell), _) => (cell.x, cell.y),
+                    (None, Some(holder)) => {
+                        rotate(child_offset(&holder.kind, tile.index), -holder.rotation)
+                    }
+                    (None, None) => (0, 0),
+                };
+                Some(PlacedTile {
+                    kind: tile.kind.clone(),
+                    cell: [q + dq, r + dr],
+                    level: tile.base
+                        + self.extra_height(tile.holder, (dq, dr) == (0, 0) || tile.cell.is_some()),
+                    stackers: tile.stackers,
+                    rotation: tile.rotation,
+                    retainer: tile.retainer,
+                })
+            })
+            .collect()
+    }
+
+    /// World position of an exit. Formats that store no exit height place it
+    /// `fallback_height` above the tile's underside.
+    pub fn exit_point(
+        &self,
+        exit: &RailConstructionExitIdentifier,
+        positions: &HashMap<i32, HexVector>,
+        fallback_height: f32,
+    ) -> Option<[f32; 3]> {
+        self.exit_position(
+            exit,
+            positions,
+            exit.exit_local_pos_y.unwrap_or(fallback_height),
+        )
     }
 
     pub fn add_stacked_retainer(
@@ -159,8 +238,8 @@ impl RailGeometry {
         exit_2: &RailConstructionExitIdentifier,
         positions: &HashMap<i32, HexVector>,
     ) -> Option<StraightRailLength> {
-        let a = self.exit_position(exit_1, positions)?;
-        let b = self.exit_position(exit_2, positions)?;
+        let a = self.exit_position(exit_1, positions, exit_1.exit_local_pos_y?)?;
+        let b = self.exit_position(exit_2, positions, exit_2.exit_local_pos_y?)?;
         let distance =
             ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
         StraightRailLength::from_exit_distance(distance)
@@ -170,8 +249,8 @@ impl RailGeometry {
         &self,
         exit: &RailConstructionExitIdentifier,
         positions: &HashMap<i32, HexVector>,
+        local_height: f32,
     ) -> Option<[f32; 3]> {
-        let local_height = exit.exit_local_pos_y?;
         let (q, r) = self.retainer_cell(exit.retainer_id, positions)?;
         let q = q + exit.cell_local_hex_pos.x;
         let r = r + exit.cell_local_hex_pos.y;
@@ -181,7 +260,8 @@ impl RailGeometry {
         let (neighbour_x, neighbour_z) = to_world(q + dq, r + dr);
         let along = EXIT_DISTANCE / (CELL_RADIUS * 3f32.sqrt());
 
-        let height = self.exit_tile_base(exit) + self.height_below(exit);
+        let on_top = exit.cell_local_hex_pos.x == 0 && exit.cell_local_hex_pos.y == 0;
+        let height = self.exit_tile_base(exit) + self.extra_height(exit.retainer_id, on_top);
         Some([
             centre_x + (neighbour_x - centre_x) * along,
             height as f32 * SMALL_STACKER_HEIGHT + local_height,
@@ -190,7 +270,7 @@ impl RailGeometry {
     }
 
     /// World hex position of the retainer's own cell.
-    fn retainer_cell(
+    pub fn retainer_cell(
         &self,
         retainer_id: i32,
         positions: &HashMap<i32, HexVector>,
@@ -216,24 +296,20 @@ impl RailGeometry {
             })
         };
         self.tiles
-            .get(&exit.retainer_id)
-            .and_then(|tiles| {
-                tiles
-                    .iter()
-                    .find(|t| has_exits(&t.kind) && same_cell(&t.cell))
-            })
+            .iter()
+            .find(|t| t.holder == exit.retainer_id && has_exits(&t.kind) && same_cell(&t.cell))
             .map_or(0, |t| t.base)
     }
 
-    /// Height in small stackers that the recorded tile bases leave out: the
-    /// top cells of stacked non-tower retainers and the height of a wall
-    /// balcony at the bottom of the stack.
-    fn height_below(&self, exit: &RailConstructionExitIdentifier) -> i32 {
+    /// Height in small stackers that the recorded tile bases leave out for a
+    /// piece standing on `retainer_id`: the top cells of stacked non-tower
+    /// retainers and the height of a wall balcony at the bottom of the stack.
+    /// `on_top` is false for a piece on a connector cell beside the retainer.
+    fn extra_height(&self, retainer_id: i32, on_top: bool) -> i32 {
         let mut height = 0;
-        let mut id = exit.retainer_id;
+        let mut id = retainer_id;
 
         if let Some(retainer) = self.stacked.get(&id) {
-            let on_top = exit.cell_local_hex_pos.x == 0 && exit.cell_local_hex_pos.y == 0;
             if on_top || !is_connectable(&retainer.kind) {
                 height += top_cell_height(&retainer.kind);
             }
@@ -354,9 +430,9 @@ mod tests {
         }
     }
 
-    fn flat_board() -> (RailGeometry, HashMap<i32, HexVector>) {
+    fn flat_board() -> (Placement, HashMap<i32, HexVector>) {
         let positions = HashMap::from([(LAYER, HexVector::new(0, 0))]);
-        (RailGeometry::default(), positions)
+        (Placement::default(), positions)
     }
 
     #[test]
@@ -376,7 +452,15 @@ mod tests {
     #[test]
     fn a_steep_rail_needs_the_next_length() {
         let (mut geometry, positions) = flat_board();
-        geometry.add_tile(LAYER, Some(&HexVector::new(2, 0)), &TileKind::Curve, 22);
+        let curve = TileTowerConstructionData {
+            kind: TileKind::Curve,
+            height_in_small_stacker: 22,
+            hex_rotation: 0,
+            retainer_id: None,
+            power_signal_mode: None,
+            light_stone_color_mode: None,
+        };
+        geometry.add_tile(LAYER, Some(&HexVector::new(2, 0)), 0, &curve, 22);
         let length = geometry.straight_rail_length(&exit((0, 0), 2), &exit((2, 0), 5), &positions);
         assert_eq!(length, Some(StraightRailLength::Medium));
     }
