@@ -431,6 +431,26 @@ function addMechanism(
   const y = base + top;
   const kind = tile.kind;
 
+  if (kind === 'Loop') {
+    // A vertical loop of track standing over the straight groove from local
+    // side 0 to side 3; marbles run up, round and out the other side.
+    const [ix, iz] = sideDirection(worldSide(0, tile.rotation));
+    const angle = Math.atan2(iz, ix);
+    // A wide flat band like the real track, made of two rings side by side.
+    const radius = 1.75;
+    const ring = new THREE.TorusGeometry(radius, 0.2, 10, 56);
+    ring.scale(1, 1, 2.4);
+    ring.translate(0, radius + 0.05, 0);
+    const rail = new THREE.TorusGeometry(radius - 0.22, 0.07, 6, 56);
+    rail.translate(0, radius + 0.05, 0);
+    const m = new THREE.Matrix4()
+      .makeTranslation(x, y, z)
+      .multiply(new THREE.Matrix4().makeRotationY(-angle));
+    const track = mats.standard(lighten(colour, 0.35), { roughness: 0.3 });
+    batch.add(ring, track, m);
+    batch.add(rail, track, m);
+    return y + 2 * radius + 0.3;
+  }
   if (kind === 'Transfer') {
     // A stick on a pivot with a small bowl on top, leaning towards local side
     // 0 where the marble lands; it tips over towards side 3 to hand it on.
