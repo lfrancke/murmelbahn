@@ -184,7 +184,7 @@
         {/each}
       </ul>
     {/each}
-    <p class="hint">Pick a marble to highlight its route in the model.</p>
+    <p class="list-hint">Pick a marble to highlight its route in the model.</p>
   </section>
 {/if}
 
@@ -430,7 +430,7 @@
   .marbles .text span.ok {
     color: #2f7d4f;
   }
-  .marbles .hint {
+  .marbles .list-hint {
     margin: 0.4rem 0 0;
     font-size: 0.85rem;
     color: var(--color-ink-soft);
