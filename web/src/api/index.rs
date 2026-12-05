@@ -26,9 +26,22 @@ struct IndexEntry<'a> {
     code: &'a str,
     title: &'a str,
     pieces: i32,
+    #[serde(serialize_with = "sorted_parts")]
     parts: &'a HashMap<Element, i32>,
     #[serde(flatten)]
     facts: Option<&'a CourseFacts>,
+}
+
+/// Writes parts in a fixed order. A `HashMap` iterates in a different order
+/// in every process and every reload, which would change the body and its
+/// ETag and make every client download the unchanged index again.
+fn sorted_parts<S: serde::Serializer>(
+    parts: &&HashMap<Element, i32>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let mut entries: Vec<_> = parts.iter().collect();
+    entries.sort_by_cached_key(|(element, _)| serde_json::to_string(element).unwrap_or_default());
+    serializer.collect_map(entries)
 }
 
 /// The parts index as served: its JSON body and an ETag derived from it, so
@@ -124,4 +137,25 @@ pub async fn course_index(State(state): State<Arc<AppState>>, headers: HeaderMap
         served.body.clone(),
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_same_courses_give_the_same_etag() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../lib/tests/test-data");
+        let load = || {
+            let mut loaded = LoadedIndex::default();
+            for code in ["2AIYOOC4ZT", "2AV8D3WVQH", "2BB4BK7AIM"] {
+                let bytes = std::fs::read(format!("{dir}/{code}.course")).expect("corpus course");
+                loaded.add(code, &bytes, None);
+            }
+            ServedIndex::new(&loaded)
+        };
+        let (first, second) = (load(), load());
+        assert_eq!(first.courses, 3);
+        assert_eq!(first.etag, second.etag);
+    }
 }
