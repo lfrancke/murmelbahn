@@ -2,7 +2,7 @@ use crate::AppState;
 use crate::api::course::Error::CourseNotFound;
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use csv::Writer;
 use metrics::counter;
@@ -138,8 +138,23 @@ struct Marble {
 pub async fn course_scene(
     Path(course): Path<String>,
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
 ) -> Result<Response, Error> {
     counter!("murmelbahn.scene.requests").increment(1);
+    // The bytes behind a course code never change, so a response only goes
+    // stale when the scene format or the piece data changes. Browsers
+    // revalidate every time and get 304 while both are the same.
+    let etag = format!(
+        "\"scene-v{}-{:x}\"",
+        murmelbahn_lib::app::scene::SCENE_VERSION,
+        Catalogue::fingerprint()
+    );
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .is_some_and(|v| v.as_bytes() == etag.as_bytes())
+    {
+        return Ok((StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response());
+    }
     let course_code = CourseCode::new(course);
     let Some(course_bytes) = state.course_repo.get_course_bytes(&course_code).await? else {
         return Ok((
@@ -158,13 +173,9 @@ pub async fn course_scene(
         .into_iter()
         .map(|(start, run)| Marble { start, run })
         .collect();
-    // The bytes behind a course code never change, so a response only goes
-    // stale when the scene format or the flow model changes, which changes
-    // the scene version.
-    let etag = format!("\"scene-v{}\"", murmelbahn_lib::app::scene::SCENE_VERSION);
     Ok((
         [
-            (header::CACHE_CONTROL, "public, max-age=86400".to_string()),
+            (header::CACHE_CONTROL, "public, no-cache".to_string()),
             (header::ETAG, etag),
         ],
         Json(SceneResponse {

@@ -1,13 +1,4 @@
 {
- "Bridge": {
-  "source": "geometry",
-  "transitions": [
-   {
-    "from": 3,
-    "to": 0
-   }
-  ]
- },
  "Cannon": {
   "source": "rule",
   "transitions": [
@@ -887,15 +878,6 @@
    }
   ]
  },
- "Loop": {
-  "source": "geometry",
-  "transitions": [
-   {
-    "from": 0,
-    "to": 2
-   }
-  ]
- },
  "MultiJunction": {
   "source": "geometry",
   "transitions": [
@@ -1114,15 +1096,6 @@
    }
   ]
  },
- "SpaceTubeAligned": {
-  "source": "geometry",
-  "transitions": [
-   {
-    "from": 5,
-    "to": 2
-   }
-  ]
- },
  "Spinner": {
   "source": "rule",
   "transitions": [
@@ -1149,15 +1122,6 @@
    {
     "from": "",
     "to": 5
-   }
-  ]
- },
- "Spiral": {
-  "source": "geometry",
-  "transitions": [
-   {
-    "from": 0,
-    "to": 2
    }
   ]
  },

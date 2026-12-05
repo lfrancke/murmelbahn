@@ -265,6 +265,19 @@ impl Catalogue {
         }
     }
 
+    /// Fingerprint of the tile, path and catch data the catalogue is built
+    /// from. It changes whenever a rule changes, so cached results derived
+    /// from the catalogue can be told apart.
+    pub fn fingerprint() -> u64 {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        static FINGERPRINT: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| {
+            let mut hasher = DefaultHasher::new();
+            (TILES, PATHS, CATCHES).hash(&mut hasher);
+            hasher.finish()
+        });
+        *FINGERPRINT
+    }
+
     /// The catalogue, parsed once per process.
     pub fn shared() -> &'static Catalogue {
         static SHARED: std::sync::LazyLock<Catalogue> = std::sync::LazyLock::new(Catalogue::load);
@@ -314,6 +327,40 @@ mod tests {
         assert_eq!(outs(2), vec![Port::Side(0)]);
         assert_eq!(outs(4), vec![Port::Side(5)]);
         assert_eq!(outs(5), vec![Port::Side(4)]);
+    }
+
+    /// A path may only enter or leave through a side the piece has an exit
+    /// on, or a side it launches or lifts marbles out of. Anything else is a path the
+    /// marble cannot take, such as a groove traced to a closed edge.
+    #[test]
+    fn paths_only_use_sides_with_exits() {
+        let cat = Catalogue::load();
+        let mut wrong = Vec::new();
+        for (kind, spec) in &cat.tiles {
+            let open: Vec<u8> = spec
+                .exits
+                .iter()
+                .map(|e| e.side)
+                .chain(spec.launches.iter().map(|l| l.side))
+                .chain(spec.lifts.iter().map(|l| l.to))
+                .collect();
+            for t in &spec.transitions {
+                for port in [t.from, t.to] {
+                    if let Port::Side(side) = port {
+                        if !open.contains(&side) {
+                            wrong.push(format!("{kind:?} {:?} -> {:?}", t.from, t.to));
+                        }
+                    }
+                }
+            }
+        }
+        wrong.sort();
+        wrong.dedup();
+        assert!(
+            wrong.is_empty(),
+            "paths through closed sides:\n{}",
+            wrong.join("\n")
+        );
     }
 
     #[test]
