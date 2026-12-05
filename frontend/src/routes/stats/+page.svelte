@@ -19,7 +19,7 @@
   <ol class="bars">
     {#each data.popular as p (p.label)}
       <li>
-        <a class="label" href={`/pieces/${pieceSlug(p.label)}`}>{p.label}</a>
+        <a class="bar-label" href={`/pieces/${pieceSlug(p.label)}`}>{p.label}</a>
         <span class="bar" style:width={`${(p.courses / top) * 100}%`}></span>
         <span class="value">{p.courses} courses · {p.pieces} pieces</span>
       </li>
@@ -84,7 +84,7 @@
     column-gap: 0.75rem;
     align-items: center;
   }
-  .label {
+  .bar-label {
     grid-area: label;
   }
   .bar {

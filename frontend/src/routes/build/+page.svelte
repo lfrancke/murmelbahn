@@ -216,7 +216,7 @@
         <strong>{result.buildable.length}</strong>
         <span>of {index.courses.length} saved courses you can build right now</span>
       </div>
-      <div class="tabs" role="tablist" aria-label="Course lists">
+      <div class="tab-row" role="tablist" aria-label="Course lists">
         <button role="tab" aria-selected={tab === 'buildable'} onclick={() => (tab = 'buildable')}
           >Buildable <span>{result.buildable.length}</span></button
         >
@@ -240,7 +240,7 @@
                 <a href={`/course/${c.course.code}`}>{c.course.title || c.course.code}</a>
                 <small>{c.course.code} · {c.course.pieces} pieces</small>
                 {#if c.swaps.length}
-                  <span class="swap">
+                  <span class="swap-note">
                     {c.swaps
                       .map(
                         ([p, sub, n]) =>
@@ -447,7 +447,7 @@
   .file-actions button,
   .import,
   .add-part button,
-  .tabs button {
+  .tab-row button {
     font: 600 0.95rem var(--font-display);
     letter-spacing: 0.02em;
     text-transform: uppercase;
@@ -491,17 +491,17 @@
     color: var(--color-ink-soft);
     max-width: 18rem;
   }
-  .tabs {
+  .tab-row {
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
     margin: 1rem 0 0.5rem;
   }
-  .tabs button[aria-selected='true'] {
+  .tab-row button[aria-selected='true'] {
     background: var(--color-ink);
     color: var(--color-paper);
   }
-  .tabs button span {
+  .tab-row button span {
     margin-left: 0.4rem;
     opacity: 0.7;
   }
@@ -521,7 +521,7 @@
     color: var(--color-ink);
     font-weight: 600;
   }
-  .swap {
+  .swap-note {
     text-align: left;
     color: var(--color-ink-soft);
     font-size: 0.85rem;

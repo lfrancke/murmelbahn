@@ -12,7 +12,7 @@
   </p>
 </header>
 
-<ol class="list sheet">
+<ol class="course-list sheet">
   {#each data.courses as c (c.code)}
     <li>
       <a href={`/course/${c.code}`}>{c.title || c.code}</a>
@@ -38,22 +38,22 @@
     margin: 0;
     color: var(--color-ink-soft);
   }
-  .list {
+  .course-list {
     list-style: none;
     margin: 1.5rem 0 0;
     padding: 0.25rem 1rem;
   }
-  .list li {
+  .course-list li {
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 0 1rem;
     padding: 0.6rem 0;
     border-bottom: 1px solid var(--color-line);
   }
-  .list li:last-child {
+  .course-list li:last-child {
     border-bottom: 0;
   }
-  .list a {
+  .course-list a {
     color: var(--color-ink);
     font-weight: 600;
   }
@@ -61,7 +61,7 @@
     font: 700 1.1rem var(--font-display);
     color: var(--color-accent-strong);
   }
-  .list small {
+  .course-list small {
     grid-column: 1 / -1;
     color: var(--color-ink-soft);
   }

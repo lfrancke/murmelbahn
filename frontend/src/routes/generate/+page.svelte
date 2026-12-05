@@ -155,7 +155,7 @@
         pieces, or add a box.
       </p>
     {:else}
-      <div class="tabs" role="tablist" aria-label="Suggestions">
+      <div class="tab-row" role="tablist" aria-label="Suggestions">
         {#each result.courses as c, i (c.code)}
           <button
             role="tab"
@@ -313,7 +313,7 @@
   .results > .notice {
     padding: 0.9rem 1.1rem;
   }
-  .tabs {
+  .tab-row {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;

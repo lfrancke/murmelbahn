@@ -90,7 +90,7 @@
       <ol class="placements">
         {#each current.placements as p, i (p.tile)}
           <li>
-            <span class="badge">{i + 1}</span>
+            <span class="step-badge">{i + 1}</span>
             <span
               ><strong>{p.label}</strong>{#if p.stack}<small class="on"
                   >{p.tile < 0 ? 'of' : 'on'} {p.stack}</small
@@ -109,7 +109,7 @@
       </ul>
     </details>
     {#if !showList}
-      <button type="button" class="link" onclick={start}>Show all steps as a list</button>
+      <button type="button" class="text-button" onclick={start}>Show all steps as a list</button>
     {/if}
   </div>
 </div>
@@ -122,7 +122,7 @@
           <strong>Step {i + 1}</strong>
           {s.title}
         </button>
-        <span class="list">{s.parts.map((p) => `${p.count}× ${p.label}`).join(', ')}</span>
+        <span class="step-parts">{s.parts.map((p) => `${p.count}× ${p.label}`).join(', ')}</span>
       </li>
     {/each}
   </ol>
@@ -250,7 +250,7 @@
   .placements small {
     color: var(--color-ink-soft);
   }
-  .badge {
+  .step-badge {
     flex-shrink: 0;
     display: inline-grid;
     place-items: center;
@@ -279,7 +279,7 @@
     font-weight: 600;
     color: var(--color-accent-strong);
   }
-  .link {
+  .text-button {
     margin-top: 1rem;
     background: none;
     border: 0;
@@ -304,7 +304,7 @@
     cursor: pointer;
     text-align: left;
   }
-  .list {
+  .step-parts {
     display: block;
     color: var(--color-ink-soft);
     font-size: 0.9rem;
@@ -316,7 +316,7 @@
   }
   @media print {
     .stage-wrap,
-    .link {
+    .text-button {
       display: none;
     }
   }

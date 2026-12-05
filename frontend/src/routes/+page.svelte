@@ -65,17 +65,17 @@
 
 <section class="paths" aria-label="What you can do">
   <a href="/build" class="path">
-    <span class="step">1</span>
+    <span class="path-number">1</span>
     <h2>Count your boxes</h2>
     <p>See which saved courses you can build now, and which are a few pieces short.</p>
   </a>
   <a href={data.scene ? `/course/${data.scene.code}#build` : '/build'} class="path">
-    <span class="step">2</span>
+    <span class="path-number">2</span>
     <h2>Build it step by step</h2>
     <p>Plates first, then each piece in order, with the stackers it stands on.</p>
   </a>
   <a href="/sets" class="path">
-    <span class="step">3</span>
+    <span class="path-number">3</span>
     <h2>Know your pieces</h2>
     <p>Every set and what is in it, sorted into starters, extensions and action pieces.</p>
   </a>
@@ -183,7 +183,7 @@
   .path:hover {
     background: var(--color-paper);
   }
-  .step {
+  .path-number {
     display: inline-grid;
     place-items: center;
     width: 2rem;
