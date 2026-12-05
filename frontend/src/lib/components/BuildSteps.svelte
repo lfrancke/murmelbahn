@@ -3,6 +3,7 @@
   import type { SceneResponse } from '$lib/scene/types';
   import type { CourseView } from '$lib/scene/render';
   import { buildSteps } from '$lib/scene/steps';
+  import CoursePlan from '$lib/components/CoursePlan.svelte';
 
   let { data }: { data: SceneResponse } = $props();
 
@@ -12,6 +13,10 @@
   let view = $state<CourseView | null>(null);
   let showList = $state(false);
   const current = $derived(steps[step]);
+  // Everything placed up to and including the current step, for the plan.
+  const builtTiles = $derived(new Set(steps.slice(0, step + 1).flatMap((s) => s.tiles)));
+  const builtRails = $derived(new Set(steps.slice(0, step + 1).flatMap((s) => s.rails)));
+  const markedTiles = $derived(new Set(current?.tiles ?? []));
 
   function go(to: number) {
     step = Math.max(0, Math.min(steps.length - 1, to));
@@ -107,6 +112,9 @@
         {/each}
       </ol>
     {/if}
+    <div class="step-plan" aria-label="Top view after this step">
+      <CoursePlan {data} built={builtTiles} {builtRails} marked={markedTiles} compact />
+    </div>
     <details class="take">
       <summary>Parts for this step</summary>
       <ul class="parts">
@@ -337,5 +345,8 @@
     .coarse {
       display: inline;
     }
+  }
+  .step-plan {
+    margin: 0.5rem 0 0.75rem;
   }
 </style>

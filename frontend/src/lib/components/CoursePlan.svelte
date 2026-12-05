@@ -13,7 +13,23 @@
   import { stackShort } from '$lib/scene/steps';
   import type { SceneResponse } from '$lib/scene/types';
 
-  let { data }: { data: SceneResponse } = $props();
+  let {
+    data,
+    built,
+    marked,
+    builtRails,
+    compact = false
+  }: {
+    data: SceneResponse;
+    /** Tiles to draw; all when absent. */
+    built?: Set<number>;
+    /** Tiles to mark, such as those the current build step adds. */
+    marked?: Set<number>;
+    /** Rails to draw; all when absent. */
+    builtRails?: Set<number>;
+    /** Leaves out the marble routes and the legend. */
+    compact?: boolean;
+  } = $props();
   const scene = $derived(data.scene);
 
   // Top view: x to the right, the format's z pointing up, as the 3D camera
@@ -42,20 +58,30 @@
   const tiles = $derived(
     scene.tiles
       .map((t, id) => ({ t, id, fam: family(t.kind) }))
+      .filter(({ id }) => !built || built.has(id))
       .sort((a, b) => a.t.level - b.t.level)
-      .map(({ t, fam }) => {
+      .map(({ t, id, fam }) => {
         const [x, z] = cellCentre(t.cell);
         const grooves = (scene.grooves[t.kind] ?? []).map(([a, b]) => {
           const p = exitPoint(t.cell, worldSide(a, t.rotation), 0);
           const q = exitPoint(t.cell, worldSide(b, t.rotation), 0);
           return `M${p[0].toFixed(2)},${(-p[2]).toFixed(2)} Q${x.toFixed(2)},${(-z).toFixed(2)} ${q[0].toFixed(2)},${(-q[2]).toFixed(2)}`;
         });
-        return { kind: t.kind, level: t.level, stack: stackShort(t.stackers), x, z, fam, grooves };
+        return {
+          kind: t.kind,
+          level: t.level,
+          stack: stackShort(t.stackers),
+          x,
+          z,
+          fam,
+          grooves,
+          marked: marked?.has(id) ?? false
+        };
       })
   );
 
   const routes = $derived(
-    data.marbles.map((m, i) => ({
+    (compact ? [] : data.marbles).map((m, i) => ({
       colour: css(MARBLE_COLOURS[i % MARBLE_COLOURS.length]),
       points: marblePath(scene, m)
         .map((p) => `${p[0].toFixed(2)},${(-p[2]).toFixed(2)}`)
@@ -66,9 +92,11 @@
   const viewBox = $derived.by(() => {
     const xs: number[] = [];
     const zs: number[] = [];
-    for (const t of tiles) {
-      xs.push(t.x);
-      zs.push(-t.z);
+    // Framed on the whole course, so a build step view does not jump.
+    for (const t of scene.tiles) {
+      const [x, z] = cellCentre(t.cell);
+      xs.push(x);
+      zs.push(-z);
     }
     if (xs.length === 0) {
       for (const p of plates) {
@@ -126,7 +154,7 @@
       {/each}
     {/each}
     {#each scene.rails as r, i (i)}
-      {#if r.ends[0].point && r.ends[1].point}
+      {#if r.ends[0].point && r.ends[1].point && (!builtRails || builtRails.has(i))}
         <line
           x1={r.ends[0].point[0]}
           y1={-r.ends[0].point[2]}
@@ -152,6 +180,14 @@
             <path {d} fill="none" stroke={css(COLOURS.lip)} stroke-width="0.75" />
             <path {d} fill="none" stroke={css(COLOURS.groove)} stroke-width="0.5" />
           {/each}
+          {#if t.marked}
+            <polygon
+              points={hex(t.x, t.z, CELL_RADIUS * 1.02)}
+              fill="none"
+              stroke="#f0b33c"
+              stroke-width="0.45"
+            />
+          {/if}
           {#if t.stack}
             <text x={t.x} y={-t.z + 0.5} class="level">{t.stack}</text>
           {/if}
@@ -159,7 +195,7 @@
       {/if}
     {/each}
     {#each rails as r, i (i)}
-      {#if r.label}
+      {#if r.label && (!builtRails || builtRails.has(i))}
         <text x={r.x} y={r.y + 0.45} class="rail">{r.label}</text>
       {/if}
     {/each}
@@ -174,19 +210,19 @@
       />
     {/each}
   </svg>
-  <figcaption>
-    <ul class="legend">
-      {#each legend.filter(([fam]) => present.has(fam)) as [fam, label] (fam)}
-        <li><span style:background={tileFill(fam)}></span>{label}</li>
-      {/each}
-      {#if routes.some((r) => r.points.length > 0)}
-        <li><span class="route"></span>Marble route</li>
-      {/if}
-      <li class="note">
-        Labels on tiles: stackers underneath (L large, S small). S, M, L on rails: rail length.
-      </li>
-    </ul>
-  </figcaption>
+  {#if !compact}<figcaption>
+      <ul class="legend">
+        {#each legend.filter(([fam]) => present.has(fam)) as [fam, label] (fam)}
+          <li><span style:background={tileFill(fam)}></span>{label}</li>
+        {/each}
+        {#if routes.some((r) => r.points.length > 0)}
+          <li><span class="route"></span>Marble route</li>
+        {/if}
+        <li class="note">
+          Labels on tiles: stackers underneath (L large, S small). S, M, L on rails: rail length.
+        </li>
+      </ul>
+    </figcaption>{/if}
 </figure>
 
 <style>
