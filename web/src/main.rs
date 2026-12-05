@@ -78,7 +78,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let router = Router::new()
         .nest("/api", api_routes)
         .route("/metrics", get(metrics).layer(build_prometheus_extension()))
-        .layer(cors.clone());
+        .layer(cors.clone())
+        .merge(api::generate_router(shared_state.clone()));
 
     let bind = std::env::var("BIND_ADDRESS").unwrap_or_else(|_| "127.0.0.1:8080".to_string());
     debug!("listening on {}", bind);

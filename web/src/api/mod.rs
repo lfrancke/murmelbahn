@@ -11,6 +11,16 @@ use std::sync::Arc;
 use course::{course_bom, course_dump, course_raw_download, course_scene};
 use set::set_list;
 
+/// The generator's routes, with their full paths. They are kept apart from
+/// [`router`] so they get no permissive CORS: only the site's own frontend,
+/// which proxies them, may spend the generator's budget.
+pub fn generate_router(state: Arc<AppState>) -> Router {
+    Router::new()
+        .route("/api/generate", post(generate::generate))
+        .route("/api/generate/placeable", get(generate::placeable))
+        .with_state(state)
+}
+
 /// Builds the `/api` router (mounted with `nest("/api", ...)` in main).
 pub fn router(state: Arc<AppState>) -> Router {
     let course_routes = Router::new()
@@ -26,8 +36,6 @@ pub fn router(state: Arc<AppState>) -> Router {
 
     Router::new()
         .route("/courses/index", get(index::course_index))
-        .route("/generate", post(generate::generate))
-        .route("/generate/placeable", get(generate::placeable))
         .with_state(state)
         .nest("/course", course_routes)
         .nest("/set", set_routes)
