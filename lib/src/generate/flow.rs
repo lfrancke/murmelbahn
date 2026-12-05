@@ -36,6 +36,10 @@ pub struct Board {
 /// be, in small stackers.
 pub const MAX_STEP_DOWN: i32 = 4;
 
+/// How far a rail end may sit from a lift's release height and still be the
+/// way the lifted marble leaves, in world units.
+const LIFT_RAIL_TOLERANCE: f32 = 0.6;
+
 /// Slack for comparing exit heights, in world units.
 const STEP_TOLERANCE: f32 = 0.1;
 
@@ -269,6 +273,10 @@ pub struct Run {
     /// Number of the marble among those its start releases one after
     /// another, from 0. Released marbles have 0.
     pub sequence: usize,
+    /// The marble came to rest in a one-shot piece an earlier marble used
+    /// up, which ends its way on purpose.
+    #[serde(skip)]
+    pub spent: bool,
 }
 
 impl Run {
@@ -279,6 +287,7 @@ impl Run {
             stop,
             released_by: None,
             sequence: 0,
+            spent: false,
         }
     }
 }
@@ -399,7 +408,16 @@ fn roll_from(
             flight: false,
         });
 
-        let via_rail = board.rails.get(&(t.cell, side)).copied();
+        // A lifted marble leaves high up; a rail on the same side lower down
+        // is the way it came in, not the way out.
+        let via_rail = board.rails.get(&(t.cell, side)).copied().filter(|_| {
+            lifted.is_none_or(|h| {
+                board
+                    .rail_heights
+                    .get(&(t.cell, side))
+                    .is_none_or(|r| (r - h).abs() <= LIFT_RAIL_TOLERANCE)
+            })
+        });
         let (cell, in_side) = via_rail.unwrap_or((neighbour(t.cell, side), (side + 3) % 6));
         let leave = match (via_rail, lifted) {
             (_, Some(h)) => Some(h),
@@ -567,7 +585,9 @@ fn roll_from(
                 flight: false,
             });
             if spec.rests.contains(&local_in) {
-                return Run::ended(Outcome::Rest, steps, None);
+                let mut run = Run::ended(Outcome::Rest, steps, None);
+                run.spent = spec.lifts.iter().any(|l| l.once && l.from == local_in);
+                return run;
             }
             let kind = n.kind.clone();
             return Run::ended(Outcome::Blocked, steps, Some(Stop::NotModelled { kind }));
@@ -876,7 +896,7 @@ fn classify_rests(board: &Board, runs: &mut [(usize, Run)]) {
         .collect();
     let all_reached = finishes.iter().all(|f| reached.contains(f));
     for (_, run) in runs.iter_mut() {
-        if run.outcome != Outcome::Rest || all_reached {
+        if run.outcome != Outcome::Rest || run.spent || all_reached {
             continue;
         }
         if let Some(last) = run.steps.last() {
@@ -962,6 +982,41 @@ mod tests {
         assert_eq!(run.outcome, Outcome::Finished);
         let tiles: Vec<usize> = run.steps.iter().map(|s| s.tile).collect();
         assert_eq!(tiles, vec![0, 1, 2]);
+    }
+
+    /// The starter rolls into the flip's side 0 at table level, and a goal
+    /// rail stacked above the starter waits for the flipped marble.
+    fn flip_board() -> Board {
+        board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 1),
+            tile(TileKind::Flip, (0, -1), 3, 0),
+            tile(TileKind::GoalRail, (0, 0), 0, 7),
+        ])
+    }
+
+    #[test]
+    fn a_flip_lifts_its_first_marble_back_out_higher_up() {
+        let run = roll(
+            &flip_board(),
+            Catalogue::shared(),
+            0,
+            0,
+            &mut HashMap::new(),
+        );
+        assert_eq!(run.outcome, Outcome::Finished);
+        let tiles: Vec<usize> = run.steps.iter().map(|s| s.tile).collect();
+        assert_eq!(tiles, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn a_spent_flip_keeps_the_next_marble() {
+        let b = flip_board();
+        let mut states = HashMap::new();
+        roll(&b, Catalogue::shared(), 0, 0, &mut states);
+        let second = roll(&b, Catalogue::shared(), 0, 0, &mut states);
+        assert_eq!(second.outcome, Outcome::Rest);
+        assert!(second.spent);
+        assert_eq!(second.steps.last().map(|s| s.tile), Some(1));
     }
 
     #[test]

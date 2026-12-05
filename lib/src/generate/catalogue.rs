@@ -46,12 +46,15 @@ pub struct Launch {
 }
 
 /// A marble entering through `from` leaves through `to`, `height` world units
-/// above the tile's underside.
+/// above the tile's underside. A lift that works `once` stays spent after its
+/// first marble, and later marbles come to rest in it.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Lift {
     pub from: u8,
     pub to: u8,
     pub height: f32,
+    #[serde(default)]
+    pub once: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, serde::Serialize)]
@@ -250,7 +253,8 @@ impl Catalogue {
                     spec.transitions.push(Transition {
                         from: Port::Side(lift.from),
                         to: Port::Side(lift.to),
-                        switch: None,
+                        // A one-shot lift is a switch that never flips back.
+                        switch: lift.once.then_some((0, 1)),
                     });
                 }
             }

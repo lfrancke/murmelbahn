@@ -56,15 +56,14 @@
     ]
   },
   "Flip": {
-    "catches": [
+    "lifts": [
       {
-        "side": 0,
-        "low": 2.3,
-        "high": 3.3,
-        "to": 0
+        "from": 0,
+        "to": 0,
+        "height": 2.9,
+        "once": true
       }
     ],
-    "transitions": [],
     "rests": [
       0
     ]
