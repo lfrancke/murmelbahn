@@ -1,6 +1,16 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
   const path = $derived(page.url.pathname);
+  // On phones the links fold behind a menu button. Without JavaScript they
+  // stay visible, so the menu only folds once the page is running.
+  let open = $state(false);
+  let running = $state(false);
+  onMount(() => (running = true));
+  $effect(() => {
+    void path;
+    open = false;
+  });
   const allLinks = [
     { href: '/courses', label: 'Courses' },
     { href: '/build', label: 'What can I build?' },
@@ -18,7 +28,16 @@
 <header>
   <nav class="wrap" aria-label="Primary">
     <a href="/" class="brand"><span class="marble" aria-hidden="true"></span>Murmelbahn</a>
-    <ul>
+    {#if running}
+      <button
+        type="button"
+        class="nav-toggle"
+        aria-expanded={open}
+        aria-controls="primary-links"
+        onclick={() => (open = !open)}>{open ? 'Close' : 'Menu'}</button
+      >
+    {/if}
+    <ul id="primary-links" class:folded={running && !open}>
       {#each links as link (link.href)}
         <li>
           <a href={link.href} aria-current={path.startsWith(link.href) ? 'page' : undefined}
@@ -82,11 +101,32 @@
     background: var(--color-ink);
     color: var(--color-paper);
   }
+  .nav-toggle {
+    display: none;
+  }
   @media (max-width: 640px) {
+    .nav-toggle {
+      display: inline-flex;
+      align-items: center;
+      margin-left: auto;
+      min-height: 44px;
+      padding: 0 1rem;
+      border-radius: 999px;
+      border: 1px solid var(--color-line);
+      background: var(--color-card);
+      color: var(--color-ink);
+      font: 600 0.95rem var(--font-display);
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
     ul {
       margin-left: -0.8rem;
       width: 100%;
       padding-bottom: 0.4rem;
+    }
+    ul.folded {
+      display: none;
     }
   }
 </style>
