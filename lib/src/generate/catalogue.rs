@@ -37,12 +37,29 @@ pub struct CatchEntry {
     pub to: u8,
 }
 
+/// A throw over a piece: entered through local side `from`, the marble flies
+/// out over local side `to` and lands between `min_cells` and `max_cells`
+/// cells away, in a piece whose level lies between `min_rise` and `max_rise`
+/// small stackers above the thrower's.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Throw {
+    pub from: u8,
+    pub to: u8,
+    pub min_cells: u32,
+    pub max_cells: u32,
+    pub min_rise: i32,
+    pub max_rise: i32,
+}
+
 /// An exit that throws the marble up into a neighbour whose entry is up to
 /// `rise` world units higher.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Launch {
     pub side: u8,
     pub rise: f32,
+    /// The launcher works for the first marble only, like a jumper's spring.
+    #[serde(default)]
+    pub once: bool,
 }
 
 /// A marble entering through `from` leaves through `to`, `height` world units
@@ -128,6 +145,16 @@ pub struct TileSpec {
     /// Sides that each let out one waiting marble when a marble is caught in
     /// the piece or falls into it. The arriving marble stays inside.
     pub releases: Vec<u8>,
+    /// Sides a marble rolling in stops at a magnet, so that one waiting
+    /// marble shoots out of the opposite side, as in a Gauss cannon. The
+    /// arriving marble stays inside.
+    pub fires: Vec<u8>,
+    /// A marble rolling in through `from` is thrown out over `to`, as by a
+    /// catapult, and lands in a piece that takes marbles from above.
+    pub throw: Option<Throw>,
+    /// Speed, as climbable height in world units, a marble shot out of the
+    /// piece starts with.
+    pub shot: Option<f32>,
     /// Switch position before the first marble passes. The kind names it:
     /// a right switch starts with its flipper the other way to a left one.
     pub start_state: i32,
@@ -258,6 +285,15 @@ impl Catalogue {
             }
             if let Some(r) = entry.get("releases") {
                 spec.releases = serde_json::from_value(r.clone()).expect("releases are valid");
+            }
+            if let Some(t) = entry.get("throw") {
+                spec.throw = Some(serde_json::from_value(t.clone()).expect("throw is valid"));
+            }
+            if let Some(f) = entry.get("fires") {
+                spec.fires = serde_json::from_value(f.clone()).expect("fires are valid");
+            }
+            if let Some(s) = entry.get("shot").and_then(|v| v.as_f64()) {
+                spec.shot = Some(s as f32);
             }
             if let Some(n) = entry.get("start_state").and_then(|v| v.as_i64()) {
                 spec.start_state = n as i32;

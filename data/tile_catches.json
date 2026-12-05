@@ -72,7 +72,8 @@
     "launches": [
       {
         "side": 0,
-        "rise": 3.2
+        "rise": 2.8,
+        "once": true
       }
     ]
   },
@@ -157,7 +158,12 @@
     "start_state": 1
   },
   "Cannon": {
-    "boost": 2.5
+    "fires": [
+      0,
+      3
+    ],
+    "shot": 5.5,
+    "transitions": []
   },
   "VerticalCannon120": {
     "boost": 6.0
@@ -181,7 +187,15 @@
     "boost": 6.0
   },
   "Catapult": {
-    "boost": 3.0
+    "throw": {
+      "from": 0,
+      "to": 3,
+      "min_cells": 1,
+      "max_cells": 4,
+      "min_rise": -6,
+      "max_rise": 21
+    },
+    "transitions": []
   },
   "Hammer": {
     "boost": 1.5

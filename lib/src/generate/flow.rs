@@ -10,7 +10,7 @@ use crate::app::course::Course;
 use crate::app::layer::TileKind;
 use crate::app::placement::SIDE_OFFSETS;
 use crate::app::scene::{CELL_RADIUS, EXIT_DISTANCE, SMALL_STACKER_HEIGHT, Scene, SceneRailEnd};
-use crate::generate::catalogue::{Catalogue, Port, Transition};
+use crate::generate::catalogue::{Catalogue, Port, Throw, Transition};
 
 pub type Cell = (i32, i32);
 
@@ -555,6 +555,17 @@ impl Marble {
             let entries = exit_heights(cat, n, in_side);
             (!entries.is_empty()).then_some((i, n, entries))
         });
+        // A launching exit throws the marble up into a higher neighbour; a
+        // spring that works once is spent after its first marble.
+        let local_out = local_side(side, t.rotation);
+        let launch = cat
+            .get(&t.kind)
+            .and_then(|s| s.launches.iter().find(|l| l.side == local_out))
+            .filter(|l| !(l.once && states.get(&current) == Some(&SPRUNG)));
+        if launch.is_some_and(|l| l.once) {
+            states.insert(current, SPRUNG);
+        }
+        let rise = launch.map_or(STEP_TOLERANCE, |l| l.rise);
         let next = match via_rail {
             Some(_) => {
                 let rail_height = board.rail_heights.get(&(cell, in_side)).copied();
@@ -584,11 +595,6 @@ impl Marble {
                 // with several exits on one side are left through the
                 // lowest.
                 let max_drop = MAX_STEP_DOWN as f32 * SMALL_STACKER_HEIGHT + STEP_TOLERANCE;
-                let local_out = local_side(side, t.rotation);
-                let rise = cat
-                    .get(&t.kind)
-                    .and_then(|s| s.launches.iter().find(|l| l.side == local_out))
-                    .map_or(STEP_TOLERANCE, |l| l.rise);
                 let rolled = candidates
                     .filter_map(|(i, n, ys)| {
                         ys.into_iter()
@@ -661,7 +667,61 @@ impl Marble {
             }
         }
         let spec = cat.get(&n.kind).unwrap();
-        if forced.is_some() && !spec.releases.is_empty() {
+        if let Some(throw) = spec
+            .throw
+            .as_ref()
+            .filter(|t| forced.is_none() && t.from == local_side(in_side, n.rotation))
+        {
+            let side = world_side(throw.to, n.rotation);
+            steps.push(Step {
+                tile: idx,
+                entered: Some(in_side),
+                left: Some(side),
+                flight: true,
+                time: rounded(time),
+            });
+            // A catapult throws once per run; a later marble stays in it.
+            if states.get(&idx) == Some(&THROWN) {
+                if let Some(step) = steps.last_mut() {
+                    step.left = None;
+                    step.flight = false;
+                }
+                let mut run = Run::ended(Outcome::Rest, steps, None);
+                run.spent = true;
+                return Advance::Done(run);
+            }
+            states.insert(idx, THROWN);
+            let Some((landing, cells)) = thrown(board, cat, idx, side, throw, states) else {
+                return Advance::Done(Run::ended(
+                    Outcome::Lost,
+                    steps,
+                    Some(Stop::NothingAttached { side }),
+                ));
+            };
+            match landing {
+                Landing::Release(target) => {
+                    steps.push(Step {
+                        tile: target,
+                        entered: None,
+                        left: None,
+                        flight: false,
+                        time: rounded(time),
+                    });
+                    return Advance::Done(Run::ended(Outcome::Released, steps, None));
+                }
+                Landing::Through(target, to) => {
+                    current = target;
+                    entered = None;
+                    out = to;
+                    lifted = None;
+                    inside = None;
+                    energy = physics.caught;
+                    moved!(len + cells as f32 * CELL_RADIUS * 3f32.sqrt());
+                }
+            }
+        }
+        let fires = forced.is_none() && spec.fires.contains(&local_side(in_side, n.rotation));
+        if fires || (forced.is_some() && !spec.releases.is_empty()) {
             steps.push(Step {
                 tile: idx,
                 entered: Some(in_side),
@@ -803,6 +863,73 @@ fn fly(
             .iter()
             .find(|t| t.to == Port::Side(ahead))
             .map(|t| (i, groove, t.to, None));
+    }
+    None
+}
+
+/// State a catapult keeps once it has thrown its marble.
+const THROWN: i32 = 1;
+
+/// State a one-shot launcher, such as a jumper's spring, keeps once spent.
+const SPRUNG: i32 = 1;
+
+/// Where a catapult at `from` throwing towards world `side` lands its marble:
+/// the nearest piece within the throw's range of cells that takes marbles
+/// from above. Returns the landing and the number of cells flown.
+fn thrown(
+    board: &Board,
+    cat: &Catalogue,
+    from: usize,
+    side: u8,
+    throw: &Throw,
+    states: &mut HashMap<usize, i32>,
+) -> Option<(Landing, u32)> {
+    let origin = &board.tiles[from];
+    let back = (side + 3) % 6;
+    let mut cell = origin.cell;
+    for k in 1..=throw.max_cells {
+        cell = neighbour(cell, side);
+        if k < throw.min_cells {
+            continue;
+        }
+        let target = board
+            .tiles_at(cell)
+            .filter(|(_, n)| {
+                let rise = n.height - origin.height;
+                (throw.min_rise..=throw.max_rise).contains(&rise)
+            })
+            .filter(|(_, n)| {
+                cat.get(&n.kind).is_some_and(|s| {
+                    !s.catches.is_empty()
+                        || !s.releases.is_empty()
+                        || s.transitions.iter().any(|t| t.from == Port::Middle)
+                })
+            })
+            .max_by_key(|(_, n)| n.height);
+        let Some((i, n)) = target else {
+            continue;
+        };
+        let spec = cat.get(&n.kind)?;
+        if !spec.releases.is_empty() {
+            return Some((Landing::Release(i), k));
+        }
+        let state = states
+            .get(&i)
+            .copied()
+            .unwrap_or_else(|| start_state(cat, &n.kind));
+        if let Some(t) = spec.next(Port::Middle, state).first() {
+            if let Some((_, next)) = t.switch {
+                states.insert(i, next);
+            }
+            return Some((Landing::Through(i, t.to), k));
+        }
+        let local = local_side(back, n.rotation);
+        let catch = spec
+            .catches
+            .iter()
+            .find(|c| c.side == local)
+            .or_else(|| spec.catches.first())?;
+        return Some((Landing::Through(i, Port::Side(catch.to)), k));
     }
     None
 }
@@ -992,12 +1119,23 @@ fn simulate(
             let tile = run.steps.last().map(|s| s.tile);
             match tile.filter(|t| released.insert(*t)) {
                 Some(tile) => {
-                    let sides = cat
-                        .get(&board.tiles[tile].kind)
-                        .map(|s| s.releases.clone())
-                        .unwrap_or_default();
+                    let placed = &board.tiles[tile];
+                    let spec = cat.get(&placed.kind);
+                    // A cannon shoots one marble out of the end opposite the
+                    // one the arriving marble came in at.
+                    let fired = spec.filter(|s| !s.fires.is_empty()).and_then(|s| {
+                        let entered = run.steps.last()?.entered?;
+                        let local = local_side(entered, placed.rotation);
+                        Some((vec![(local + 3) % 6], s.shot.unwrap_or(cat.physics.release)))
+                    });
+                    let (sides, energy) = fired.unwrap_or_else(|| {
+                        (
+                            spec.map(|s| s.releases.clone()).unwrap_or_default(),
+                            cat.physics.release,
+                        )
+                    });
                     for side in sides {
-                        let marble = Marble::new(tile, Port::Side(side), cat.physics.release, time);
+                        let marble = Marble::new(tile, Port::Side(side), energy, time);
                         active.push((
                             *next_id,
                             Running {
@@ -1329,6 +1467,105 @@ mod tests {
         assert_eq!(second.outcome, Outcome::Rest);
         assert!(second.spent);
         assert_eq!(second.steps.last().map(|s| s.tile), Some(1));
+    }
+
+    #[test]
+    fn a_cannon_keeps_its_marble_and_shoots_a_fast_one_out_the_far_end() {
+        // A rail climbs from the cannon's far end to a goal five small
+        // stackers up, a climb no rolling marble makes but a shot one does.
+        let mut b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 1),
+            tile(TileKind::Cannon, (0, -1), 3, 0),
+            tile(TileKind::GoalRail, (0, -3), 3, 5),
+        ]);
+        let (low, high) = (((0, -1), 0), ((0, -3), 3));
+        b.rails.insert(low, high);
+        b.rails.insert(high, low);
+        b.rail_heights.insert(low, 0.27);
+        b.rail_heights
+            .insert(high, 5.0 * SMALL_STACKER_HEIGHT + 0.27);
+        let runs = routes(&b, Catalogue::shared());
+        let (_, trigger) = &runs[0];
+        assert_eq!(trigger.outcome, Outcome::Released);
+        assert_eq!(trigger.steps.last().map(|s| s.tile), Some(1));
+        let shot = runs
+            .iter()
+            .map(|(_, r)| r)
+            .find(|r| r.released_by == Some(0))
+            .expect("the cannon shoots a marble");
+        assert_eq!(shot.outcome, Outcome::Finished);
+    }
+
+    #[test]
+    fn a_fired_cannon_keeps_the_next_marble() {
+        // A second starter rolls a marble into the far end after the first
+        // marble has fired the cannon.
+        let b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 1),
+            tile(TileKind::Cannon, (0, -1), 3, 0),
+            tile(TileKind::Starter, (0, -2), 3, 1),
+        ]);
+        let runs = routes(&b, Catalogue::shared());
+        let second = runs
+            .iter()
+            .find(|(start, r)| *start == 2 && r.released_by.is_none())
+            .map(|(_, r)| r)
+            .expect("the second starter sends a marble");
+        assert_eq!(second.outcome, Outcome::Rest);
+        assert_eq!(second.steps.last().map(|s| s.tile), Some(1));
+    }
+
+    fn catapult_board() -> Board {
+        // The catapult throws over its back, two cells on, into a catch four
+        // small stackers up that lets the marble out towards a goal.
+        board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 1),
+            tile(TileKind::Catapult, (0, -1), 3, 0),
+            tile(TileKind::Catch, (0, -3), 0, 4),
+            tile(TileKind::GoalRail, (0, -4), 3, 4),
+        ])
+    }
+
+    #[test]
+    fn a_catapult_throws_its_marble_into_a_catch() {
+        let run = roll(
+            &catapult_board(),
+            Catalogue::shared(),
+            0,
+            0,
+            &mut HashMap::new(),
+        );
+        assert_eq!(run.outcome, Outcome::Finished);
+        let tiles: Vec<usize> = run.steps.iter().map(|s| s.tile).collect();
+        assert_eq!(tiles, vec![0, 1, 2, 3]);
+        assert!(run.steps[1].flight);
+    }
+
+    #[test]
+    fn a_catapult_throws_once() {
+        let b = catapult_board();
+        let mut states = HashMap::new();
+        roll(&b, Catalogue::shared(), 0, 0, &mut states);
+        let second = roll(&b, Catalogue::shared(), 0, 0, &mut states);
+        assert_eq!(second.outcome, Outcome::Rest);
+        assert!(second.spent);
+        assert_eq!(second.steps.last().map(|s| s.tile), Some(1));
+    }
+
+    #[test]
+    fn a_jumper_springs_for_its_first_marble_only() {
+        // The goal sits seven small stackers above the jumper's far side.
+        let b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 1),
+            tile(TileKind::Jumper, (0, -1), 0, 0),
+            tile(TileKind::GoalRail, (0, -2), 3, 7),
+        ]);
+        let mut states = HashMap::new();
+        let first = roll(&b, Catalogue::shared(), 0, 0, &mut states);
+        assert_eq!(first.outcome, Outcome::Finished);
+        let second = roll(&b, Catalogue::shared(), 0, 0, &mut states);
+        assert_ne!(second.outcome, Outcome::Finished);
+        assert_eq!(second.steps.get(1).map(|s| s.tile), Some(1));
     }
 
     fn transfer_board() -> Board {
