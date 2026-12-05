@@ -645,7 +645,7 @@ impl Marble {
         );
         let via_rail = link.map(|l| l.to);
         let (cell, in_side) = via_rail.unwrap_or((neighbour(t.cell, side), (side + 3) % 6));
-        let leave = match (link, lifted) {
+        let mut leave = match (link, lifted) {
             (_, Some(h)) => Some(h),
             (Some(l), None) => l.from_height.or(exit_height),
             (None, None) => exit_height,
@@ -677,7 +677,7 @@ impl Marble {
             states.insert(current, SPRUNG);
         }
         let rise = launch.map_or(STEP_TOLERANCE, |l| l.rise);
-        let next = match via_rail {
+        let mut next = match via_rail {
             Some(_) => {
                 let rail_height = link.and_then(|l| l.to_height);
                 let all: Vec<_> = candidates.collect();
@@ -727,6 +727,29 @@ impl Marble {
                 })
             }),
         };
+        // A lifting arm with nothing to hand the marble to at the top throws
+        // it on along the ground.
+        let ground = cat
+            .get(&t.kind)
+            .and_then(|s| s.lifts.iter().find(|l| l.to == local_out))
+            .and_then(|l| l.ground)
+            .filter(|_| next.is_none() && via_rail.is_none() && lifted.is_some());
+        if let Some(ground) = ground {
+            let low = t.height as f32 * SMALL_STACKER_HEIGHT + ground;
+            let max_drop = MAX_STEP_DOWN as f32 * SMALL_STACKER_HEIGHT + STEP_TOLERANCE;
+            leave = Some(low);
+            next = board
+                .tiles_at(cell)
+                .filter_map(|(i, n)| {
+                    exit_heights(cat, n, in_side)
+                        .into_iter()
+                        .filter(|y| (-STEP_TOLERANCE..=max_drop).contains(&(low - y)))
+                        .reduce(f32::max)
+                        .map(|y| (low - y, i, n, y))
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, i, n, y)| (i, n, None, Some(y)));
+        }
         let Some((idx, n, forced, arrive)) = next else {
             if let (None, Some(l)) = (via_rail, leave) {
                 let range = throw_range(l, energy);
@@ -1941,6 +1964,34 @@ mod tests {
             tile(TileKind::Starter, (0, 0), 0, 1),
             tile(TileKind::Cascade, (0, -1), 3, 0),
             tile(TileKind::GoalRail, (0, -2), 3, 8),
+        ]);
+        let run = roll(&b, Catalogue::shared(), 0, 0, &mut HashMap::new());
+        assert_eq!(run.outcome, Outcome::Finished);
+        let tiles: Vec<usize> = run.steps.iter().map(|s| s.tile).collect();
+        assert_eq!(tiles, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn a_lever_lifts_a_marble_to_the_piece_at_its_top() {
+        // The starter rolls into the lever (local 3), and the goal waits at
+        // the top of its arm (local 0), eight small stackers up.
+        let b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 1),
+            tile(TileKind::Lever, (0, -1), 0, 0),
+            tile(TileKind::GoalRail, (0, -2), 3, 8),
+        ]);
+        let run = roll(&b, Catalogue::shared(), 0, 0, &mut HashMap::new());
+        assert_eq!(run.outcome, Outcome::Finished);
+        let tiles: Vec<usize> = run.steps.iter().map(|s| s.tile).collect();
+        assert_eq!(tiles, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn a_lever_with_nothing_at_its_top_throws_the_marble_on_along_the_ground() {
+        let b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 1),
+            tile(TileKind::Lever, (0, -1), 0, 0),
+            tile(TileKind::GoalRail, (0, -2), 3, 0),
         ]);
         let run = roll(&b, Catalogue::shared(), 0, 0, &mut HashMap::new());
         assert_eq!(run.outcome, Outcome::Finished);
