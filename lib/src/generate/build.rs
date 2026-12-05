@@ -92,6 +92,8 @@ const PATH_TILES: [TileKind; 17] = [
 
 const FINISH_TILES: [TileKind; 2] = [TileKind::GoalBasin, TileKind::GoalRail];
 
+const START_TILES: [TileKind; 2] = [TileKind::Starter, TileKind::DomeStarter];
+
 /// Highest stack the builder starts a course on, in small stackers.
 const MAX_START_HEIGHT: i32 = 24;
 
@@ -423,7 +425,8 @@ pub fn build_one(
     let start_height = (6 + b.rng.below(MAX_START_HEIGHT as usize - 5) as i32).min(stackers / 2);
     let cells: Vec<Cell> = b.board.keys().copied().collect();
     let start_cell = cells[b.rng.below(cells.len())];
-    let starter = TileKind::Starter;
+    let starters = b.available(&START_TILES);
+    let starter = starters.get(b.rng.below(starters.len()))?.clone();
     let spec = cat.get(&starter)?;
     let start = spec.next(Port::Outside, 0);
     let Port::Side(local_out) = start[b.rng.below(start.len())].to else {
