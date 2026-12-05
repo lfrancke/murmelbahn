@@ -54,7 +54,7 @@
   {#if state.kind === 'no-inventory'}
     <p><a href="/build">{m.can.countBoxes}</a>{m.can.toSee}</p>
   {:else if state.kind === 'checked' && state.check.missingTotal === 0}
-    <p class="yes"><span class="dot ok"></span>{m.can.yes}</p>
+    <p class="yes"><span class="circled">{m.can.yes}</span></p>
   {:else if state.kind === 'checked'}
     <p>
       <span class="dot"></span>{m.can.short(state.check.missingTotal)}
@@ -82,10 +82,11 @@
     width: 0.6rem;
     height: 0.6rem;
     border-radius: 50%;
-    background: #f0b33c;
+    background: var(--color-brass);
     margin-right: 0.45rem;
   }
-  .dot.ok {
-    background: #8bd16b;
+  .yes {
+    padding: 0.35rem 0 0.35rem 0.6rem;
+    font-weight: 650;
   }
 </style>

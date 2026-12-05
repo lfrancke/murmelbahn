@@ -6,26 +6,28 @@
 
 <footer>
   <div class="wrap">
-    <span>{m.site.footer}</span>
-    <a href="https://github.com/lfrancke/murmelbahn" rel="noopener">GitHub</a>
-    <a href="/about">{m.nav.about}</a>
-    <span class="note">{m.site.notAffiliated}</span>
+    <div class="row">
+      <span>{m.site.footer}</span>
+      <a href="https://github.com/lfrancke/murmelbahn" rel="noopener">GitHub</a>
+      <a href="/about">{m.nav.about}</a>
+      <span class="note">{m.site.notAffiliated}</span>
+    </div>
   </div>
 </footer>
 
 <style>
   footer {
-    border-top: 1px solid var(--color-line);
-    background: var(--color-card);
+    margin-top: 2rem;
     color: var(--color-ink-soft);
     font-size: 0.9rem;
   }
-  div {
+  .row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem 1.25rem;
-    padding-block: 1.25rem;
+    gap: 0.5rem 1.5rem;
+    padding-block: 1rem 2rem;
+    border-top: 3px solid var(--color-rule);
   }
   a {
     color: var(--color-ink);

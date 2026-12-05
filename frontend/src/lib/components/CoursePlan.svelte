@@ -232,7 +232,7 @@
   .plan {
     margin: 0;
     background: var(--color-table);
-    border-radius: 0.75rem;
+    border-radius: 2px;
     padding: 0.75rem;
   }
   svg {

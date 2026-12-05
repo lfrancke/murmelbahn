@@ -1,7 +1,6 @@
 @import 'tailwindcss';
-@import '@fontsource/barlow/400.css';
-@import '@fontsource/barlow/500.css';
-@import '@fontsource/barlow/600.css';
+@import '@fontsource-variable/archivo/wdth.css';
+/* Only the labels drawn into the 3D model and the plan use it. */
 @import '@fontsource/barlow-condensed/600.css';
 @import '@fontsource/barlow-condensed/700.css';
 
@@ -15,17 +14,17 @@
   prefersdark: false;
   color-scheme: light;
   --color-base-100: #ffffff;
-  --color-base-200: #f6f3ec;
-  --color-base-300: #e4ded2;
-  --color-base-content: #1c1f22;
-  --color-primary: #b8401a;
-  --color-primary-content: #ffffff;
-  --color-secondary: #1f2428;
-  --color-secondary-content: #f6f3ec;
-  --color-accent: #e8572a;
-  --color-accent-content: #1c1f22;
-  --color-neutral: #1f2428;
-  --color-neutral-content: #f6f3ec;
+  --color-base-200: #f7f7f5;
+  --color-base-300: #d6d6d1;
+  --color-base-content: #16181b;
+  --color-primary: #ec5a24;
+  --color-primary-content: #16181b;
+  --color-secondary: #16181b;
+  --color-secondary-content: #ffffff;
+  --color-accent: #ec5a24;
+  --color-accent-content: #16181b;
+  --color-neutral: #16181b;
+  --color-neutral-content: #ffffff;
   --color-info: #2b6cb0;
   --color-info-content: #ffffff;
   --color-success: #2f7d4f;
@@ -34,28 +33,30 @@
   --color-warning-content: #ffffff;
   --color-error: #b3261e;
   --color-error-content: #ffffff;
-  --radius-selector: 999px;
-  --radius-field: 999px;
-  --radius-box: 0.9rem;
+  --radius-selector: 2px;
+  --radius-field: 2px;
+  --radius-box: 2px;
   --border: 1px;
-  --depth: 1;
+  --depth: 0;
   --noise: 0;
 }
 
 @theme {
-  --font-sans: 'Barlow', system-ui, sans-serif;
-  --font-display: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
-  --color-paper: #f6f3ec;
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  --font-display: 'Archivo Variable', system-ui, sans-serif;
+  --color-paper: #f7f7f5;
   --color-card: #ffffff;
-  --color-ink: #1c1f22;
-  --color-ink-soft: #4f565c;
-  --color-line: #e4ded2;
-  --color-accent: #e8572a;
-  --color-accent-strong: #b8401a;
+  --color-ink: #16181b;
+  --color-ink-soft: #50565c;
+  --color-line: #d6d6d1;
+  --color-rule: #16181b;
+  --color-accent: #ec5a24;
+  --color-accent-strong: #b23c12;
   --color-table: #22272b;
   --color-table-ink: #eef0ec;
   --color-table-soft: #b7bec4;
-  --color-brass: #f0b33c;
+  --color-brass: #f2b631;
+  --color-brass-soft: #fbe7b5;
 }
 
 html {
@@ -64,9 +65,17 @@ html {
 
 body {
   font-family: var(--font-sans);
+  font-stretch: 100%;
   color: var(--color-ink);
   background: var(--color-paper);
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+}
+
+body > div > main {
+  flex: 1;
 }
 
 h1,
@@ -74,22 +83,46 @@ h2,
 h3,
 .display {
   font-family: var(--font-display);
-  letter-spacing: 0.01em;
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  hyphens: auto;
+  overflow-wrap: break-word;
+}
+
+h3 {
+  font-weight: 700;
 }
 
 a {
-  text-underline-offset: 0.18em;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+::selection {
+  background: var(--color-brass);
+  color: var(--color-ink);
+}
+
+input,
+textarea {
+  caret-color: var(--color-accent);
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-accent-strong);
+  outline: 3px solid var(--color-accent);
   outline-offset: 2px;
 }
 
 /* A wide page column with generous gutters. */
 .wrap {
   width: 100%;
-  max-width: 88rem;
+  max-width: 92rem;
   margin-inline: auto;
   padding-inline: clamp(1rem, 4vw, 3rem);
 }
@@ -99,41 +132,84 @@ a {
   margin-inline: calc(50% - 50vw);
 }
 
-.kicker {
+/* A page title: wide heavy type over the 3px rule that starts every page. */
+.page-title {
   margin: 0;
-  color: var(--color-accent-strong);
-  font: 700 0.85rem var(--font-display);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  padding-top: 0.9rem;
+  border-top: 3px solid var(--color-rule);
+  font-size: clamp(2.3rem, 5vw, 3.9rem);
+  line-height: 1;
 }
 
+.page-lead {
+  max-width: 44rem;
+  margin: 0.9rem 0 0;
+  color: var(--color-ink-soft);
+  font-size: 1.12rem;
+  line-height: 1.5;
+}
+
+/* A catalogue article number: the course code. */
+.article-no {
+  font-family: var(--font-display);
+  font-stretch: 100%;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+/* A section of the page, opened by a rule instead of a box. */
 .sheet {
-  background: var(--color-card);
-  border: 1px solid var(--color-line);
-  border-radius: 0.9rem;
-  box-shadow: 0 1px 2px rgb(28 31 34 / 0.05);
+  background: transparent;
+  border-top: 2px solid var(--color-rule);
+  padding-top: 0.9rem;
+}
+
+/* What fits is circled in orange pen. */
+.circled {
+  position: relative;
+  z-index: 0;
+  display: inline-block;
+}
+
+.circled::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -0.45em -0.6em -0.4em -0.55em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 60' preserveAspectRatio='none'%3E%3Cpath d='M118 6C70 2 14 9 6 30c-7 19 52 27 104 25 47-2 86-11 84-28C192 10 150 4 96 7' fill='none' stroke='%23ec5a24' stroke-width='3.2' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
+  pointer-events: none;
 }
 
 .pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   min-height: 44px;
-  padding: 0 1.1rem;
-  border-radius: 999px;
-  border: 1px solid var(--color-line);
-  background: var(--color-card);
+  padding: 0 1.05rem;
+  border-radius: 2px;
+  border: 1.5px solid var(--color-rule);
+  background: transparent;
   color: var(--color-ink);
-  font: 600 0.95rem var(--font-display);
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  font: 650 0.98rem var(--font-sans);
   text-decoration: none;
   cursor: pointer;
 }
 
+.pill:hover {
+  background: var(--color-card);
+}
+
 .pill.primary {
-  background: var(--color-accent-strong);
-  border-color: var(--color-accent-strong);
-  color: #fff;
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-ink);
+}
+
+.pill.primary:hover {
+  background: #f06f3f;
 }
 
 .pill:disabled {

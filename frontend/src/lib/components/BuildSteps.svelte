@@ -166,7 +166,7 @@
   .stage-wrap {
     position: relative;
     background: var(--color-table);
-    border-radius: 1rem;
+    border-radius: 2px;
     overflow: hidden;
   }
   .stage {
@@ -188,10 +188,10 @@
     top: 0.75rem;
     left: 0.75rem;
     margin: 0;
-    padding: 0.3rem 0.7rem;
-    border-radius: 999px;
+    padding: 0.25rem 0.55rem;
+    border-radius: 2px;
     background: rgb(17 20 23 / 0.7);
-    color: var(--color-table-ink);
+    color: var(--color-table-soft);
     font-size: 0.8rem;
     pointer-events: none;
   }
@@ -203,21 +203,19 @@
     border-top: 1px solid rgb(255 255 255 / 0.07);
   }
   .nav button {
-    font: 600 0.95rem/1 var(--font-display);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+    font: 650 0.95rem/1 var(--font-sans);
     min-height: 44px;
-    padding: 0 1.1rem;
-    border-radius: 999px;
-    border: 1px solid rgb(255 255 255 / 0.25);
+    padding: 0 1.05rem;
+    border-radius: 2px;
+    border: 1.5px solid rgb(255 255 255 / 0.35);
     background: transparent;
     color: var(--color-table-ink);
     cursor: pointer;
   }
   .nav .next {
-    background: var(--color-accent-strong);
-    border-color: var(--color-accent-strong);
-    color: #fff;
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-ink);
   }
   .nav button:disabled {
     opacity: 0.4;
@@ -234,15 +232,11 @@
     width: 100%;
     accent-color: var(--color-accent);
   }
-  .panel {
-    padding: 1.1rem 1.25rem;
-  }
   .count {
     margin: 0;
-    color: var(--color-accent-strong);
-    font: 700 0.85rem var(--font-display);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    color: var(--color-ink);
+    font: 800 1.05rem var(--font-display);
+    font-stretch: 112%;
   }
   .panel h3 {
     margin: 0.2rem 0 0.8rem;

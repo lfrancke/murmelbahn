@@ -166,11 +166,21 @@
               aria-label={playing ? m.view.pauseAria : m.view.rollAria}
               onclick={() => (playing ? view?.pause() : view?.play())}
             >
-              <span aria-hidden="true">{playing ? '❚❚' : '▶'}</span>
+              <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14">
+                {#if playing}
+                  <rect x="3" y="2.5" width="3.4" height="11" />
+                  <rect x="9.6" y="2.5" width="3.4" height="11" />
+                {:else}
+                  <path d="M4 2.2v11.6L13.6 8z" />
+                {/if}
+              </svg>
               {playing ? m.view.pause : m.view.roll}
             </button>
             <button type="button" aria-label={m.view.restartAria} onclick={() => view?.restart()}>
-              <span aria-hidden="true">↺</span>
+              <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" class="stroke">
+                <path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" />
+                <path d="M2.8 2.2v3.2H6" />
+              </svg>
               {m.view.restart}
             </button>
           </div>
@@ -231,7 +241,7 @@
     display: grid;
     grid-template-columns: auto auto;
     gap: 0.1rem 0.7rem;
-    border-radius: 0.6rem;
+    border-radius: 2px;
     background: rgb(17 20 23 / 0.8);
     color: #eef0ec;
     font:
@@ -256,9 +266,9 @@
     right: 0.75rem;
     margin: 0;
     padding: 0.2rem 0.6rem;
-    border-radius: 999px;
-    background: #b8401a;
-    color: #fff;
+    border-radius: 2px;
+    background: var(--color-accent);
+    color: var(--color-ink);
     font: 700 0.8rem var(--font-display, sans-serif);
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -282,7 +292,7 @@
     margin: 0;
     background: var(--color-table);
     color: var(--color-table-ink);
-    border-radius: 1rem;
+    border-radius: 2px;
     overflow: hidden;
   }
   .stage {
@@ -304,10 +314,10 @@
     top: 0.75rem;
     left: 0.75rem;
     margin: 0;
-    padding: 0.3rem 0.7rem;
-    border-radius: 999px;
+    padding: 0.25rem 0.55rem;
+    border-radius: 2px;
     background: rgb(17 20 23 / 0.7);
-    color: var(--color-table-ink);
+    color: var(--color-table-soft);
     font-size: 0.8rem;
     pointer-events: none;
   }
@@ -325,7 +335,7 @@
     transform: translate(-50%, -50%);
     margin: 0;
     padding: 0.5rem 0.9rem;
-    border-radius: 999px;
+    border-radius: 2px;
     background: rgb(17 20 23 / 0.85);
     color: var(--color-table-ink);
     font-size: 0.95rem;
@@ -348,9 +358,9 @@
     pointer-events: none;
     background: var(--color-card);
     color: var(--color-ink);
-    border: 1px solid var(--color-line);
-    border-radius: 0.5rem;
-    box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+    border: 1.5px solid var(--color-rule);
+    border-radius: 2px;
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.22);
     padding: 0.35rem 0.6rem;
     font-size: 0.85rem;
     line-height: 1.3;
@@ -396,35 +406,42 @@
     margin-left: auto;
   }
   .controls button {
-    font: 600 0.95rem/1 var(--font-display);
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    padding: 0 1rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font: 650 0.95rem/1 var(--font-sans);
+    padding: 0 0.95rem;
     min-height: 44px;
-    border-radius: 999px;
-    border: 1px solid rgb(255 255 255 / 0.25);
+    border-radius: 2px;
+    border: 1.5px solid rgb(255 255 255 / 0.35);
     color: var(--color-table-ink);
-    background: transparent;
+    background: rgb(17 20 23 / 0.35);
     cursor: pointer;
   }
+  .controls button:hover {
+    border-color: var(--color-table-ink);
+  }
+  .controls svg {
+    fill: currentColor;
+  }
+  .controls svg.stroke {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
   .controls .play {
-    background: var(--color-accent-strong);
-    border-color: var(--color-accent-strong);
-    color: #fff;
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-ink);
   }
   .controls button:focus-visible {
     outline: 3px solid var(--color-brass);
     outline-offset: 2px;
   }
-  .featured {
-    border-radius: 0;
-    background: transparent;
-    color: var(--color-ink);
-  }
   .featured .stage {
-    height: min(80vh, 780px);
-    /* Fades the model into the page instead of cutting it at the canvas edge. */
-    mask-image: radial-gradient(ellipse closest-side, #000 72%, transparent 100%);
+    height: min(74vh, 720px);
   }
   .featured .bar {
     border: 0;
@@ -432,11 +449,6 @@
     position: absolute;
     right: 0.75rem;
     bottom: 0.75rem;
-  }
-  .featured .hint {
-    background: rgb(255 255 255 / 0.85);
-    color: var(--color-ink);
-    border: 1px solid var(--color-line);
   }
   @media (max-width: 860px) {
     .featured .stage {
@@ -447,17 +459,16 @@
     display: flex;
     gap: 0.5rem;
   }
-  .player span {
-    margin-right: 0.3rem;
-    font-size: 0.85em;
-  }
+
   .marbles {
-    margin-top: 0.9rem;
-    padding-inline: clamp(1rem, 4vw, 3rem);
+    margin-top: 1.75rem;
+    padding-inline: max(clamp(1rem, 4vw, 3rem), calc(50vw - 46rem + clamp(1rem, 4vw, 3rem)));
   }
   .marbles h3 {
-    margin: 0 0 0.4rem;
-    font-size: 1.15rem;
+    margin: 0;
+    padding-top: 0.7rem;
+    border-top: 2px solid var(--color-rule);
+    font-size: 1.25rem;
     color: var(--color-ink);
   }
   .marbles ul {
@@ -465,7 +476,6 @@
     margin: 0;
     padding: 0;
     display: grid;
-    gap: 0.35rem;
   }
   .marbles button {
     display: flex;
@@ -473,18 +483,21 @@
     gap: 0.7rem;
     width: 100%;
     min-height: 44px;
-    padding: 0.4rem 0.8rem;
+    padding: 0.5rem 0.25rem;
     text-align: left;
-    background: var(--color-card);
+    background: transparent;
     color: var(--color-ink);
-    border: 1px solid var(--color-line);
-    border-radius: 0.7rem;
+    border: 0;
+    border-bottom: 1px solid var(--color-line);
+    border-radius: 0;
     cursor: pointer;
     font: inherit;
   }
+  .marbles button:hover:not(:disabled) {
+    background: var(--color-card);
+  }
   .marbles button[aria-pressed='true'] {
-    border-color: var(--color-accent-strong);
-    box-shadow: inset 0 0 0 1px var(--color-accent-strong);
+    background: var(--color-brass-soft);
   }
   .marbles button:disabled {
     cursor: default;
@@ -509,11 +522,11 @@
     color: var(--color-ink-soft);
   }
   .marbles .text span.ok {
-    color: #2f7d4f;
+    color: var(--color-ink);
+    font-weight: 650;
   }
   .marbles .text span.lost {
-    font-size: 0.85rem;
-    font-style: italic;
+    color: var(--color-ink-soft);
   }
   .marbles .list-hint {
     margin: 0.4rem 0 0;
@@ -521,10 +534,8 @@
     color: var(--color-ink-soft);
   }
   .marbles h4 {
-    margin: 0.75rem 0 0.25rem;
-    font: 700 0.85rem var(--font-display);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--color-ink-soft);
+    margin: 0.9rem 0 0.1rem;
+    font: 700 1rem var(--font-sans);
+    color: var(--color-ink);
   }
 </style>
