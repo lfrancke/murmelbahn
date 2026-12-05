@@ -11,9 +11,14 @@ export interface BomSection {
 }
 
 function rows(map: Record<string, number>): BomRow[] {
-  return Object.entries(map)
-    .filter(([, count]) => count > 0)
-    .map(([kind, count]) => ({ label: pieceLabel(kind), count }))
+  // Variants of one product (such as the trampoline settings) share a name
+  // and count as one row.
+  const merged = new Map<string, number>();
+  for (const [kind, count] of Object.entries(map)) {
+    if (count > 0) merged.set(pieceLabel(kind), (merged.get(pieceLabel(kind)) ?? 0) + count);
+  }
+  return [...merged]
+    .map(([label, count]) => ({ label, count }))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 }
 

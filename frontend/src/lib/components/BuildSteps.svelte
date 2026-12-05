@@ -16,6 +16,10 @@
   function go(to: number) {
     step = Math.max(0, Math.min(steps.length - 1, to));
     view?.setStep(step);
+    // Keep the step in the address so a build can be resumed later.
+    const url = new URL(window.location.href);
+    url.searchParams.set('step', String(step + 1));
+    history.replaceState(history.state, '', url);
   }
 
   function start() {
@@ -23,6 +27,8 @@
   }
 
   onMount(() => {
+    const fromUrl = Number(new URL(window.location.href).searchParams.get('step'));
+    if (fromUrl >= 1) step = Math.min(steps.length - 1, fromUrl - 1);
     let disposed = false;
     let created: CourseView | null = null;
     // The 3D view starts when the section scrolls into sight, so the page
@@ -77,11 +83,28 @@
   <div class="panel" aria-live="polite">
     <p class="count">Step {step + 1} of {steps.length}</p>
     <h3>{current?.title}</h3>
-    <ul class="parts">
-      {#each current?.parts ?? [] as p (p.label)}
-        <li><span class="n">{p.count}×</span> {p.label}</li>
-      {/each}
-    </ul>
+    {#if current?.placements.length}
+      <ol class="placements">
+        {#each current.placements as p, i (p.tile)}
+          <li>
+            <span class="badge">{i + 1}</span>
+            <span
+              ><strong>{p.label}</strong>{#if p.stack}<small class="on"
+                  >{p.tile < 0 ? 'of' : 'on'} {p.stack}</small
+                >{/if}</span
+            >
+          </li>
+        {/each}
+      </ol>
+    {/if}
+    <details class="take">
+      <summary>Parts for this step</summary>
+      <ul class="parts">
+        {#each current?.parts ?? [] as p (p.label)}
+          <li><span class="n">{p.count}×</span> {p.label}</li>
+        {/each}
+      </ul>
+    </details>
     {#if !showList}
       <button type="button" class="link" onclick={start}>Show all steps as a list</button>
     {/if}
@@ -191,6 +214,42 @@
     margin: 0.2rem 0 0.7rem;
     font-size: 1.35rem;
     line-height: 1.15;
+  }
+  .placements {
+    list-style: none;
+    margin: 0 0 0.75rem;
+    padding: 0;
+    display: grid;
+    gap: 0.45rem;
+  }
+  .placements li {
+    display: flex;
+    gap: 0.6rem;
+    align-items: baseline;
+  }
+  .placements .on {
+    margin-left: 0.35em;
+  }
+  .placements small {
+    color: #b6c2b9;
+  }
+  .badge {
+    flex-shrink: 0;
+    display: inline-grid;
+    place-items: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: #f0b33c;
+    color: #142a20;
+    font:
+      700 0.95rem 'Barlow Condensed',
+      sans-serif;
+  }
+  .take summary {
+    cursor: pointer;
+    color: #b6c2b9;
+    margin-bottom: 0.4rem;
   }
   .parts {
     list-style: none;

@@ -10,6 +10,7 @@
     type Family
   } from '$lib/scene/geometry';
   import { COLOURS, FAMILY_COLOURS, MARBLE_COLOURS, css } from '$lib/scene/palette';
+  import { stackShort } from '$lib/scene/steps';
   import type { SceneResponse } from '$lib/scene/types';
 
   let { data }: { data: SceneResponse } = $props();
@@ -49,7 +50,7 @@
           const q = exitPoint(t.cell, worldSide(b, t.rotation), 0);
           return `M${p[0].toFixed(2)},${(-p[2]).toFixed(2)} Q${x.toFixed(2)},${(-z).toFixed(2)} ${q[0].toFixed(2)},${(-q[2]).toFixed(2)}`;
         });
-        return { kind: t.kind, level: t.level, x, z, fam, grooves };
+        return { kind: t.kind, level: t.level, stack: stackShort(t.stackers), x, z, fam, grooves };
       })
   );
 
@@ -111,7 +112,7 @@
     <title id="plan-title">Top view of the course</title>
     <desc
       >{tiles.length} pieces on {plates.length} plates and layers, {scene.rails.length} rails. Each tile
-      shows its height in small stackers.</desc
+      shows the stackers it stands on.</desc
     >
     {#each plates as p, i (i)}
       {#each p.cells as [x, z], j (j)}
@@ -151,8 +152,8 @@
             <path {d} fill="none" stroke={css(COLOURS.lip)} stroke-width="0.75" />
             <path {d} fill="none" stroke={css(COLOURS.groove)} stroke-width="0.5" />
           {/each}
-          {#if t.level > 0}
-            <text x={t.x} y={-t.z + 0.55} class="level">{t.level}</text>
+          {#if t.stack}
+            <text x={t.x} y={-t.z + 0.5} class="level">{t.stack}</text>
           {/if}
         </g>
       {/if}
@@ -181,7 +182,9 @@
       {#if routes.some((r) => r.points.length > 0)}
         <li><span class="route"></span>Marble route</li>
       {/if}
-      <li class="note">Numbers: height in small stackers. S, M, L: rail length.</li>
+      <li class="note">
+        Labels on tiles: stackers underneath (L large, S small). S, M, L on rails: rail length.
+      </li>
     </ul>
   </figcaption>
 </figure>

@@ -2,9 +2,35 @@ import { family, isTower } from './geometry';
 import { pieceLabel } from './names';
 import type { Scene } from './types';
 
+/** Stack of stackers in builder terms: "3 large + 1 small stacker". */
+export function stackLabel(small: number): string {
+  if (small <= 0) return '';
+  const large = Math.floor(small / 2);
+  const parts = [];
+  if (large) parts.push(`${large} large`);
+  if (small % 2) parts.push('1 small');
+  return `${parts.join(' + ')} ${large + (small % 2) === 1 ? 'stacker' : 'stackers'}`;
+}
+
+/** Short stack notation for plans: "3L+1S". */
+export function stackShort(small: number): string {
+  if (small <= 0) return '';
+  const large = Math.floor(small / 2);
+  return [large ? `${large}L` : '', small % 2 ? '1S' : ''].filter(Boolean).join('+');
+}
+
+/** One piece put down in a step, with the stack it stands on. */
+export interface Placement {
+  /** Tile index, or `-1 - pillar index` for a pillar. */
+  tile: number;
+  label: string;
+  stack: string;
+}
+
 /** Pieces added in one build step, by index into the scene's lists. */
 export interface BuildStep {
   title: string;
+  placements: Placement[];
   layers: number[];
   tiles: number[];
   pillars: number[];
@@ -49,6 +75,7 @@ export function buildSteps(scene: Scene): BuildStep[] {
   const empty = (title: string): BuildStep => ({
     title,
     layers: [],
+    placements: [],
     tiles: [],
     pillars: [],
     walls: [],
@@ -113,12 +140,32 @@ export function buildSteps(scene: Scene): BuildStep[] {
       parts.set(label, (parts.get(label) ?? 0) + 1);
     }
     current.parts = sorted(parts);
+    current.placements = current.tiles
+      .filter((i) => family(scene.tiles[i].kind) !== 'stacker' || isTower(scene.tiles[i].kind))
+      .map((i) => ({
+        tile: i,
+        label: pieceLabel(scene.tiles[i].kind),
+        stack: stackLabel(scene.tiles[i].stackers)
+      }))
+      .concat(
+        current.pillars.map((i) => ({
+          tile: -1 - i,
+          label: 'Pillar',
+          stack: stackLabel(scene.pillars[i].upper - scene.pillars[i].lower)
+        }))
+      );
     const top = Math.max(
       ...current.tiles.map((i) => scene.tiles[i].level),
       ...current.layers.map((i) => scene.layers[i].upper),
       0
     );
-    current.title = top > 0 ? `Up to ${top} small stackers high` : 'On the base plates';
+    const large = Math.round(top / 2);
+    current.title =
+      current.layers.length && !current.tiles.length
+        ? 'Clear layer on its pillars'
+        : top > 1
+          ? `Up to ${large} stackers high`
+          : 'On the base plates';
     steps.push(current);
     current = empty('');
     count = 0;

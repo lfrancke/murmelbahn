@@ -539,6 +539,57 @@ function addRail(kind: string, a: Vec3, b: Vec3, mats: Materials, batch: Batch) 
   }
 }
 
+/** A round brass badge with a number, always facing the camera. */
+function numberSprite(n: number): THREE.Sprite {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#f0b33c';
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, size / 2 - 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#142a20';
+  ctx.stroke();
+  ctx.fillStyle = '#142a20';
+  ctx.font = `700 ${n > 9 ? 58 : 72}px 'Barlow Condensed', sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(n), size / 2, size / 2 + 4);
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false })
+  );
+  sprite.scale.set(2.6, 2.6, 1);
+  sprite.renderOrder = 10;
+  return sprite;
+}
+
+const dimmed = new WeakMap<THREE.Material, THREE.Material>();
+
+/** Fades a group's meshes so the current build step stands out. */
+function setDimmed(group: THREE.Group, on: boolean) {
+  group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const original =
+      (o.userData.original as THREE.Material | undefined) ?? (o.material as THREE.Material);
+    o.userData.original = original;
+    if (!on) {
+      o.material = original;
+      return;
+    }
+    let faded = dimmed.get(original);
+    if (!faded) {
+      faded = original.clone();
+      faded.transparent = true;
+      faded.opacity = Math.min(original.opacity, 0.3);
+      faded.depthWrite = false;
+      dimmed.set(original, faded);
+    }
+    o.material = faded;
+  });
+}
+
 interface Track {
   mesh: THREE.Mesh;
   points: THREE.Vector3[];
@@ -814,7 +865,8 @@ export function createCourseView(
 
   // Build steps are built on first use, one merged group per step, plus a
   // brass outline on the tiles each step adds.
-  let stepGroups: { model: THREE.Group; mark: THREE.Group }[] | null = null;
+  let stepGroups: { model: THREE.Group; mark: THREE.Group; centre: THREE.Vector3 | null }[] | null =
+    null;
   const markMat = new THREE.MeshBasicMaterial({ color: 0xf0b33c });
   const routes = world.children.filter((o) => o !== built.group);
   const setStep = (step: number | null) => {
@@ -838,8 +890,32 @@ export function createCourseView(
           ring.position.set(x, levelHeight(t.level) + 0.02, z);
           mark.add(ring);
         }
+        const centre = new THREE.Vector3();
+        s.placements.forEach((p, n) => {
+          let cell: [number, number];
+          let base: number;
+          let top: number;
+          if (p.tile >= 0) {
+            const t = data.scene.tiles[p.tile];
+            cell = t.cell;
+            base = levelHeight(t.level);
+            top = base + (isTower(t.kind) ? TOWER_STACKERS * SMALL_STACKER : 1.2);
+          } else {
+            const pillar = data.scene.pillars[-1 - p.tile];
+            cell = pillar.cell;
+            base = levelHeight(pillar.lower);
+            top = levelHeight(pillar.upper);
+          }
+          const [x, z] = cellCentre(cell);
+          const label = numberSprite(n + 1);
+          label.position.set(x, top + 1.6, z);
+          mark.add(label);
+          // The world group mirrors z.
+          centre.add(new THREE.Vector3(x, base, -z));
+        });
+        if (s.placements.length) centre.divideScalar(s.placements.length);
         world.add(model, mark);
-        return { model, mark };
+        return { model, mark, centre: s.placements.length ? centre : null };
       });
     }
     built.group.visible = step === null;
@@ -847,7 +923,16 @@ export function createCourseView(
     stepGroups?.forEach((g, i) => {
       g.model.visible = step !== null && i <= step;
       g.mark.visible = step === i;
+      setDimmed(g.model, step !== null && i < step);
     });
+    // Keep the view direction and move it over the step's new pieces.
+    const focus = step !== null ? stepGroups?.[step]?.centre : null;
+    if (focus) {
+      const shift = focus.clone().sub(controls.target);
+      controls.target.add(shift);
+      camera.position.add(shift);
+      controls.update();
+    }
     if (step !== null) setPlaying(false);
     requestRender();
   };
