@@ -13,7 +13,7 @@ fn main() {
     let path = std::env::args().nth(1).expect("course file");
     let course = SavedCourse::from_path(&path).expect("course parses").course;
     let scene = Scene::from_course(&course);
-    let marbles: Vec<_> = routes(&Board::from_scene(&scene), &Catalogue::load())
+    let marbles: Vec<_> = routes(&Board::from_scene(&scene), Catalogue::shared())
         .into_iter()
         .map(|(start, run)| json!({"start": start, "run": run}))
         .collect();
