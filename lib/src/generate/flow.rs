@@ -26,10 +26,64 @@ pub struct PlacedTile {
 #[derive(Debug, Default)]
 pub struct Board {
     pub tiles: Vec<PlacedTile>,
-    /// Both directions of every straight rail: (cell, world side) to the other end.
-    pub rails: HashMap<(Cell, u8), (Cell, u8)>,
-    /// World height of each rail end, where known.
-    pub rail_heights: HashMap<(Cell, u8), f32>,
+    /// Both directions of every rail, by the (cell, world side) it starts
+    /// at. A side can hold several rail ends at different heights, as
+    /// SkyTrax pieces stacked in one cell do with the slides between them.
+    pub rails: HashMap<(Cell, u8), Vec<RailLink>>,
+}
+
+/// One direction of a rail.
+#[derive(Clone, Copy, Debug)]
+pub struct RailLink {
+    /// World height of the end the marble enters the rail at, where known.
+    pub from_height: Option<f32>,
+    /// Cell and world side of the far end.
+    pub to: (Cell, u8),
+    /// World height of the far end, where known.
+    pub to_height: Option<f32>,
+}
+
+impl Board {
+    /// Adds a rail in both directions.
+    pub fn add_rail(
+        &mut self,
+        a: (Cell, u8),
+        a_height: Option<f32>,
+        b: (Cell, u8),
+        b_height: Option<f32>,
+    ) {
+        self.rails.entry(a).or_default().push(RailLink {
+            from_height: a_height,
+            to: b,
+            to_height: b_height,
+        });
+        self.rails.entry(b).or_default().push(RailLink {
+            from_height: b_height,
+            to: a,
+            to_height: a_height,
+        });
+    }
+
+    /// The rail leaving `cell` through `side` whose end is nearest `height`.
+    /// With `within`, only a rail end at most that far from `height` counts.
+    fn rail_from(
+        &self,
+        cell: Cell,
+        side: u8,
+        height: Option<f32>,
+        within: Option<f32>,
+    ) -> Option<RailLink> {
+        let links = self.rails.get(&(cell, side))?;
+        let distance = |l: &RailLink| match (l.from_height, height) {
+            (Some(a), Some(b)) => (a - b).abs(),
+            _ => 0.0,
+        };
+        links
+            .iter()
+            .filter(|l| within.is_none_or(|w| distance(l) <= w))
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .copied()
+    }
 }
 
 /// How far below the exit a marble leaves through the neighbour's entry may
@@ -158,29 +212,17 @@ impl Board {
                 .collect(),
             ..Board::default()
         };
+        let key = |e: &SceneRailEnd| ((e.cell[0], e.cell[1]), e.side.rem_euclid(6) as u8);
+        let height = |e: &SceneRailEnd| e.point.map(|p| p[1]);
         for rail in &scene.rails {
             let [a, b] = &rail.ends;
-            let key = |e: &SceneRailEnd| ((e.cell[0], e.cell[1]), e.side.rem_euclid(6) as u8);
-            board.rails.insert(key(a), key(b));
-            board.rails.insert(key(b), key(a));
-            for end in [a, b] {
-                if let Some(point) = end.point {
-                    board.rail_heights.insert(key(end), point[1]);
-                }
-            }
+            board.add_rail(key(a), height(a), key(b), height(b));
         }
         // An unfolded bridge joins its tile to the piece it comes down on
         // like a straight rail.
         for span in &scene.spans {
             let [a, b] = &span.ends;
-            let key = |e: &SceneRailEnd| ((e.cell[0], e.cell[1]), e.side.rem_euclid(6) as u8);
-            board.rails.insert(key(a), key(b));
-            board.rails.insert(key(b), key(a));
-            for end in [a, b] {
-                if let Some(point) = end.point {
-                    board.rail_heights.insert(key(end), point[1]);
-                }
-            }
+            board.add_rail(key(a), height(a), key(b), height(b));
         }
         board
     }
@@ -521,23 +563,20 @@ impl Marble {
 
         // A lifted marble leaves high up; a rail on the same side lower down
         // is the way it came in, not the way out.
-        let via_rail = board.rails.get(&(t.cell, side)).copied().filter(|_| {
-            lifted.is_none_or(|h| {
-                board
-                    .rail_heights
-                    .get(&(t.cell, side))
-                    .is_none_or(|r| (r - h).abs() <= LIFT_RAIL_TOLERANCE)
-            })
-        });
+        let exit_height =
+            lifted.or_else(|| exit_heights(cat, t, side).into_iter().reduce(f32::min));
+        let link = board.rail_from(
+            t.cell,
+            side,
+            exit_height,
+            lifted.map(|_| LIFT_RAIL_TOLERANCE),
+        );
+        let via_rail = link.map(|l| l.to);
         let (cell, in_side) = via_rail.unwrap_or((neighbour(t.cell, side), (side + 3) % 6));
-        let leave = match (via_rail, lifted) {
+        let leave = match (link, lifted) {
             (_, Some(h)) => Some(h),
-            (Some(_), None) => board
-                .rail_heights
-                .get(&(t.cell, side))
-                .copied()
-                .or_else(|| exit_heights(cat, t, side).into_iter().reduce(f32::min)),
-            (None, None) => exit_heights(cat, t, side).into_iter().reduce(f32::min),
+            (Some(l), None) => l.from_height.or(exit_height),
+            (None, None) => exit_height,
         };
         if lifted.is_some() {
             energy = physics.lift;
@@ -568,7 +607,7 @@ impl Marble {
         let rise = launch.map_or(STEP_TOLERANCE, |l| l.rise);
         let next = match via_rail {
             Some(_) => {
-                let rail_height = board.rail_heights.get(&(cell, in_side)).copied();
+                let rail_height = link.and_then(|l| l.to_height);
                 let all: Vec<_> = candidates.collect();
                 all.iter()
                     .find(|(_, _, ys)| {
@@ -1479,11 +1518,12 @@ mod tests {
             tile(TileKind::GoalRail, (0, -3), 3, 5),
         ]);
         let (low, high) = (((0, -1), 0), ((0, -3), 3));
-        b.rails.insert(low, high);
-        b.rails.insert(high, low);
-        b.rail_heights.insert(low, 0.27);
-        b.rail_heights
-            .insert(high, 5.0 * SMALL_STACKER_HEIGHT + 0.27);
+        b.add_rail(
+            low,
+            Some(0.27),
+            high,
+            Some(5.0 * SMALL_STACKER_HEIGHT + 0.27),
+        );
         let runs = routes(&b, Catalogue::shared());
         let (_, trigger) = &runs[0];
         assert_eq!(trigger.outcome, Outcome::Released);
@@ -1838,13 +1878,12 @@ mod tests {
             tile(TileKind::Starter, (0, 0), 0, start_level),
             tile(kind, (0, -3), rotation, far_level),
         ]);
-        b.rails.insert(((0, 0), 0), ((0, -3), 3));
-        b.rails.insert(((0, -3), 3), ((0, 0), 0));
-        b.rail_heights.insert(
+        b.add_rail(
             ((0, 0), 0),
-            start_level as f32 * SMALL_STACKER_HEIGHT + 0.27,
+            Some(start_level as f32 * SMALL_STACKER_HEIGHT + 0.27),
+            ((0, -3), 3),
+            Some(far),
         );
-        b.rail_heights.insert(((0, -3), 3), far);
         b
     }
 
