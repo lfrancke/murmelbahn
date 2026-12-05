@@ -29,7 +29,8 @@ const en = {
     courses: (n: number) => `${n} ${plural(n, 'course', 'courses')}`,
     boxes: (n: number) => `${n} ${plural(n, 'box', 'boxes')}`,
     plates: (n: number) => `${n} ${plural(n, 'plate', 'plates')}`,
-    stackersHigh: (n: number) => `${n} ${plural(n, 'stacker', 'stackers')} high`,
+    /** Height counted in large stackers, the unit builders stack. */
+    stackersHigh: (n: number) => `${n} large ${plural(n, 'stacker', 'stackers')} high`,
     back: 'Back',
     next: 'Next',
     previous: 'Previous'
@@ -450,7 +451,7 @@ const de: Messages = {
     courses: (n) => `${n} ${plural(n, 'Bahn', 'Bahnen')}`,
     boxes: (n) => `${n} ${plural(n, 'Kasten', 'Kästen')}`,
     plates: (n) => `${n} ${plural(n, 'Grundplatte', 'Grundplatten')}`,
-    stackersHigh: (n) => `${n} ${plural(n, 'Höhenstein', 'Höhensteine')} hoch`,
+    stackersHigh: (n) => `${n} große ${plural(n, 'Höhenstein', 'Höhensteine')} hoch`,
     back: 'Zurück',
     next: 'Weiter',
     previous: 'Zurück'
