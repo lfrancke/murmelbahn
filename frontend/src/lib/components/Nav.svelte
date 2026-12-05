@@ -2,6 +2,7 @@
   import { page } from '$app/state';
   const path = $derived(page.url.pathname);
   const allLinks = [
+    { href: '/courses', label: 'Courses' },
     { href: '/build', label: 'What can I build?' },
     { href: '/generate', label: 'Generate' },
     { href: '/pieces', label: 'Pieces' },

@@ -74,10 +74,10 @@
     <h2>Build it step by step</h2>
     <p>Plates first, then each piece in order, with the stackers it stands on.</p>
   </a>
-  <a href="/sets" class="path">
+  <a href="/courses" class="path">
     <span class="path-number">3</span>
-    <h2>Know your pieces</h2>
-    <p>Every set and what is in it, sorted into starters, extensions and action pieces.</p>
+    <h2>Browse the courses</h2>
+    <p>Filter every saved course by size, plates and pieces, and find the ones your boxes build.</p>
   </a>
 </section>
 

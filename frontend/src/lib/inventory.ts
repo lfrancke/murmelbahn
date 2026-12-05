@@ -22,6 +22,22 @@ export interface IndexedCourse {
   title: string;
   pieces: number;
   parts: Parts;
+  /** Facts for the course list; absent in older index versions. */
+  format?: string;
+  /** Day the course was stored, `YYYY-MM-DD`. */
+  added?: string | null;
+  plates?: number;
+  layers?: number;
+  /** Highest point of any piece, in small stackers. */
+  height?: number;
+  starts?: number;
+  marbles?: number;
+  /** Marbles that reach a finish in the simulation. */
+  finishing?: number;
+  /** A marble reaches a finish or comes to rest where the course ends. */
+  complete?: boolean;
+  power?: boolean;
+  skytrax?: boolean;
 }
 
 export interface CourseIndex {

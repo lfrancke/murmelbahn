@@ -6,7 +6,7 @@ const CACHE_HEADERS = {
   'Cache-Control': 'public, max-age=3600'
 };
 
-const PATHS = ['/', '/build', '/generate', '/pieces', '/sets', '/stats', '/about'];
+const PATHS = ['/', '/courses', '/build', '/generate', '/pieces', '/sets', '/stats', '/about'];
 
 export const GET: RequestHandler = ({ url }) => {
   const paths = generatorEnabled() ? PATHS : PATHS.filter((p) => p !== '/generate');
