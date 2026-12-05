@@ -19,6 +19,8 @@ use std::string::FromUtf8Error;
 use std::sync::Arc;
 use tracing::debug;
 
+use crate::download_guard::client_key;
+
 #[derive(Debug, Snafu)]
 pub enum Error {
     #[snafu(display("Failed to deserialize course [{course_code}]: {source}"))]
@@ -52,6 +54,17 @@ pub enum Error {
 
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
+        if let Error::CourseRepo {
+            source: crate::course_repo::Error::RateLimited { retry_after },
+        } = &self
+        {
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                [(header::RETRY_AFTER, retry_after.to_string())],
+                "Too many lookups of unknown course codes, please wait a moment",
+            )
+                .into_response();
+        }
         if let CourseNotFound { course_code } = &self {
             return (
                 StatusCode::NOT_FOUND,
@@ -81,12 +94,16 @@ pub(crate) async fn course_bom(
     Path(course): Path<String>,
     Query(BomParams { format }): Query<BomParams>,
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
 ) -> Result<Response, Error> {
     counter!("murmelbahn.bom.requests").increment(1);
     let course_code = CourseCode::new(course);
     debug!("Request for BOM for course [{course_code}]");
 
-    let course_bytes = state.course_repo.get_course_bytes(&course_code).await?;
+    let course_bytes = state
+        .course_repo
+        .get_course_bytes(&course_code, &client_key(&headers))
+        .await?;
     let Some(course_bytes) = course_bytes else {
         return Ok((
             StatusCode::NOT_FOUND,
@@ -156,7 +173,11 @@ pub async fn course_scene(
         return Ok((StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response());
     }
     let course_code = CourseCode::new(course);
-    let Some(course_bytes) = state.course_repo.get_course_bytes(&course_code).await? else {
+    let Some(course_bytes) = state
+        .course_repo
+        .get_course_bytes(&course_code, &client_key(&headers))
+        .await?
+    else {
         return Ok((
             StatusCode::NOT_FOUND,
             format!("Course [{course_code}] could not be found"),
@@ -192,12 +213,16 @@ pub async fn course_scene(
 pub async fn course_dump(
     Path(course): Path<String>,
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
 ) -> Result<Json<SavedCourse>, Error> {
     counter!("murmelbahn.dump.requests").increment(1);
 
     // Could write a custom Axum extractor at some point
     let course_code = CourseCode::new(course);
-    let course_bytes = state.course_repo.get_course_bytes(&course_code).await?;
+    let course_bytes = state
+        .course_repo
+        .get_course_bytes(&course_code, &client_key(&headers))
+        .await?;
 
     let Some(course_bytes) = course_bytes else {
         return Err(CourseNotFound { course_code });
@@ -213,12 +238,16 @@ pub async fn course_dump(
 pub async fn course_raw_download(
     Path(course): Path<String>,
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
 ) -> Result<Vec<u8>, Error> {
     counter!("murmelbahn.raw_download.requests").increment(1);
 
     // Could write a custom Axum extractor at some point
     let course_code = CourseCode::new(course);
-    let course_bytes = state.course_repo.get_course_bytes(&course_code).await?;
+    let course_bytes = state
+        .course_repo
+        .get_course_bytes(&course_code, &client_key(&headers))
+        .await?;
 
     let Some(course_bytes) = course_bytes else {
         return Err(CourseNotFound { course_code });

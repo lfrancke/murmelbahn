@@ -1,4 +1,5 @@
 use crate::AppState;
+use crate::download_guard::client_key;
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
@@ -302,15 +303,6 @@ fn code_for(canonical: &str) -> String {
         bits >>= 5;
     }
     code
-}
-
-fn client_key(headers: &HeaderMap) -> String {
-    headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
-        .map(|v| v.trim().to_string())
-        .unwrap_or_else(|| "unknown".to_string())
 }
 
 /// A validated request, ready to generate.

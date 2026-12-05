@@ -1,18 +1,24 @@
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { fetchSavedCourse, fetchBom, fetchScene } from '$lib/api';
+import { fetchSavedCourse, fetchBom, fetchScene, RateLimitedError } from '$lib/api';
 import { bomSections } from '$lib/bom';
 import { t } from '$lib/i18n/messages';
 
 export const load: PageServerLoad = async ({ params, fetch, locals }) => {
   const code = params.code.toUpperCase();
-  const [saved, bom, scene] = await Promise.all([
-    fetchSavedCourse(code, fetch),
-    fetchBom(code, fetch),
-    // The page still works without the 3D model if the scene fails.
-    fetchScene(code, fetch).catch(() => null)
-  ]);
   const m = t(locals.lang).course;
+  let saved, bom, scene;
+  try {
+    [saved, bom, scene] = await Promise.all([
+      fetchSavedCourse(code, fetch),
+      fetchBom(code, fetch),
+      // The page still works without the 3D model if the scene fails.
+      fetchScene(code, fetch).catch(() => null)
+    ]);
+  } catch (e) {
+    if (e instanceof RateLimitedError) throw error(429, m.tooManyLookups(e.retryAfter));
+    throw e;
+  }
   if (!saved || !bom) throw error(404, m.notFound(code));
 
   // SkyTrax and other new-app courses arrive with a zeroed metadata header: no

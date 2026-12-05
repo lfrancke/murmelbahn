@@ -32,9 +32,17 @@ export interface SavedCourse {
   course: { meta_data: { title: string; creation_timestamp: number } };
 }
 
+/** The backend refused because this client looked up too many unknown codes. */
+export class RateLimitedError extends Error {
+  constructor(public retryAfter: number) {
+    super(`rate limited, retry in ${retryAfter} s`);
+  }
+}
+
 async function getJson<T>(path: string, fetcher: typeof fetch): Promise<T | null> {
   const res = await fetcher(`${BASE}${path}`);
   if (res.status === 404) return null;
+  if (res.status === 429) throw new RateLimitedError(Number(res.headers.get('retry-after')) || 10);
   if (!res.ok) throw new Error(`API ${path} returned ${res.status}`);
   return (await res.json()) as T;
 }

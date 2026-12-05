@@ -1,5 +1,6 @@
 mod api;
 mod course_repo;
+mod download_guard;
 
 use crate::course_repo::CourseRepo;
 use axum::Extension;

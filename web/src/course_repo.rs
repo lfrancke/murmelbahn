@@ -14,6 +14,8 @@ use sqlx::{Pool, Postgres};
 use std::collections::HashMap;
 use tracing::{debug, info};
 
+use crate::download_guard::DownloadGuard;
+
 #[derive(Debug, Snafu)]
 pub enum Error {
     #[snafu(display("Database error: {}", source))]
@@ -23,12 +25,15 @@ pub enum Error {
     },
     #[snafu(display("Parts index task failed: {source}"))]
     IndexTask { source: tokio::task::JoinError },
+    #[snafu(display("Too many lookups of unknown courses, retry in {retry_after} s"))]
+    RateLimited { retry_after: u64 },
 }
 
 pub struct CourseRepo {
     db: Pool<Postgres>,
     /// When the last request to the Ravensburger API started.
     last_download: tokio::sync::Mutex<Option<Instant>>,
+    guard: DownloadGuard,
 }
 
 /// Least time between two requests to the Ravensburger API.
@@ -39,6 +44,7 @@ impl CourseRepo {
         CourseRepo {
             db,
             last_download: tokio::sync::Mutex::new(None),
+            guard: DownloadGuard::default(),
         }
     }
 
@@ -46,9 +52,14 @@ impl CourseRepo {
     /// Ravensburger API if we haven't cached it yet.
     ///
     /// We treat all courses as immutable and assume that they will never change once downloaded.
+    ///
+    /// A code the database does not have costs `client` one of its download
+    /// tokens, and a code Ravensburger recently did not know is answered with
+    /// `None` without asking again.
     pub async fn get_course_bytes(
         &self,
         course_code: &CourseCode,
+        client: &str,
     ) -> Result<Option<Vec<u8>>, Error> {
         if !course_code.is_plausible() {
             return Ok(None);
@@ -59,10 +70,24 @@ impl CourseRepo {
 
         match course {
             None => {
+                let now = Instant::now();
+                if self.guard.is_known_miss(course_code.as_str(), now) {
+                    counter!("murmelbahn.course.downloads.known_miss").increment(1);
+                    return Ok(None);
+                }
+                if let Err(retry_after) = self.guard.allow(client, now) {
+                    counter!("murmelbahn.course.downloads.limited").increment(1);
+                    return RateLimitedSnafu { retry_after }.fail();
+                }
                 info!("{} not found in cache, downloading", course_code);
                 counter!("murmelbahn.course.cache.miss").increment(1);
 
-                self.download_and_cache_course(course_code).await
+                let course = self.download_and_cache_course(course_code).await?;
+                if course.is_none() {
+                    self.guard
+                        .remember_miss(course_code.as_str(), Instant::now());
+                }
+                Ok(course)
             }
             Some(course) => {
                 debug!("Serving {} from cache", course_code);
