@@ -426,6 +426,77 @@ mod tests {
         );
     }
 
+    /// Every rail end of a generated course sits on an exit of a tile in its
+    /// cell, at that exit's height, and no two tiles with exits share a cell
+    /// and level, the same invariants the corpus test checks for saved
+    /// courses.
+    fn assert_scene_consistent(course: &GeneratedCourse) {
+        let scene = Scene::from_course(&course.course.course);
+        let cat = Catalogue::shared();
+        let mut seen = HashSet::new();
+        for t in &scene.tiles {
+            if cat.get(&t.kind).is_some_and(|s| !s.exits.is_empty()) {
+                assert!(
+                    seen.insert((t.cell, t.level)),
+                    "two tiles at {:?} {}",
+                    t.cell,
+                    t.level
+                );
+            }
+        }
+        for rail in &scene.rails {
+            for end in &rail.ends {
+                let point = end.point.expect("rail end has a position");
+                let fits = scene.tiles.iter().filter(|t| t.cell == end.cell).any(|t| {
+                    let local = (end.side + t.rotation).rem_euclid(6) as u8;
+                    cat.get(&t.kind).is_some_and(|s| {
+                        s.exits.iter().filter(|e| e.side == local).any(|e| {
+                            let y = t.level as f32 * SMALL_STACKER_HEIGHT + e.height;
+                            (y - point[1]).abs() < 0.05
+                        })
+                    })
+                });
+                assert!(
+                    fits,
+                    "rail end at {:?} side {} off a tile exit",
+                    end.cell, end.side
+                );
+            }
+        }
+    }
+
+    /// With towers in stock, high tiles stand on them; the course writes,
+    /// reads back with the tower holding the tile, and keeps its rails on the
+    /// tiles' exits.
+    #[test]
+    fn high_tiles_stand_on_towers() {
+        let stock = stock_of(&["pro_starter_vertical"]);
+        let generation = generate_all(&stock, &[], 7, 1500, 12).expect("generates");
+        let course = generation
+            .courses
+            .iter()
+            .find(|c| c.plan.tiles.iter().any(|t| t.tower.is_some()))
+            .expect("a course with a tower");
+        let scene = Scene::from_course(&course.course.course);
+        let on_tower = course
+            .plan
+            .tiles
+            .iter()
+            .find(|t| t.tower.is_some())
+            .unwrap();
+        let placed = scene
+            .tiles
+            .iter()
+            .find(|t| t.cell == [on_tower.cell.0, on_tower.cell.1] && t.kind == on_tower.kind)
+            .expect("tile on the tower is placed");
+        assert_eq!(placed.level, on_tower.height);
+        assert!(scene.tiles.iter().any(|t| matches!(
+            t.kind,
+            TileKind::StackerTowerClosed | TileKind::StackerTowerOpened
+        )));
+        assert_scene_consistent(course);
+    }
+
     #[test]
     fn a_cascade_lifts_the_marble_on() {
         generates_with(&["starter_xxl", "action_cascade"], TileKind::Cascade);

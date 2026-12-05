@@ -145,9 +145,24 @@ pub struct PlannedTile {
     pub cell: Cell,
     pub kind: TileKind,
     pub rotation: i32,
-    /// Small stackers under the tile.
+    /// Height of the tile's underside above the plate, in small stackers,
+    /// counting a tower under it as [`TOWER_HEIGHT`].
     pub height: i32,
+    /// Stacker tower the tile stands on, with `height - TOWER_HEIGHT` small
+    /// stackers between the tower and the tile.
+    pub tower: Option<TileKind>,
 }
+
+/// A stacker tower is fourteen small stackers tall.
+pub const TOWER_HEIGHT: i32 = 14;
+
+/// Towers a tile can stand on, the closed one first since the open one lets
+/// marbles drop through it.
+const TOWERS: [TileKind; 2] = [TileKind::StackerTowerClosed, TileKind::StackerTowerOpened];
+
+/// Retainer ids of towers in generated courses start here; ids below it
+/// belong to plates.
+const FIRST_TOWER_ID: i32 = 1000;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct PlannedRail {
@@ -250,14 +265,42 @@ impl Builder<'_> {
         *self.used.entry(element.clone()).or_insert(0) -= n;
     }
 
-    /// Takes the elements for a tile on a stack of `height` small stackers.
-    fn take_tile(&mut self, kind: &TileKind, height: i32) -> bool {
+    /// A tower to put under a tile `height` small stackers up, when the stock
+    /// has one and the tile is high enough to stand on it.
+    fn tower_for(&self, height: i32) -> Option<TileKind> {
+        if height < TOWER_HEIGHT {
+            return None;
+        }
+        TOWERS
+            .iter()
+            .find(|t| {
+                Element::elements_for_tilekind(t)
+                    .iter()
+                    .all(|e| self.stock.get(e).copied().unwrap_or(0) > 0)
+            })
+            .cloned()
+    }
+
+    /// Takes the elements for a tile `height` small stackers up, standing on
+    /// `tower` if given and on stackers otherwise.
+    fn take_tile(&mut self, kind: &TileKind, height: i32, tower: Option<&TileKind>) -> bool {
         let mut needed: Vec<(Element, i32)> = Element::elements_for_tilekind(kind)
             .into_iter()
             .map(|e| (e, 1))
             .collect();
-        needed.push((Element::Stacker, height / 2));
-        needed.push((Element::StackerSmall, height % 2));
+        let stack = match tower {
+            Some(t) => {
+                needed.extend(
+                    Element::elements_for_tilekind(t)
+                        .into_iter()
+                        .map(|e| (e, 1)),
+                );
+                height - TOWER_HEIGHT
+            }
+            None => height,
+        };
+        needed.push((Element::Stacker, stack / 2));
+        needed.push((Element::StackerSmall, stack % 2));
         let mut taken = Vec::new();
         for (element, n) in &needed {
             if !self.take(element, *n) {
@@ -321,7 +364,8 @@ impl Builder<'_> {
             if !finishes && sides.len() != outs.len() {
                 continue;
             }
-            if !self.take_tile(kind, height) {
+            let tower = self.tower_for(height);
+            if !self.take_tile(kind, height, tower.as_ref()) {
                 return None;
             }
             self.taken.insert(cell);
@@ -330,6 +374,7 @@ impl Builder<'_> {
                 kind: kind.clone(),
                 rotation,
                 height,
+                tower,
             });
             self.placed(kind);
             return Some(sides);
@@ -397,7 +442,8 @@ impl Builder<'_> {
             }
             _ => return None,
         };
-        if !self.take_tile(kind, height) {
+        let tower = self.tower_for(height);
+        if !self.take_tile(kind, height, tower.as_ref()) {
             return None;
         }
         self.taken.insert(cell);
@@ -406,6 +452,7 @@ impl Builder<'_> {
             kind: kind.clone(),
             rotation,
             height,
+            tower,
         });
         self.placed(kind);
         Some(
@@ -624,7 +671,14 @@ pub(crate) fn build_one(
     }
 
     let stackers = b.stock.get(&Element::Stacker).copied().unwrap_or(0) * 2;
-    let start_height = (6 + b.rng.below(MAX_START_HEIGHT as usize - 5) as i32).min(stackers / 2);
+    // A tower lets the start sit higher than the stackers alone allow.
+    let tower_bonus = if b.tower_for(TOWER_HEIGHT).is_some() {
+        TOWER_HEIGHT
+    } else {
+        0
+    };
+    let start_height = (6 + b.rng.below((MAX_START_HEIGHT + tower_bonus) as usize - 5) as i32)
+        .min(stackers / 2 + tower_bonus);
     // Sorted, so the same seed picks the same cell whatever the map's order.
     let mut cells: Vec<Cell> = b.board.keys().copied().collect();
     cells.sort_unstable();
@@ -643,7 +697,8 @@ pub(crate) fn build_one(
         return None;
     };
     let rotation = b.rng.below(6) as i32;
-    if !b.take_tile(&starter, start_height) {
+    let tower = b.tower_for(start_height);
+    if !b.take_tile(&starter, start_height, tower.as_ref()) {
         return None;
     }
     b.taken.insert(start_cell);
@@ -653,6 +708,7 @@ pub(crate) fn build_one(
         kind: starter,
         rotation,
         height: start_height,
+        tower,
     });
 
     let mut open = vec![Open {
@@ -719,24 +775,45 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
     };
     let mut cells: Vec<Vec<CellConstructionData>> =
         (0..plan.plates.len()).map(|_| Vec::new()).collect();
-    let mut by_cell: HashMap<Cell, &PlannedTile> = HashMap::new();
-    for tile in &plan.tiles {
+    let mut by_cell: HashMap<Cell, (usize, &PlannedTile)> = HashMap::new();
+    let node = |kind: &TileKind, height: i32, rotation: i32, retainer_id: Option<i32>| {
+        TileTowerConstructionData {
+            kind: kind.clone(),
+            height_in_small_stacker: height,
+            hex_rotation: rotation,
+            retainer_id,
+            power_signal_mode: None,
+            light_stone_color_mode: None,
+        }
+    };
+    for (i, tile) in plan.tiles.iter().enumerate() {
         let (p, slot, local) = plate_of(tile.cell);
-        by_cell.insert(tile.cell, tile);
-        cells[p].push(CellConstructionData {
-            local_hex_position: local,
-            tree_node_data: TileTowerTreeNodeData {
+        by_cell.insert(tile.cell, (i, tile));
+        let tree_node_data = match &tile.tower {
+            // The tower holds the tile in its top cell (child index 0).
+            Some(tower) => TileTowerTreeNodeData {
                 index: slot as i32,
-                construction_data: TileTowerConstructionData {
-                    kind: tile.kind.clone(),
-                    height_in_small_stacker: tile.height,
-                    hex_rotation: tile.rotation,
-                    retainer_id: None,
-                    power_signal_mode: None,
-                    light_stone_color_mode: None,
-                },
+                construction_data: node(tower, 0, 0, Some(FIRST_TOWER_ID + i as i32)),
+                children: vec![TileTowerTreeNodeData {
+                    index: 0,
+                    construction_data: node(
+                        &tile.kind,
+                        tile.height - TOWER_HEIGHT,
+                        tile.rotation,
+                        None,
+                    ),
+                    children: Vec::new(),
+                }],
+            },
+            None => TileTowerTreeNodeData {
+                index: slot as i32,
+                construction_data: node(&tile.kind, tile.height, tile.rotation, None),
                 children: Vec::new(),
             },
+        };
+        cells[p].push(CellConstructionData {
+            local_hex_position: local,
+            tree_node_data,
         });
     }
     let layers = plan
@@ -757,13 +834,19 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
         .collect();
     let exit = |(cell, side): (Cell, u8)| {
         let (p, _, local) = plate_of(cell);
-        let tile = by_cell[&cell];
+        let (i, tile) = by_cell[&cell];
         let height = cat
             .get(&tile.kind)
             .and_then(|s| s.exit(local_side(side, tile.rotation)).map(|e| e.height))
             .unwrap_or(0.27);
+        // A rail end on a tile that stands on a tower refers to the tower,
+        // at its own cell.
+        let (retainer_id, local) = match tile.tower {
+            Some(_) => (FIRST_TOWER_ID + i as i32, HexVector::new(0, 0)),
+            None => (FIRST_PLATE_ID + p as i32, local),
+        };
         RailConstructionExitIdentifier {
-            retainer_id: FIRST_PLATE_ID + p as i32,
+            retainer_id,
             cell_local_hex_pos: local,
             side_hex_rot: i32::from(side),
             exit_local_pos_y: Some(height),

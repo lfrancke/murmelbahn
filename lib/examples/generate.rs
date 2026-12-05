@@ -60,6 +60,18 @@ fn main() {
             eprintln!("  {with} courses with a {kind}");
         }
     }
+    let towers = generation
+        .courses
+        .iter()
+        .filter(|c| c.plan.tiles.iter().any(|t| t.tower.is_some()))
+        .count();
+    let highest = generation
+        .courses
+        .iter()
+        .flat_map(|c| c.plan.tiles.iter().map(|t| t.height))
+        .max()
+        .unwrap_or(0);
+    eprintln!("  {towers} courses with a tower, highest tile {highest} small stackers up");
 
     let mut index = Vec::new();
     for (n, course) in generation.courses.iter().take(count).enumerate() {

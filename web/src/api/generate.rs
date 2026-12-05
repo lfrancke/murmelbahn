@@ -26,7 +26,7 @@ use tracing::warn;
 /// Bumped whenever the generator, its checks or the flow model change what a
 /// given set of parameters produces, so old permalinks are recognisable. The
 /// golden test below fails when the output changes without a bump.
-pub const GENERATOR_VERSION: u32 = 2;
+pub const GENERATOR_VERSION: u32 = 3;
 
 /// Most suggestions one request returns.
 const SUGGESTIONS: usize = 3;
@@ -704,11 +704,11 @@ mod tests {
     #[test]
     fn generator_output_matches_its_version() {
         const GOLDEN: [(u32, &str); 5] = [
-            (2, "eadc41d4b3cf92d0"),
-            (2, "c29fe2db6d276912"),
-            (2, "7650dbe4fd1bad40"),
-            (2, "be2558adf7717097"),
-            (2, "9fc65c6e4fe56147"),
+            (3, "eadc41d4b3cf92d0"),
+            (3, "c29fe2db6d276912"),
+            (3, "7650dbe4fd1bad40"),
+            (3, "be2558adf7717097"),
+            (3, "ed5c74153cc6fd6a"),
         ];
         let cases = [
             params(&[("starter", 1)], &[], 1, Size::Small),
