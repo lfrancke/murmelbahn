@@ -16,7 +16,7 @@ use crate::app::course::SavedCourse;
 use crate::app::write::skytrax_course_bytes;
 use crate::generate::build::{Plan, build_one, to_course};
 use crate::generate::catalogue::{Catalogue, Port};
-use crate::generate::flow::{Board, Cell, Outcome, roll};
+use crate::generate::flow::{Board, Cell, Outcome, marble_sequence};
 use crate::physical::BillOfMaterials;
 use serde::Serialize;
 use snafu::Snafu;
@@ -176,21 +176,19 @@ fn verify(
         .iter()
         .position(|t| cat.get(&t.kind).is_some_and(|s| s.is_start()))
         .ok_or(Rejection::NoStarter)?;
-    // Each marble can flip a switch, so one more marble than there are
-    // switches sees every switch in both positions.
-    let switches = board
-        .tiles
-        .iter()
-        .filter(|t| format!("{:?}", t.kind).starts_with("Switch"))
-        .count();
     let choices = cat
         .get(&board.tiles[starter].kind)
         .map_or(0, |s| s.next(Port::Outside, 0).len());
     for choice in 0..choices {
-        let mut states = std::collections::HashMap::new();
-        let runs: Vec<_> = (0..=switches)
-            .map(|_| roll(&board, cat, starter, choice, &mut states))
-            .collect();
+        // The marbles the starter releases one after another, each flipping
+        // the switches it passes, until the switch positions repeat.
+        let runs = marble_sequence(
+            &board,
+            cat,
+            starter,
+            choice,
+            &mut std::collections::HashMap::new(),
+        );
         if runs.iter().all(|r| r.outcome == Outcome::Finished) {
             let marbles = runs
                 .iter()
@@ -250,7 +248,9 @@ mod tests {
             .next(Port::Outside, 0)
             .len())
             .any(|choice| {
-                roll(&board, cat, starter, choice, &mut HashMap::new()).outcome == Outcome::Finished
+                crate::generate::flow::roll(&board, cat, starter, choice, &mut HashMap::new())
+                    .outcome
+                    == Outcome::Finished
             });
         assert!(finishes);
         assert!(!course.marbles.is_empty());
