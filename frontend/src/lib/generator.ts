@@ -5,6 +5,8 @@ export type Size = 'small' | 'medium' | 'large';
 
 /** Everything that decides a generated course; a permalink carries exactly this. */
 export interface GenerateParams {
+  /** Generator version the link was made with. */
+  v?: number;
   inventory: { sets: Record<string, number>; corrections: Record<string, number> };
   required: string[];
   seed?: number;
@@ -16,19 +18,55 @@ export interface Suggestion {
   scene: Scene;
   marbles: Marble[];
   parts: Record<string, number>;
-  /** The course in the GraviTrax app's save format, base64. */
-  app_file: string;
+  /** The course in the GraviTrax app's save format, base64, when the server offers it. */
+  app_file?: string;
 }
 
 export interface GenerateResult {
   version: number;
+  /** Set when the link was made with an older generator version. */
+  requested_version?: number;
   code: string;
   params: string;
   seed: number;
   size: Size;
   courses: Suggestion[];
-  attempts: number;
-  rejected: Record<string, number>;
+}
+
+/** Error body of the generate endpoint. */
+export interface GenerateFailure {
+  error: string;
+  message: string;
+  /** The piece the error is about, as a tile kind. */
+  piece?: string;
+  status: number;
+}
+
+/** Asks the backend for courses, from the browser. */
+export async function requestCourses(
+  params: GenerateParams,
+  fetcher: typeof fetch = fetch
+): Promise<{ result: GenerateResult } | { failure: GenerateFailure }> {
+  let res: Response;
+  try {
+    res = await fetcher('/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params)
+    });
+  } catch {
+    return { failure: { error: 'unreachable', message: '', status: 0 } };
+  }
+  if (res.ok) return { result: (await res.json()) as GenerateResult };
+  const body = await res.json().catch(() => null);
+  return {
+    failure: {
+      error: typeof body?.error === 'string' ? body.error : 'unknown',
+      message: typeof body?.message === 'string' ? body.message : `Error ${res.status}`,
+      piece: typeof body?.piece === 'string' ? body.piece : undefined,
+      status: res.status
+    }
+  };
 }
 
 function toBase64Url(text: string): string {
@@ -54,6 +92,7 @@ export function decodeParams(value: string): GenerateParams | null {
     const p = JSON.parse(fromBase64Url(value)) as GenerateParams;
     if (!p || typeof p !== 'object' || !p.inventory || typeof p.inventory !== 'object') return null;
     return {
+      ...(typeof p.v === 'number' ? { v: p.v } : {}),
       inventory: { sets: p.inventory.sets ?? {}, corrections: p.inventory.corrections ?? {} },
       required: Array.isArray(p.required) ? p.required.map(String) : [],
       seed: typeof p.seed === 'number' ? p.seed : undefined,

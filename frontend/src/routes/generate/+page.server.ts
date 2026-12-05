@@ -1,9 +1,13 @@
-import { redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { fetchPlaceable, generateCourses } from '$lib/api';
+import { fetchPlaceable } from '$lib/api';
 import { decodeParams, encodeParams, randomSeed } from '$lib/generator';
+import { generatorEnabled } from '$lib/server/flags';
 
-export const load: PageServerLoad = async ({ url, fetch, getClientAddress }) => {
+// The server only renders the form. Generating happens in the browser, so
+// hover preloads, crawlers and link previews never start a generation.
+export const load: PageServerLoad = async ({ url, fetch }) => {
+  if (!generatorEnabled()) throw error(404, 'Not found');
   const placeable = await fetchPlaceable(fetch).catch(() => [] as string[]);
   const raw = url.searchParams.get('p');
   const seo = {
@@ -11,28 +15,15 @@ export const load: PageServerLoad = async ({ url, fetch, getClientAddress }) => 
     description:
       'Generate new GraviTrax courses from the boxes you own, with building instructions.'
   };
-  if (!raw) return { placeable, params: null, result: null, error: null, seo };
+  if (!raw) return { placeable, params: null, error: null, seo };
 
   const params = decodeParams(raw);
   if (!params) {
-    return {
-      placeable,
-      params: null,
-      result: null,
-      error: 'This link does not hold a course.',
-      seo
-    };
+    return { placeable, params: null, error: 'This link does not hold a course.', seo };
   }
   // A link without a seed gets one, so the address always reproduces the result.
   if (params.seed === undefined) {
     throw redirect(303, `/generate?p=${encodeParams({ ...params, seed: randomSeed() })}`);
   }
-  const outcome = await generateCourses(params, fetch, getClientAddress()).catch(() => ({
-    error: 'The generator could not be reached. Try again in a moment.',
-    status: 503
-  }));
-  if ('error' in outcome) {
-    return { placeable, params, result: null, error: outcome.error, seo };
-  }
-  return { placeable, params, result: outcome.result, error: null, seo };
+  return { placeable, params, error: null, seo };
 };

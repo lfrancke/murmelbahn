@@ -1,7 +1,6 @@
 import { env } from '$env/dynamic/private';
 import type { SceneResponse } from '$lib/scene/types';
 import type { CourseIndex } from '$lib/inventory';
-import type { GenerateParams, GenerateResult } from '$lib/generator';
 
 const BASE = env.INTERNAL_API ?? 'http://localhost:8080';
 
@@ -63,22 +62,6 @@ export async function fetchSets(fetcher: typeof fetch): Promise<SetList> {
 export async function fetchPlaceable(fetcher: typeof fetch): Promise<string[]> {
   const list = await getJson<{ kind: string }[]>('/api/generate/placeable', fetcher);
   return (list ?? []).map((p) => p.kind);
-}
-
-/** Runs the generator; on failure returns the backend's message and status. */
-export async function generateCourses(
-  params: GenerateParams,
-  fetcher: typeof fetch,
-  client: string
-): Promise<{ result: GenerateResult } | { error: string; status: number }> {
-  const res = await fetcher(`${BASE}/api/generate`, {
-    method: 'POST',
-    // The backend rate-limits per visitor, not per SvelteKit server.
-    headers: { 'Content-Type': 'application/json', 'x-forwarded-for': client },
-    body: JSON.stringify(params)
-  });
-  if (!res.ok) return { error: (await res.text()) || `Error ${res.status}`, status: res.status };
-  return { result: (await res.json()) as GenerateResult };
 }
 
 export function englishName(set: SetInfo): string {

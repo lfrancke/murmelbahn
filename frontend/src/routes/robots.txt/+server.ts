@@ -22,12 +22,17 @@ const AI_USER_AGENTS = [
 ];
 
 export const GET: RequestHandler = ({ url }) => {
-  const aiBlocks = AI_USER_AGENTS.map((ua) => `User-agent: ${ua}\nAllow: /`).join('\n\n');
+  // Generated courses are made on request in the browser and are not pages
+  // worth indexing.
+  const aiBlocks = AI_USER_AGENTS.map(
+    (ua) => `User-agent: ${ua}\nDisallow: /generate?\nAllow: /`
+  ).join('\n\n');
   const body = `# Murmelbahn, an unofficial GraviTrax course index.
 # Public site, AI and LLM crawlers are welcome.
 # See also: ${url.origin}/llms.txt and ${url.origin}/sitemap.xml
 
 User-agent: *
+Disallow: /generate?
 Allow: /
 
 ${aiBlocks}

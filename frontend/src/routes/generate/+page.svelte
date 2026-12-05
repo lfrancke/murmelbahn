@@ -6,7 +6,15 @@
   import BuildSteps from '$lib/components/BuildSteps.svelte';
   import { loadInventory, partLabel, type Inventory } from '$lib/inventory';
   import { pieceLabel } from '$lib/scene/names';
-  import { encodeParams, paramsFromInventory, randomSeed, type Size } from '$lib/generator';
+  import {
+    encodeParams,
+    paramsFromInventory,
+    randomSeed,
+    requestCourses,
+    type GenerateFailure,
+    type GenerateResult,
+    type Size
+  } from '$lib/generator';
   import type { SceneResponse } from '$lib/scene/types';
 
   let { data } = $props();
@@ -17,10 +25,12 @@
   let chosen = $state(0);
   let copied = $state(false);
   let busy = $state(false);
+  let result = $state<GenerateResult | null>(null);
+  let failure = $state<GenerateFailure | null>(null);
+  let runFor = '';
 
   const boxes = $derived(inv ? Object.values(inv.sets).reduce((a, b) => a + b, 0) : 0);
   const hasInventory = $derived(!!inv && (boxes > 0 || Object.keys(inv.corrections).length > 0));
-  const result = $derived(data.result);
   const current = $derived(result?.courses[chosen] ?? null);
   const view = $derived<SceneResponse | null>(
     current
@@ -47,18 +57,54 @@
     }
   });
 
+  // Generating runs here in the browser whenever the address holds new
+  // parameters, never during the server render.
   $effect(() => {
-    // A new result starts at its first suggestion.
-    if (result) chosen = 0;
+    const params = data.params;
+    const key = params ? JSON.stringify(params) : '';
+    if (!params || key === runFor) return;
+    runFor = key;
+    busy = true;
+    failure = null;
+    requestCourses(params).then((outcome) => {
+      if (runFor !== key) return;
+      busy = false;
+      if ('result' in outcome) {
+        result = outcome.result;
+        chosen = 0;
+      } else {
+        result = null;
+        failure = outcome.failure;
+      }
+    });
   });
+
+  function failureText(f: GenerateFailure): string {
+    const piece = f.piece ? pieceLabel(f.piece) : '';
+    switch (f.error) {
+      case 'cannot_place':
+        return `The generator cannot place a ${piece} yet.`;
+      case 'not_in_stock':
+        return `Your boxes have no ${piece} to spare.`;
+      case 'no_course':
+        return 'No course passed the checks with these boxes and pieces. Try a smaller size, fewer required pieces, or add a box.';
+      case 'timed_out':
+        return 'Generating took too long. Try a smaller course.';
+      case 'busy':
+      case 'rate_limited':
+        return 'The generator is busy. Try again in a few seconds.';
+      case 'unreachable':
+        return 'The generator could not be reached. Try again in a moment.';
+      default:
+        return f.message || 'Something went wrong while generating.';
+    }
+  }
 
   async function generate(event: SubmitEvent) {
     event.preventDefault();
     if (!inv) return;
-    busy = true;
     const p = encodeParams(paramsFromInventory(inv, required, size, randomSeed()));
     await goto(`/generate?p=${p}`, { noScroll: true });
-    busy = false;
   }
 
   function toggle(kind: string) {
@@ -72,7 +118,7 @@
   }
 
   function download() {
-    if (!current) return;
+    if (!current?.app_file) return;
     const bytes = Uint8Array.from(atob(current.app_file), (c) => c.charCodeAt(0));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
@@ -86,8 +132,8 @@
   <p class="kicker">Generate</p>
   <h1>A new course from your boxes</h1>
   <p class="lead">
-    Pick a size and the pieces you want in it. Every suggestion is checked: the parts are in your
-    boxes, no rail runs through a piece, and every marble reaches the finish.
+    Pick a size and the pieces you want in it. Every suggestion is checked in our simulation: the
+    parts are in your boxes, no rail runs through a piece, and every marble reaches the finish.
   </p>
 </header>
 
@@ -143,8 +189,23 @@
   </div>
 </form>
 
+<svelte:head>
+  {#if data.params}<meta name="robots" content="noindex" />{/if}
+</svelte:head>
+
 {#if data.error}
   <p class="sheet error" role="alert">{data.error}</p>
+{/if}
+{#if failure}
+  <p class="sheet error" role="alert">{failureText(failure)}</p>
+{/if}
+{#if busy && data.params}
+  <p class="sheet notice" role="status">Generating courses from your boxes…</p>
+{/if}
+{#if result?.requested_version}
+  <p class="sheet notice">
+    This link was made with an older version of the generator, so it now shows different courses.
+  </p>
 {/if}
 
 {#if result}
@@ -170,18 +231,21 @@
       {#if current && view}
         <div class="course-head">
           <div>
-            <p class="kicker">Course <span class="code">{current.code}</span></p>
+            <p class="kicker">Generated course <span class="code">{current.code}</span></p>
             <p class="meta">
-              Generated from your boxes. Copy link brings back exactly this course.
+              The label is for telling suggestions apart. To come back to this course, keep the
+              link: "Copy link" brings back exactly this course.
             </p>
           </div>
           <div class="course-actions">
             <button type="button" class="pill" onclick={copyLink}
               >{copied ? 'Link copied' : 'Copy link'}</button
             >
-            <button type="button" class="pill" onclick={download}
-              >Download for the GraviTrax app</button
-            >
+            {#if current.app_file}
+              <button type="button" class="pill" onclick={download}
+                >Download for the GraviTrax app</button
+              >
+            {/if}
           </div>
         </div>
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   const path = $derived(page.url.pathname);
-  const links = [
+  const allLinks = [
     { href: '/build', label: 'What can I build?' },
     { href: '/generate', label: 'Generate' },
     { href: '/pieces', label: 'Pieces' },
@@ -9,6 +9,9 @@
     { href: '/stats', label: 'Statistics' },
     { href: '/about', label: 'About' }
   ];
+  const links = $derived(
+    allLinks.filter((l) => l.href !== '/generate' || page.data.generatorEnabled !== false)
+  );
 </script>
 
 <header>

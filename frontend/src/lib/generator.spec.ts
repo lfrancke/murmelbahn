@@ -18,4 +18,9 @@ describe('generator params', () => {
     expect(decodeParams(minimal)?.size).toBe('medium');
     expect(decodeParams(minimal)?.seed).toBeUndefined();
   });
+
+  it('keeps the generator version of a link', () => {
+    const p = { v: 1, inventory: { sets: { starter: 1 }, corrections: {} }, required: [], seed: 5 };
+    expect(decodeParams(encodeParams(p))?.v).toBe(1);
+  });
 });
