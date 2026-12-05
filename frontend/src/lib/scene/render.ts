@@ -639,6 +639,34 @@ function numberSprite(n: number): THREE.Sprite {
   return sprite;
 }
 
+/** A small white tag with a piece id, always facing the camera. */
+function idSprite(id: number): THREE.Sprite {
+  const w = 128;
+  const h = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.beginPath();
+  ctx.roundRect(4, 4, w - 8, h - 8, 14);
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#1c1f22';
+  ctx.stroke();
+  ctx.fillStyle = '#1c1f22';
+  ctx.font = "700 40px 'Barlow Condensed', sans-serif";
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`#${id}`, w / 2, h / 2 + 2);
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false })
+  );
+  sprite.scale.set(3.2, 1.6, 1);
+  sprite.renderOrder = 9;
+  return sprite;
+}
+
 const dimmed = new WeakMap<THREE.Material, THREE.Material>();
 
 /** Fades a group's meshes so the current build step stands out. */
@@ -680,6 +708,8 @@ export interface HoverInfo {
   tile: number;
   name: string;
   level: number;
+  cell: [number, number];
+  rotation: number;
   x: number;
   y: number;
 }
@@ -736,6 +766,8 @@ export function createCourseView(
     autoplay: boolean;
     /** Draws no background or floor, only shadows, so the page shows through. */
     transparent?: boolean;
+    /** Labels every piece with its id in `scene.tiles`, for describing problems. */
+    debug?: boolean;
     steps?: BuildStep[];
     onPlayingChange?: (playing: boolean) => void;
     onHover?: (info: HoverInfo | null) => void;
@@ -759,6 +791,19 @@ export function createCourseView(
   scene3.add(world);
   const built = buildCourse(data.scene, mats);
   world.add(built.group);
+  if (options.debug) {
+    const labels = new THREE.Group();
+    data.scene.tiles.forEach((t, id) => {
+      const fam = family(t.kind);
+      if ((fam === 'stacker' && !isTower(t.kind)) || fam === 'holder') return;
+      const [x, z] = cellCentre(t.cell);
+      const top = levelHeight(t.level) + (isTower(t.kind) ? TOWER_STACKERS * SMALL_STACKER : 0.9);
+      const label = idSprite(id);
+      label.position.set(x, top + 1.3, z);
+      labels.add(label);
+    });
+    world.add(labels);
+  }
 
   const box = focusBox(data.scene);
   const size = box.getSize(new THREE.Vector3());
@@ -828,17 +873,20 @@ export function createCourseView(
   // Marbles and their routes
   const tracks: Track[] = [];
   const routeTubes: { route: THREE.Mesh; strong: THREE.Mesh }[] = [];
-  // A released marble sets off when the marble that freed it arrives. The
-  // marbles of one start set off one after another, each once the one before
-  // has run its way.
+  // A released marble sets off when the marble that freed it arrives.
+  // Pressing a starter or spinner releases all its marbles at once. Other
+  // starts send theirs one after another, each once the one before has run
+  // its way.
   const endsAt: number[] = [];
   const startFree = new Map<number, number>();
+  const releasesAtOnce = (start: number) =>
+    /^(Starter|KstStarter|Spinner)$/.test(data.scene.tiles[start]?.kind ?? '');
   data.marbles.forEach((marble, i) => {
     const by = marble.run.released_by;
     const delay =
       by !== null && by !== undefined
         ? (endsAt[by] ?? 0)
-        : (marble.run.sequence ?? 0) > 0
+        : (marble.run.sequence ?? 0) > 0 && !releasesAtOnce(marble.start)
           ? (startFree.get(marble.start) ?? 0)
           : 0;
     endsAt[i] = delay;
@@ -1024,6 +1072,8 @@ export function createCourseView(
       tile: hit.instanceId,
       name: pieceLabel(tile.kind),
       level: tile.level,
+      cell: tile.cell,
+      rotation: tile.rotation,
       x: clientX - rect.left,
       y: clientY - rect.top
     });

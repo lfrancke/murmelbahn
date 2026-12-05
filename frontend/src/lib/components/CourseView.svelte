@@ -17,6 +17,21 @@
   const hasMarbles = $derived(route.rollable);
   const groups = $derived(marbleGroups(data));
   let highlighted = $state<number | null>(null);
+  // `?debug` in the address labels pieces with their ids and shows routes.
+  let debug = $state(false);
+
+  function routeText(index: number): string {
+    const run = data.marbles[index]?.run;
+    if (!run) return '';
+    return run.steps
+      .map((st) => {
+        const t = data.scene.tiles[st.tile];
+        const name = t ? pieceLabel(t.kind) : '?';
+        const sides = `${st.entered ?? '·'}→${st.left ?? '·'}`;
+        return `#${st.tile} ${name} (${sides})`;
+      })
+      .join('  ›  ');
+  }
 
   function toggleRoute(index: number) {
     highlighted = highlighted === index ? null : index;
@@ -24,6 +39,8 @@
   }
 
   onMount(() => {
+    const flag = new URL(window.location.href).searchParams.get('debug');
+    debug = flag !== null && flag !== '0' && flag !== 'false';
     let disposed = false;
     let created: CourseView | null = null;
     import('$lib/scene/render').then((render) => {
@@ -36,6 +53,7 @@
       created = render.createCourseView(host, data, {
         autoplay: !reduced,
         transparent: hero,
+        debug: debug && !hero,
         onPlayingChange: (p) => (playing = p),
         onHover: (h) => (hover = h)
       });
@@ -55,6 +73,9 @@
     role="img"
     aria-label={`3D model of the course ${data.title || data.code}. Drag to move it, right-drag to turn, scroll or pinch to zoom.`}
   ></div>
+  {#if debug && !hero}
+    <p class="debug-badge">Debug</p>
+  {/if}
   {#if view}
     <p class="hint" aria-hidden="true">
       <span class="fine">Drag to move · right-drag to turn · scroll to zoom</span>
@@ -63,12 +84,19 @@
   {/if}
   {#if hover}
     <div class="tip" style:left={`${hover.x}px`} style:top={`${hover.y}px`} role="status">
-      <strong>{pieceLabel(data.scene.tiles[hover.tile].kind)}</strong>
-      <span
-        >{hover.level === 0
-          ? 'On the ground'
-          : `${hover.level} small ${hover.level === 1 ? 'stacker' : 'stackers'} up`}</span
-      >
+      {#if debug}
+        <strong>#{hover.tile} · {hover.name}</strong>
+        <span
+          >cell {hover.cell[0]},{hover.cell[1]} · {hover.level} small stackers up · rotation {hover.rotation}</span
+        >
+      {:else}
+        <strong>{pieceLabel(data.scene.tiles[hover.tile].kind)}</strong>
+        <span
+          >{hover.level === 0
+            ? 'On the ground'
+            : `${hover.level} small ${hover.level === 1 ? 'stacker' : 'stackers'} up`}</span
+        >
+      {/if}
     </div>
   {/if}
   {#if unavailable}
@@ -146,6 +174,12 @@
                 <span class:ok={line.ok}>{line.outcome}</span>
               </span>
             </button>
+            {#if debug}
+              <details class="route-debug">
+                <summary>Route by piece id</summary>
+                <p>{routeText(line.index)}</p>
+              </details>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -155,6 +189,33 @@
 {/if}
 
 <style>
+  .debug-badge {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    margin: 0;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    background: #b8401a;
+    color: #fff;
+    font: 700 0.8rem var(--font-display, sans-serif);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .route-debug {
+    margin: 0.25rem 0 0.5rem 2.2rem;
+    font-size: 0.85rem;
+  }
+  .route-debug summary {
+    cursor: pointer;
+    color: var(--color-ink-soft, #4f565c);
+  }
+  .route-debug p {
+    margin: 0.3rem 0 0;
+    font-family: ui-monospace, monospace;
+    line-height: 1.5;
+    word-break: break-word;
+  }
   .course-view {
     position: relative;
     margin: 0;
