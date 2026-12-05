@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { SceneResponse } from '$lib/scene/types';
-  import type { CourseView, HoverInfo } from '$lib/scene/render';
+  import type { CourseView, HoverInfo, RenderStats } from '$lib/scene/render';
   import { marbleGroups, routeSummary, statusText } from '$lib/scene/route';
   import { MARBLE_COLOURS, css } from '$lib/scene/palette';
   import { pieceLabel } from '$lib/scene/names';
@@ -28,6 +28,8 @@
   let zoomHintTimer: ReturnType<typeof setTimeout> | undefined;
   // `?debug` in the address labels pieces with their ids and shows routes.
   let debug = $state(false);
+  let perfOnly = $state(false);
+  let stats = $state<RenderStats | null>(null);
 
   function routeText(index: number): string {
     const run = data.marbles[index]?.run;
@@ -50,6 +52,9 @@
   onMount(() => {
     const flag = new URL(window.location.href).searchParams.get('debug');
     debug = flag !== null && flag !== '0' && flag !== 'false';
+    // `?debug=perf` shows the rendering numbers without the piece labels,
+    // which add a draw call and a texture per piece.
+    perfOnly = flag === 'perf';
     let disposed = false;
     let created: CourseView | null = null;
     import('$lib/scene/render').then((render) => {
@@ -62,7 +67,8 @@
       created = render.createCourseView(host, data, {
         autoplay: !reduced,
         transparent: hero,
-        debug: debug && !hero,
+        debug: debug && !hero && !perfOnly,
+        onStats: debug && !hero ? (s) => (stats = s) : undefined,
         onPlayingChange: (p) => (playing = p),
         onHover: (h) => (hover = h),
         onZoomHint: () => {
@@ -89,6 +95,29 @@
   ></div>
   {#if debug && !hero}
     <p class="debug-badge">Debug</p>
+    {#if stats}
+      <dl class="perf" aria-label={m.view.perf.title}>
+        <dt>{m.view.perf.triangles}</dt>
+        <dd>{stats.triangles.toLocaleString()}</dd>
+        <dt>{m.view.perf.calls}</dt>
+        <dd>{stats.calls}</dd>
+        <dt>{m.view.perf.memory}</dt>
+        <dd>{stats.geometries} / {stats.textures}</dd>
+        <dt>{m.view.perf.canvas}</dt>
+        <dd>{stats.width}×{stats.height} @{stats.pixelRatio}</dd>
+        <dt>{m.view.perf.build}</dt>
+        <dd>{Math.round(stats.buildMs)} ms</dd>
+        <dt>{m.view.perf.frame}</dt>
+        <dd>
+          {#if stats.frameAvg !== null && stats.frameWorst !== null}
+            {stats.frameAvg.toFixed(1)} / {stats.frameWorst.toFixed(1)} ms
+          {:else}
+            –
+          {/if}
+          {#if stats.idle}<span class="idle">({m.view.perf.idle})</span>{/if}
+        </dd>
+      </dl>
+    {/if}
   {/if}
   {#if view}
     <p class="hint" aria-hidden="true">
@@ -193,6 +222,34 @@
 {/if}
 
 <style>
+  .perf {
+    position: absolute;
+    top: 2.6rem;
+    right: 0.75rem;
+    margin: 0;
+    padding: 0.5rem 0.7rem;
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 0.1rem 0.7rem;
+    border-radius: 0.6rem;
+    background: rgb(17 20 23 / 0.8);
+    color: #eef0ec;
+    font:
+      0.75rem/1.35 ui-monospace,
+      monospace;
+    pointer-events: none;
+  }
+  .perf dt {
+    opacity: 0.75;
+  }
+  .perf dd {
+    margin: 0;
+    text-align: right;
+  }
+  .perf .idle {
+    display: block;
+    opacity: 0.75;
+  }
   .debug-badge {
     position: absolute;
     top: 0.75rem;

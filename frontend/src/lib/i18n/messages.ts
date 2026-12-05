@@ -79,6 +79,16 @@ const en = {
     hintFine: 'Drag to move · right-drag to turn · click, then scroll to zoom',
     hintCoarse: 'Two fingers to move and zoom',
     zoomHint: 'Click the model or hold Ctrl to zoom',
+    perf: {
+      title: 'Rendering',
+      triangles: 'Triangles',
+      calls: 'Draw calls',
+      memory: 'Geometries / textures',
+      canvas: 'Canvas',
+      build: 'Model built in',
+      frame: 'Frame time (mean / worst)',
+      idle: 'idle, nothing moves'
+    },
     onGround: 'On the ground',
     up: (n: number) => `${n} small ${plural(n, 'stacker', 'stackers')} up`,
     noWebgl: 'This browser cannot show 3D (WebGL is off). The plan below shows the layout.',
@@ -490,6 +500,16 @@ const de: Messages = {
     hintFine: 'Ziehen verschiebt · rechte Maustaste dreht · klicken, dann scrollen zum Zoomen',
     hintCoarse: 'Mit zwei Fingern verschieben und zoomen',
     zoomHint: 'Klick ins Modell oder halte Strg, um zu zoomen',
+    perf: {
+      title: 'Darstellung',
+      triangles: 'Dreiecke',
+      calls: 'Zeichenaufrufe',
+      memory: 'Geometrien / Texturen',
+      canvas: 'Zeichenfläche',
+      build: 'Modell gebaut in',
+      frame: 'Bildzeit (Mittel / schlechteste)',
+      idle: 'Ruhe, nichts bewegt sich'
+    },
     onGround: 'Auf dem Boden',
     up: (n) => `${n} kleine ${plural(n, 'Höhenstein', 'Höhensteine')} hoch`,
     noWebgl:

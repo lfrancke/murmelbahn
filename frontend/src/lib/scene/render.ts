@@ -788,6 +788,24 @@ export interface HoverInfo {
   y: number;
 }
 
+/** Rendering cost of the 3D view, for judging whether a course is too heavy. */
+export interface RenderStats {
+  triangles: number;
+  calls: number;
+  geometries: number;
+  textures: number;
+  pixelRatio: number;
+  width: number;
+  height: number;
+  /** Time to build the course model, in milliseconds. */
+  buildMs: number;
+  /** Mean and worst time between frames over the last 60, while something moves. */
+  frameAvg: number | null;
+  frameWorst: number | null;
+  /** No frames are drawn because nothing moves. */
+  idle: boolean;
+}
+
 export interface CourseView {
   /** Shows the course built up to and including `step`, or all of it for null. */
   setStep(step: number | null): void;
@@ -847,6 +865,8 @@ export function createCourseView(
     onHover?: (info: HoverInfo | null) => void;
     /** Called when the wheel scrolls past the model instead of zooming it. */
     onZoomHint?: () => void;
+    /** Receives rendering statistics about twice a second, only while set. */
+    onStats?: (stats: RenderStats) => void;
   }
 ): CourseView {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: !!options.transparent });
@@ -865,7 +885,9 @@ export function createCourseView(
   const world = new THREE.Group();
   world.scale.z = -1;
   scene3.add(world);
+  const buildStart = performance.now();
   const built = buildCourse(data.scene, mats);
+  const buildMs = performance.now() - buildStart;
   world.add(built.group);
   if (options.debug) {
     const labels = new THREE.Group();
@@ -1062,8 +1084,41 @@ export function createCourseView(
     }
     if (controls.update()) again = true;
     renderer.render(scene3, camera);
+    if (options.onStats) recordStats(now, again);
     if (again) requestRender();
   };
+
+  // Frame times count only between consecutive frames of one movement, so a
+  // pause in render-on-demand does not show up as a slow frame.
+  const frameTimes: number[] = [];
+  let previousFrame = 0;
+  let lastReport = 0;
+  function recordStats(now: number, moving: boolean) {
+    if (previousFrame && now - previousFrame < 250) {
+      frameTimes.push(now - previousFrame);
+      if (frameTimes.length > 60) frameTimes.shift();
+    }
+    previousFrame = moving ? now : 0;
+    if (moving && now - lastReport < 500) return;
+    lastReport = now;
+    const info = renderer.info;
+    const size = renderer.getSize(new THREE.Vector2());
+    options.onStats?.({
+      triangles: info.render.triangles,
+      calls: info.render.calls,
+      geometries: info.memory.geometries,
+      textures: info.memory.textures,
+      pixelRatio: renderer.getPixelRatio(),
+      width: Math.round(size.x),
+      height: Math.round(size.y),
+      buildMs,
+      frameAvg: frameTimes.length
+        ? frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length
+        : null,
+      frameWorst: frameTimes.length ? Math.max(...frameTimes) : null,
+      idle: !moving
+    });
+  }
   function requestRender() {
     if (!frame) {
       last = Math.min(last, performance.now());
