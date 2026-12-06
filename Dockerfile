@@ -1,6 +1,6 @@
 # Build the SvelteKit frontend. adapter-node output is self-contained (the app
 # has no runtime dependencies), so only the build directory is needed at runtime.
-FROM node:22-slim AS node_builder
+FROM node:26-trixie-slim AS node_builder
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -8,7 +8,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # Build the Rust API.
-FROM rust:1.96-bookworm AS rust_builder
+FROM rust:1.100-trixie AS rust_builder
 WORKDIR /usr/src/murmelbahn
 COPY . .
 RUN cargo install --path web
@@ -17,9 +17,9 @@ RUN cargo install --path web
 # supervisord. SvelteKit is the public face on :3000 and proxies /api and
 # /metrics to the Rust API on localhost:8080. supervisord (unlike s6-overlay)
 # does not require PID 1, so it works under Fly Machines' init.
-FROM node:22-slim
+FROM node:26-trixie-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates libssl3 supervisor \
+    && apt-get install -y --no-install-recommends ca-certificates supervisor \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
