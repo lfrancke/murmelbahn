@@ -128,7 +128,7 @@
   async function generate(event: SubmitEvent) {
     event.preventDefault();
     if (!inv) return;
-    const p = encodeParams(paramsFromInventory(inv, required, size, randomSeed()));
+    const p = encodeParams(paramsFromInventory(inv, required, size, randomSeed(), data.engine));
     await goto(`/generate?p=${p}`, { noScroll: true });
   }
 
@@ -243,6 +243,9 @@
       ? m.generate.workingBig
       : m.generate.working}
   </p>
+{/if}
+{#if result?.truncated}
+  <p class="sheet notice">{m.generate.truncated}</p>
 {/if}
 {#if result?.requested_version}
   <p class="sheet notice">{m.generate.olderVersion}</p>

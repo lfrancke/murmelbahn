@@ -52,3 +52,16 @@ describe('paramsFromInventory', () => {
     expect(decodeParams(encodeParams(p))).toMatchObject({ engine: DEFAULT_ENGINE, size: 'xxl' });
   });
 });
+
+describe('engineOf', () => {
+  it('follows the link, then old links to v5, then the server default', async () => {
+    const { engineOf, paramsFromInventory } = await import('./generator');
+    const inv = { sets: {}, corrections: {} };
+    expect(engineOf({ inventory: inv, required: [], engine: 6 }, 5)).toBe(6);
+    expect(engineOf({ inventory: inv, required: [], v: 5 }, 6)).toBe(5);
+    expect(engineOf({ inventory: inv, required: [] }, 5)).toBe(5);
+    expect(engineOf(null, 5)).toBe(5);
+    const p = paramsFromInventory({ version: 1, sets: {}, corrections: {} }, [], 'small', 1, 5);
+    expect(p.engine).toBe(5);
+  });
+});

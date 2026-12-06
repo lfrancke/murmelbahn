@@ -367,6 +367,8 @@ const en = {
     working: 'Generating courses from your boxes…',
     olderVersion:
       'This link was made with an older version of the generator, so it now shows different courses.',
+    truncated:
+      'The server was busy and stopped early, so this link may show other courses next time.',
     noCourse:
       'No course passed the checks with these boxes and pieces. Try a smaller size, fewer required pieces, or add a box.',
     suggestions: 'Suggestions',
@@ -815,6 +817,8 @@ const de: Messages = {
     working: 'Bahnen aus deinen Kästen werden erzeugt…',
     olderVersion:
       'Dieser Link stammt von einer älteren Version des Generators, deshalb zeigt er jetzt andere Bahnen.',
+    truncated:
+      'Der Server war ausgelastet und hat früher aufgehört, daher kann dieser Link beim nächsten Mal andere Bahnen zeigen.',
     noCourse:
       'Keine Bahn hat mit diesen Kästen und Teilen die Prüfung bestanden. Versuch eine kleinere Größe, weniger Pflichtteile oder einen weiteren Kasten.',
     suggestions: 'Vorschläge',

@@ -5,8 +5,18 @@ export type Size = 'small' | 'medium' | 'large' | 'xl' | 'xxl';
 
 export const SIZES: Size[] = ['small', 'medium', 'large', 'xl', 'xxl'];
 
-/** Engine new courses are made with. Links name theirs, so old ones reproduce. */
+/** Engine assumed when nothing says otherwise. The server's default wins, see `engineOf`. */
 export const DEFAULT_ENGINE = 6;
+
+/**
+ * Engine a link is generated with: the one it names, v5 for a link from
+ * before v6 (a version but no engine), otherwise the server's default.
+ */
+export function engineOf(params: GenerateParams | null, fallback: number): number {
+  if (params?.engine !== undefined) return params.engine;
+  if (params?.v !== undefined) return 5;
+  return fallback;
+}
 
 /** Everything that decides a generated course; a permalink carries exactly this. */
 export interface GenerateParams {
@@ -38,6 +48,8 @@ export interface GenerateResult {
   params: string;
   seed: number;
   size: Size;
+  /** The server's safety net stopped the search early; the link may show other courses later. */
+  truncated?: boolean;
   courses: Suggestion[];
 }
 
@@ -116,14 +128,15 @@ export function paramsFromInventory(
   inv: Inventory,
   required: string[],
   size: Size,
-  seed: number
+  seed: number,
+  engine: number = DEFAULT_ENGINE
 ): GenerateParams {
   return {
     inventory: { sets: { ...inv.sets }, corrections: { ...inv.corrections } },
     required: [...required].sort(),
     seed,
     size,
-    engine: DEFAULT_ENGINE
+    engine
   };
 }
 
