@@ -2,7 +2,7 @@
 name = "murmelbahn-lib"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.95"
 
 [dependencies]
 base64 = "0.23"
