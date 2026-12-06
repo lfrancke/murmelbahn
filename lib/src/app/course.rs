@@ -21,6 +21,7 @@ pub enum Error {
 }
 
 #[derive(Clone, Debug, DekuRead, DekuWrite, Serialize)]
+#[repr(u32)]
 #[deku(id_type = "u32")]
 pub enum CourseKind {
     None = 0,
@@ -281,6 +282,7 @@ impl SaveDataHeader {
 
 // Copy needed for deku magic
 #[derive(Clone, Copy, Debug, DekuRead, DekuWrite, PartialEq, Serialize)]
+#[repr(u32)]
 #[deku(id_type = "u32")]
 pub enum CourseSaveDataVersion {
     InitialLaunch = 100101,

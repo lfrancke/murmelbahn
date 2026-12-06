@@ -46,6 +46,7 @@ mod tests {
 }
 
 #[derive(Debug, DekuRead, DekuWrite, Serialize)]
+#[repr(u32)]
 #[deku(id_type = "u32")]
 pub enum WallSide {
     West = 0,

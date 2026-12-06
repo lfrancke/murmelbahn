@@ -7,6 +7,7 @@ use crate::app::course::{CourseSaveDataVersion, HexVector};
 #[derive(
     Clone, Debug, Deserialize, Eq, DekuRead, DekuWrite, Hash, JsonSchema, PartialEq, Serialize,
 )]
+#[repr(u32)]
 #[deku(id_type = "u32")]
 pub enum RailKind {
     Straight = 0,

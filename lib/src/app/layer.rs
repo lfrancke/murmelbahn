@@ -294,6 +294,7 @@ pub enum TileKind {
 }
 
 #[derive(Debug, DekuRead, DekuWrite, Serialize)]
+#[repr(u32)]
 #[deku(id_type = "u32")]
 pub enum PowerSignalMode {
     Off = 0,
@@ -304,6 +305,7 @@ pub enum PowerSignalMode {
 }
 
 #[derive(Debug, DekuRead, DekuWrite, Serialize)]
+#[repr(u32)]
 #[deku(id_type = "u32")]
 pub enum LightStoneColorMode {
     Off = 0,
