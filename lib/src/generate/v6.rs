@@ -52,8 +52,9 @@ impl Settings {
             target_tiles,
             beam: 8,
             children: 10,
-            // About two seconds for the largest size on one core.
-            expansions: 3 * (4_000 + 200 * target_tiles as u64),
+            // About two seconds for xl on one core here, a little over a second
+            // for large; a shared server CPU may take twice that.
+            expansions: 4 * (4_000 + 200 * target_tiles as u64),
         }
     }
 }
@@ -64,6 +65,18 @@ const MIN_START_RISE: i32 = 3;
 
 /// Longest drop a rail may take, in small stackers.
 const MAX_RAIL_DROP: i32 = 8;
+
+/// Rail extensions tried per open end and step, besides every neighbour.
+const RAIL_OPTIONS: usize = 4;
+
+/// Courses of at least this many tiles may start with several gates open.
+const MULTI_GATE_TILES: usize = 40;
+
+/// Tiles per base plate a course aims at, see [`generate`].
+const TILES_PER_PLATE: usize = 14;
+
+/// Plates a course gets at least, so a small one still has room to turn.
+const MIN_PLATES: usize = 2;
 
 /// Steps between attempts to close the best partial courses early.
 const CLOSE_EVERY: usize = 6;
@@ -243,7 +256,7 @@ fn reach_options(b: &Builder, open: &Open) -> Vec<(usize, i32)> {
 /// the course is done.
 fn free_area(b: &Builder, open: &Open, cap: usize) -> usize {
     let first = neighbour(open.cell, open.side);
-    if !b.free(first) {
+    if !b.roomy(first) {
         return 0;
     }
     let mut seen: HashSet<(i32, i32)> = HashSet::from([first]);
@@ -254,7 +267,7 @@ fn free_area(b: &Builder, open: &Open, cap: usize) -> usize {
         }
         for side in 0..6 {
             let next = neighbour(c, side);
-            if b.free(next) && seen.insert(next) {
+            if b.roomy(next) && seen.insert(next) {
                 queue.push_back(next);
             }
         }
@@ -289,9 +302,11 @@ fn roll(b: &Builder, open: &[Open], cat: &Catalogue) -> Option<Vec<Open>> {
             _ => return None,
         }
     }
+    // A start's gate with nothing attached lets no marble out yet, so no
+    // marble arrives there, but the gate stays open.
     Some(
         open.iter()
-            .filter(|o| reached.contains(&at(o)))
+            .filter(|o| reached.contains(&at(o)) || START_TILES.contains(&plan.tiles[o.tile].kind))
             .cloned()
             .collect(),
     )
@@ -341,7 +356,14 @@ impl<'a> Search<'a> {
         let actions = b.tiles.iter().filter(|t| is_action(&t.kind)).count() as f64;
         // Stackers under the tiles, not their height: a tile on a terrace
         // stands on the layer for free.
-        let height_sum: i32 = b.tiles.iter().map(|t| t.height - b.surface(t.cell)).sum();
+        let height_sum: i32 = b
+            .tiles
+            .iter()
+            .map(|t| match t.layer {
+                Some(_) => t.height - b.surface(t.cell),
+                None => t.height,
+            })
+            .sum();
         let mobility: usize = n
             .open
             .iter()
@@ -371,8 +393,10 @@ impl<'a> Search<'a> {
             .iter()
             .map(|o| (planned - o.height as f64).max(0.0))
             .sum();
-        // Terraces are there to be used: a course visits each of them.
+        // Terraces are there to be used: a course visits each of them, and
+        // runs on underneath them as well.
         let terraces: HashSet<usize> = b.tiles.iter().filter_map(|t| t.layer).collect();
+        let stacked = b.taken_under.intersection(&b.taken).count() as f64;
         // Special pieces spread over the course instead of all going into
         // its first stretch.
         let progress = (tiles / target).min(1.0);
@@ -413,6 +437,7 @@ impl<'a> Search<'a> {
             - 10.0 * too_low
             - ROUTE_WEIGHT * behind
             + 12.0 * terraces.len() as f64
+            + STACKED_WEIGHT * stacked
             + 25.0 * n.joined as f64
             + n.motif_uses
                 .iter()
@@ -513,13 +538,13 @@ impl<'a> Search<'a> {
         rest.remove(at);
         let closing = b0.tiles.len() >= self.settings.target_tiles
             && b0.required.iter().all(|k| FINISH_TILES.contains(k));
-        // All direct neighbours, but only two rails: rails take the cells
+        // All direct neighbours, but only a few rails: rails take the cells
         // they cross, and a course of mostly rails runs out of room early.
         let mut options = reach_options(&b0, &open);
         b0.rng.shuffle(&mut options);
         let (mut options, rails): (Vec<_>, Vec<_>) =
             options.into_iter().partition(|(l, _)| *l == 0);
-        options.extend(rails.into_iter().take(2));
+        options.extend(rails.into_iter().take(RAIL_OPTIONS));
         let mut kinds = if closing {
             b0.available(&FINISH_TILES)
         } else {
@@ -797,8 +822,25 @@ impl<'a> Search<'a> {
     }
 }
 
+/// Score won per cell with a tile on its terrace and one underneath.
+const STACKED_WEIGHT: f64 = 8.0;
+
 /// Score lost per plate an open end is off the macro route.
 const ROUTE_WEIGHT: f64 = 4.0;
+
+/// The first `n` plate positions in a compact block: nearest first to the
+/// middle of the first four, which lie two by two.
+fn compact_plates(n: usize) -> Vec<(i32, i32)> {
+    let mut all: Vec<(i32, i32)> = PLATE_POSITIONS
+        .iter()
+        .chain(MORE_PLATE_POSITIONS.iter())
+        .copied()
+        .collect();
+    let middle = (-3, 4);
+    all.sort_by_key(|p| (hex_distance(plate_centre(*p), plate_centre(middle)), *p));
+    all.truncate(n);
+    all
+}
 
 /// Plate (by position) whose centre is nearest to `cell`.
 fn nearest_plate(b: &Builder, cell: (i32, i32)) -> Option<(i32, i32)> {
@@ -838,10 +880,10 @@ fn hex_distance(a: (i32, i32), b: (i32, i32)) -> i32 {
     (dq.abs() + dr.abs() + (dq + dr).abs()) / 2
 }
 
-/// Small stackers between two terraces: a rail drops at most
-/// [`MAX_RAIL_DROP`], so a marble leaving a terrace from its surface reaches
-/// the next one.
-const TERRACE_STEP: (i32, i32) = (5, 8);
+/// Small stackers between two terraces: small steps, as in saved courses,
+/// leave stackers for more terraces, and tiles on a terrace stand on
+/// stackers of their own to climb above it.
+const TERRACE_STEP: (i32, i32) = (2, 6);
 
 /// Lowest terrace, in small stackers: a rail from its surface reaches tiles
 /// a few small stackers above the plates.
@@ -851,17 +893,17 @@ const LOWEST_TERRACE: (i32, i32) = (6, 9);
 /// from the one before and a few small stackers lower, the lowest one a rail's
 /// drop above the plates. Tiles on a terrace need stackers only above it, so
 /// terraces give a course its levels without spending a column of stackers
-/// under every tile. The three pillars of each terrace take at most two
-/// fifths of the stackers in all.
+/// under every tile. The three pillars of each terrace take at most
+/// half of the stackers in all.
 fn terraces(b: &mut Builder, target: usize) {
     let layers = b.stock.get(&Element::LargeClearLayer).copied().unwrap_or(0);
-    let wanted = (layers as usize).min(1 + target / 30).min(4);
+    let wanted = (layers as usize).min(1 + target / 20).min(8);
     if wanted == 0 {
         return;
     }
     // Pillars are stackers, never towers.
     let s = |e: Element| b.stock.get(&e).copied().unwrap_or(0);
-    let budget = (2 * s(Element::Stacker) + s(Element::StackerSmall)) * 2 / 5;
+    let budget = (2 * s(Element::Stacker) + s(Element::StackerSmall)) / 2;
     let (low, high) = LOWEST_TERRACE;
     let mut heights = vec![low + b.rng.below((high - low + 1) as usize) as i32];
     while heights.len() < wanted {
@@ -901,6 +943,7 @@ fn terraces(b: &mut Builder, target: usize) {
 /// Places the starter on a free cell of `b`, a few small stackers up: on the
 /// highest terrace when there is one.
 fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<'a>> {
+    b.under = true;
     terraces(&mut b, target);
     let mut cells: Vec<_> = match b.layers.first() {
         Some(_) => b
@@ -916,15 +959,17 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
     // A drop every few tiles keeps the course from going flat long before
     // it is done; the stock must still cover the stacks under the tiles.
     let budget = height_left(&b) / 6;
-    // On a terrace the terraces below provide the height: the start only
-    // needs enough to get the marble going.
+    // On a terrace the terraces below provide most of the height; a longer
+    // course starts higher above it to have height for its rails.
     let most = if b.layers.is_empty() {
         MIN_START_RISE + 3 + target as i32 / 6
     } else {
-        MIN_START_RISE + 4
+        MIN_START_RISE + 4 + (target as i32 / 10).min(10)
     };
-    let rise = (MIN_START_RISE + b.rng.below((most - MIN_START_RISE + 1) as usize) as i32)
-        .min(budget.max(0));
+    // From the upper half of the range: height spent at the start is the
+    // course's whole budget for drops and rails when the stock has no lift.
+    let low = (MIN_START_RISE + most) / 2;
+    let rise = (low + b.rng.below((most - low + 1) as usize) as i32).min(budget.max(0));
     // A splash takes its marble from a neighbour 8 small stackers higher.
     let rise = if b.required.contains(&TileKind::Splash) {
         rise.max(10)
@@ -936,19 +981,24 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
     starters.sort_by_key(|k| !b.required.contains(k));
     let starter = starters.first()?.clone();
     let spec = cat.get(&starter)?;
-    let outs = spec.next(Port::Outside, 0);
-    let Port::Side(local_out) = outs[b.rng.below(outs.len())].to else {
-        return None;
-    };
+    let mut outs: Vec<u8> = spec
+        .next(Port::Outside, 0)
+        .iter()
+        .filter_map(|t| match t.to {
+            Port::Side(s) => Some(s),
+            _ => None,
+        })
+        .collect();
+    b.rng.shuffle(&mut outs);
     let rotation = b.rng.below(6) as i32;
     let stack = height - b.surface(cell);
     let tower = b.tower_for(stack);
     if !b.take_tile(&starter, stack, tower.as_ref()) {
         return None;
     }
-    b.taken.insert(cell);
+    let layer = b.layer_at(cell, height);
+    b.occupy(cell, height);
     b.placed(&starter);
-    let layer = b.layer_of(cell);
     b.tiles.push(PlannedTile {
         cell,
         kind: starter.clone(),
@@ -957,16 +1007,31 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
         tower,
         layer,
     });
-    Some(Node {
-        b,
-        open: vec![Open {
+    // Longer courses let the starter send a marble out of two or three of
+    // its gates, so several tracks run side by side and cross, as long as
+    // there are finishes for them and one left over.
+    let gates = if target >= MULTI_GATE_TILES {
+        (1 + b.rng.below(outs.len()))
+            .min((finishes_left(&b) - 1).max(1) as usize)
+            .max(1)
+    } else {
+        1
+    };
+    let open = outs
+        .iter()
+        .take(gates)
+        .map(|local| Open {
             tile: 0,
             cell,
-            side: world_side(local_out, rotation),
+            side: world_side(*local, rotation),
             height,
             level_run: 0,
             adjacent_only: false,
-        }],
+        })
+        .collect();
+    Some(Node {
+        b,
+        open,
         recent: vec![starter],
         ports: Vec::new(),
         joined: 0,
@@ -1003,15 +1068,23 @@ pub fn generate(
         rejected: Default::default(),
         deadline,
     };
-    let positions: Vec<_> = PLATE_POSITIONS
-        .iter()
-        .chain(MORE_PLATE_POSITIONS.iter())
-        .copied()
-        .collect();
+    // As many plates as the course needs, not every plate in stock: saved
+    // courses of a hundred pieces and more stand on about one plate per 18
+    // tiles and win the rest of their room upwards, on and under terraces.
+    let plates = settings.target_tiles.div_ceil(TILES_PER_PLATE).clamp(
+        MIN_PLATES,
+        PLATE_POSITIONS.len() + MORE_PLATE_POSITIONS.len(),
+    );
+    let positions = compact_plates(plates);
+    // Rails count as pieces: saved courses have about four pieces for every
+    // three tiles, and a course that reached its tiles early keeps looking
+    // for one with its rails as well.
+    let target_pieces = settings.target_tiles * 4 / 3;
+    let pieces = |c: &GeneratedCourse| c.plan.tiles.len() + c.plan.rails.len();
     let long_enough = |found: &[GeneratedCourse]| {
         found
             .iter()
-            .filter(|c| c.plan.tiles.len() >= settings.target_tiles)
+            .filter(|c| c.plan.tiles.len() >= settings.target_tiles && pieces(c) >= target_pieces)
             .count()
             >= 3
     };
@@ -1097,6 +1170,7 @@ pub fn generate(
     search.found.sort_by_key(|c| {
         (
             std::cmp::Reverse(c.plan.tiles.len().min(settings.target_tiles)),
+            std::cmp::Reverse(pieces(c).min(target_pieces)),
             std::cmp::Reverse(c.plan.score),
         )
     });
@@ -1304,6 +1378,77 @@ mod tests {
         let best = &g.courses[0];
         assert!(pieces(best) >= 70, "only {} pieces", pieces(best));
         assert_within_stock(best, &stock);
+    }
+
+    /// Tiles go under terraces as in saved courses: on the plate, far enough
+    /// below the layer, never on a pillar's cell, and the course stands on
+    /// only as many plates as its size needs.
+    #[test]
+    fn big_courses_stack_under_terraces_on_few_plates() {
+        let stock = stock_of(&[("pro_starter_giant", 1), ("starter_xxl", 1)]);
+        let target = 100;
+        let g = generate(&stock, &[], 4, Settings::for_target(target), None).expect("generates");
+        let mut stacked = 0;
+        for c in g.courses.iter().take(3) {
+            let plan = &c.plan;
+            assert!(plan.plates.len() <= target.div_ceil(TILES_PER_PLATE));
+            let mut under = HashSet::new();
+            // A drop's catch sits under it on purpose, closer than the gap.
+            let drops: HashSet<_> = plan
+                .tiles
+                .iter()
+                .filter(|t| matches!(t.kind, TileKind::Drop | TileKind::Spiral))
+                .map(|t| t.cell)
+                .collect();
+            for t in plan
+                .tiles
+                .iter()
+                .filter(|t| t.layer.is_none() && !drops.contains(&t.cell))
+            {
+                for layer in &plan.layers {
+                    let local = (t.cell.0 - layer.center.0, t.cell.1 - layer.center.1);
+                    if hex_distance(local, (0, 0)) > 2 {
+                        continue;
+                    }
+                    assert!(!layer.pillars.contains(&t.cell), "tile on a pillar's cell");
+                    assert!(
+                        t.height + crate::generate::build::UNDER_GAP <= layer.height,
+                        "tile too close under a terrace"
+                    );
+                    under.insert(t.cell);
+                }
+            }
+            stacked += plan
+                .tiles
+                .iter()
+                .filter(|t| t.layer.is_some() && under.contains(&t.cell))
+                .count();
+        }
+        assert!(
+            stacked > 0,
+            "no cell with a tile on a terrace and one below"
+        );
+    }
+
+    /// A longer course lets the starter send marbles out of several gates.
+    #[test]
+    fn long_courses_open_several_starter_gates() {
+        let stock = stock_of(&[("pro_starter_giant", 1), ("starter_xxl", 1)]);
+        let gates = (0..4)
+            .filter_map(|seed| generate(&stock, &[], seed, Settings::for_target(60), None).ok())
+            .flat_map(|g| g.courses.into_iter().take(1))
+            .map(|c| {
+                let start = &c.plan.tiles[0];
+                c.plan
+                    .tiles
+                    .iter()
+                    .filter(|t| hex_distance(t.cell, start.cell) == 1)
+                    .count()
+                    + c.plan.rails.iter().filter(|r| r.from_tile == 0).count()
+            })
+            .max()
+            .unwrap_or(0);
+        assert!(gates >= 2, "every starter used one gate");
     }
 
     #[test]
