@@ -394,7 +394,24 @@ impl<'a> Search<'a> {
                 (*used as f64 - pace).max(0.0)
             })
             .sum();
-        10.0 * tiles.min(target * 1.3) + 0.8 * room as f64 - closed_early - 10.0 * too_low
+        // The macro route: plates in the order a path from the start visits
+        // them; the course moves along it as it grows instead of filling the
+        // board at random.
+        let behind: f64 = n
+            .open
+            .first()
+            .and_then(|o| {
+                let route = plate_route(b);
+                let at = nearest_plate(b, o.cell)?;
+                let index = route.iter().position(|p| *p == at)? as f64;
+                let used = (route.len() as f64).min((target / 10.0).ceil()).max(1.0);
+                Some((index - progress * (used - 1.0)).abs())
+            })
+            .unwrap_or(0.0);
+        10.0 * tiles.min(target * 1.3) + 0.8 * room as f64
+            - closed_early
+            - 10.0 * too_low
+            - ROUTE_WEIGHT * behind
             + 12.0 * terraces.len() as f64
             + 25.0 * n.joined as f64
             + n.motif_uses
@@ -778,6 +795,42 @@ impl<'a> Search<'a> {
         }
         beam
     }
+}
+
+/// Score lost per plate an open end is off the macro route.
+const ROUTE_WEIGHT: f64 = 4.0;
+
+/// Plate (by position) whose centre is nearest to `cell`.
+fn nearest_plate(b: &Builder, cell: (i32, i32)) -> Option<(i32, i32)> {
+    b.plates
+        .iter()
+        .copied()
+        .min_by_key(|p| (hex_distance(plate_centre(*p), cell), *p))
+}
+
+/// A base plate's middle cell, from the mean of its slots.
+fn plate_centre(p: (i32, i32)) -> (i32, i32) {
+    (p.0 + 2, p.1 - 3)
+}
+
+/// The plates in the order a path from the start's plate visits them, each
+/// time going on to the nearest plate not visited yet.
+fn plate_route(b: &Builder) -> Vec<(i32, i32)> {
+    let Some(first) = b.tiles.first().and_then(|t| nearest_plate(b, t.cell)) else {
+        return Vec::new();
+    };
+    let mut route = vec![first];
+    let mut left: Vec<(i32, i32)> = b.plates.iter().copied().filter(|p| *p != first).collect();
+    while !left.is_empty() {
+        let here = plate_centre(*route.last().expect("route has a plate"));
+        let (i, _) = left
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, p)| (hex_distance(plate_centre(**p), here), **p))
+            .expect("plates left");
+        route.push(left.remove(i));
+    }
+    route
 }
 
 fn hex_distance(a: (i32, i32), b: (i32, i32)) -> i32 {
@@ -1249,16 +1302,16 @@ mod tests {
         let stock = stock_of(&[("starter_xxl", 1)]);
         let g = generate(&stock, &[], 1, Settings::for_target(70), None).expect("generates");
         let best = &g.courses[0];
-        assert!(pieces(best) >= 60, "only {} pieces", pieces(best));
+        assert!(pieces(best) >= 70, "only {} pieces", pieces(best));
         assert_within_stock(best, &stock);
     }
 
     #[test]
-    fn a_big_stock_gives_a_course_of_over_a_hundred_pieces() {
+    fn a_big_stock_gives_a_course_of_over_140_pieces() {
         let stock = stock_of(&[("pro_starter_giant", 1), ("starter_xxl", 1)]);
         let g = generate(&stock, &[], 0, Settings::for_target(140), None).expect("generates");
         let best = &g.courses[0];
-        assert!(pieces(best) >= 100, "only {} pieces", pieces(best));
+        assert!(pieces(best) >= 140, "only {} pieces", pieces(best));
         assert_within_stock(best, &stock);
     }
 }
