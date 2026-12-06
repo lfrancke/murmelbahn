@@ -5,6 +5,21 @@ import { withClientAddress } from '$lib/forward';
 
 const BASE = env.INTERNAL_API ?? 'http://localhost:8080';
 
+const SECURITY_HEADERS: Record<string, string> = {
+  'strict-transport-security': 'max-age=31536000',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  'x-frame-options': 'DENY'
+};
+
+function secured(response: Response): Response {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    if (!response.headers.has(name)) response.headers.set(name, value);
+  }
+  return response;
+}
+
 /**
  * The visitor's address. With ADDRESS_HEADER set (Fly-Client-IP in the
  * image), adapter-node throws for requests that lack the header, such as
@@ -18,7 +33,14 @@ function clientAddress(event: RequestEvent): string {
   }
 }
 
-export const handle: Handle = async ({ event, resolve }) => {
+export const handle: Handle = async (input) => secured(await route(input));
+
+const route: Handle = async ({ event, resolve }) => {
+  // Fly scrapes /metrics from inside its network. Requests through the public
+  // proxy carry Fly-Client-IP and must not read it.
+  if (event.url.pathname === '/metrics' && event.request.headers.has('fly-client-ip')) {
+    return new Response('Not found', { status: 404 });
+  }
   // Forward the JSON/CSV API and the Prometheus metrics to the Rust backend.
   // Everything else is served by SvelteKit.
   const path = event.url.pathname;
