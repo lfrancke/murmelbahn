@@ -1,7 +1,12 @@
 import type { Inventory } from './inventory';
 import type { Marble, Scene } from './scene/types';
 
-export type Size = 'small' | 'medium' | 'large' | 'xl';
+export type Size = 'small' | 'medium' | 'large' | 'xl' | 'xxl';
+
+export const SIZES: Size[] = ['small', 'medium', 'large', 'xl', 'xxl'];
+
+/** Engine new courses are made with. Links name theirs, so old ones reproduce. */
+export const DEFAULT_ENGINE = 6;
 
 /** Everything that decides a generated course; a permalink carries exactly this. */
 export interface GenerateParams {
@@ -99,7 +104,7 @@ export function decodeParams(value: string): GenerateParams | null {
       inventory: { sets: p.inventory.sets ?? {}, corrections: p.inventory.corrections ?? {} },
       required: Array.isArray(p.required) ? p.required.map(String) : [],
       seed: typeof p.seed === 'number' ? p.seed : undefined,
-      size: p.size === 'small' || p.size === 'large' || p.size === 'xl' ? p.size : 'medium',
+      size: SIZES.includes(p.size as Size) ? (p.size as Size) : 'medium',
       ...(p.engine === 5 || p.engine === 6 ? { engine: p.engine } : {})
     };
   } catch {
@@ -117,8 +122,20 @@ export function paramsFromInventory(
     inventory: { sets: { ...inv.sets }, corrections: { ...inv.corrections } },
     required: [...required].sort(),
     seed,
-    size
+    size,
+    engine: DEFAULT_ENGINE
   };
+}
+
+/**
+ * How many tiles of a kind the parts allow, given the parts one tile takes.
+ * A kind whose parts are unknown counts as none.
+ */
+export function ownedCount(have: Record<string, number>, parts: string[]): number {
+  if (parts.length === 0) return 0;
+  const need: Record<string, number> = {};
+  for (const p of parts) need[p] = (need[p] ?? 0) + 1;
+  return Math.min(...Object.entries(need).map(([p, n]) => Math.floor((have[p] ?? 0) / n)));
 }
 
 /** A seed small enough to survive JSON numbers exactly. */

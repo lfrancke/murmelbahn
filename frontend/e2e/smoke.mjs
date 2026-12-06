@@ -323,6 +323,24 @@ console.log('generate');
         buttons.some((b) => b === 'Copy link'),
         JSON.stringify(buttons)
       );
+      const chips = () =>
+        page.$$eval('.chip', (els) =>
+          els.map((e) => ({ text: e.textContent?.replace(/\s+/g, ' ').trim(), off: e.disabled }))
+        );
+      const mine = await chips();
+      check(
+        'generate: owned pieces with their count, unowned hidden',
+        mine.some((c) => c.text === 'Curve ×84') && !mine.some((c) => c.off),
+        JSON.stringify(mine)
+      );
+      await page.click('.only-mine input');
+      const all = await chips();
+      const cascade = all.find((c) => c.text?.endsWith('not in your boxes'));
+      check(
+        'generate: unowned pieces shown dimmed when the filter is off',
+        all.length === mine.length + 1 && !!cascade && cascade.off,
+        JSON.stringify(all)
+      );
     }
   );
 }

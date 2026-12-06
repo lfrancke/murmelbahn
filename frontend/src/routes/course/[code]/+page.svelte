@@ -121,10 +121,14 @@
     padding-top: 0.9rem;
     border-top: 3px solid var(--color-rule);
   }
+  .course-head > :global(*) {
+    min-width: 0;
+  }
   h1 {
     margin: 0;
     font-size: clamp(2.4rem, 5.5vw, 4.4rem);
     line-height: 0.98;
+    overflow-wrap: anywhere;
   }
   .spec {
     display: flex;

@@ -139,6 +139,10 @@ const en = {
     oneFinishes: 'The marble reaches the finish in our simulation.',
     someFinish: (n: number, total: number) =>
       `${n} of ${total} marbles reach the finish in our simulation.`,
+    allDoTheirJob: (total: number, finished: number, triggers: number) =>
+      `In our simulation all ${total} marbles do their job: ${finished} ${plural(finished, 'reaches', 'reach')} the finish, ${triggers} ${plural(triggers, 'sets', 'set')} other marbles free.`,
+    someFinishSomeRelease: (finished: number, triggers: number, total: number) =>
+      `Of ${total} marbles, ${finished} ${plural(finished, 'reaches', 'reach')} the finish and ${triggers} ${plural(triggers, 'sets', 'set')} other marbles free in our simulation.`,
     restsIn: (piece: string) =>
       `In our simulation the marble rolls to the ${piece} and stops there.`,
     lost: (reason: string) => `Our simulation loses the marble before the finish: ${reason}`,
@@ -342,12 +346,20 @@ const en = {
     thenBack: 'first, then come back.',
     size: 'Size',
     sizes: {
-      small: ['Small', 'about 8 pieces'],
-      medium: ['Medium', 'about 12 pieces'],
-      large: ['Large', 'about 18 pieces']
+      small: ['Small', 'about 15 pieces'],
+      medium: ['Medium', 'about 35 pieces'],
+      large: ['Large', 'about 70 pieces'],
+      xl: ['Extra large', 'up to 140 pieces, needs several boxes'],
+      xxl: ['Huge', 'up to 220 pieces, needs a big collection']
     } as Record<string, [string, string]>,
     mustInclude: 'Must include',
     optional: '(optional)',
+    onlyMine: (owned: number, all: number) => `Only pieces in my boxes (${owned} of ${all})`,
+    notOwned: 'Not in your boxes',
+    notOwnedShort: 'not in your boxes',
+    requiredMissing: (pieces: string) =>
+      `Not in your boxes: ${pieces}. Add the box that has it on What can I build?, or drop it here.`,
+    workingBig: 'Generating a big course from your boxes. This takes a few seconds…',
     generating: 'Generating…',
     again: 'Generate new ones',
     go: 'Generate',
@@ -578,6 +590,10 @@ const de: Messages = {
       'In unserer Simulation läuft die Kugel endlos im Kreis: ein Batterie-Lift bringt sie immer wieder nach oben.',
     oneFinishes: 'In unserer Simulation erreicht die Kugel das Ziel.',
     someFinish: (n, total) => `In unserer Simulation erreichen ${n} von ${total} Kugeln das Ziel.`,
+    allDoTheirJob: (total, finished, triggers) =>
+      `In unserer Simulation erfüllen alle ${total} Kugeln ihren Zweck: ${finished} ${finished === 1 ? 'erreicht' : 'erreichen'} das Ziel, ${triggers} ${triggers === 1 ? 'setzt' : 'setzen'} andere Kugeln frei.`,
+    someFinishSomeRelease: (finished, triggers, total) =>
+      `Von ${total} Kugeln ${finished === 1 ? 'erreicht' : 'erreichen'} in unserer Simulation ${finished} das Ziel und ${triggers} ${triggers === 1 ? 'setzt' : 'setzen'} andere Kugeln frei.`,
     restsIn: (piece) =>
       `In unserer Simulation rollt die Kugel bis in den Baustein „${piece}“ und bleibt dort liegen.`,
     lost: (reason) => `Unsere Simulation verliert die Kugel vor dem Ziel: ${reason}`,
@@ -778,12 +794,20 @@ const de: Messages = {
     thenBack: 'und komm dann zurück.',
     size: 'Größe',
     sizes: {
-      small: ['Klein', 'etwa 8 Teile'],
-      medium: ['Mittel', 'etwa 12 Teile'],
-      large: ['Groß', 'etwa 18 Teile']
+      small: ['Klein', 'etwa 15 Teile'],
+      medium: ['Mittel', 'etwa 35 Teile'],
+      large: ['Groß', 'etwa 70 Teile'],
+      xl: ['Sehr groß', 'bis zu 140 Teile, braucht mehrere Kästen'],
+      xxl: ['Riesig', 'bis zu 220 Teile, braucht eine große Sammlung']
     },
     mustInclude: 'Muss enthalten',
     optional: '(optional)',
+    onlyMine: (owned: number, all: number) => `Nur Teile aus meinen Kästen (${owned} von ${all})`,
+    notOwned: 'Nicht in deinen Kästen',
+    notOwnedShort: 'nicht in deinen Kästen',
+    requiredMissing: (pieces: string) =>
+      `Nicht in deinen Kästen: ${pieces}. Füg den Kasten mit diesem Teil unter Was kann ich bauen? hinzu oder wähl es hier ab.`,
+    workingBig: 'Eine große Bahn aus deinen Kästen wird erzeugt. Das dauert ein paar Sekunden…',
     generating: 'Wird erzeugt…',
     again: 'Neue erzeugen',
     go: 'Erzeugen',

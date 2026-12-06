@@ -4,10 +4,12 @@
   import { onMount } from 'svelte';
   import CourseView from '$lib/components/CourseView.svelte';
   import BuildSteps from '$lib/components/BuildSteps.svelte';
-  import { loadInventory, partLabel, type Inventory } from '$lib/inventory';
+  import { loadInventory, partLabel, totalParts, type Inventory } from '$lib/inventory';
   import { pieceLabel } from '$lib/scene/names';
   import {
+    SIZES,
     encodeParams,
+    ownedCount,
     paramsFromInventory,
     randomSeed,
     requestCourses,
@@ -26,6 +28,7 @@
   let inv = $state<Inventory | null>(null);
   let size = $state<Size>('medium');
   let required = $state<string[]>([]);
+  let onlyMine = $state(true);
   let chosen = $state(0);
   let copied = $state(false);
   let busy = $state(false);
@@ -49,8 +52,25 @@
           .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label))
       : []
   );
+  const have = $derived(inv ? totalParts(inv, data.setContents) : {});
+  // Owned pieces first, each group alphabetical. Without counted boxes
+  // nothing is owned, so the list shows everything.
   const placeable = $derived(
-    [...data.placeable].sort((a, b) => pieceLabel(a, lang).localeCompare(pieceLabel(b, lang)))
+    data.placeable
+      .map((p) => ({
+        kind: p.kind,
+        label: pieceLabel(p.kind, lang),
+        owned: ownedCount(have, p.parts)
+      }))
+      .sort((a, b) => Number(b.owned > 0) - Number(a.owned > 0) || a.label.localeCompare(b.label))
+  );
+  const ownedKinds = $derived(placeable.filter((p) => p.owned > 0).length);
+  const filterOwned = $derived(onlyMine && hasInventory);
+  const requiredMissing = $derived(
+    hasInventory ? placeable.filter((p) => p.owned === 0 && required.includes(p.kind)) : []
+  );
+  const shown = $derived(
+    filterOwned ? placeable.filter((p) => p.owned > 0 || required.includes(p.kind)) : placeable
   );
 
   onMount(() => {
@@ -152,7 +172,7 @@
   <fieldset>
     <legend>{m.generate.size}</legend>
     <div class="sizes">
-      {#each ['small', 'medium', 'large'].map( (v) => [v, ...m.generate.sizes[v]] ) as [value, label, hint] (value)}
+      {#each SIZES.map((v) => [v, ...m.generate.sizes[v]]) as [value, label, hint] (value)}
         <label class="size" class:on={size === value}>
           <input type="radio" name="size" {value} bind:group={size} />
           <strong>{label}</strong>
@@ -165,16 +185,35 @@
   {#if placeable.length}
     <fieldset>
       <legend>{m.generate.mustInclude} <small>{m.generate.optional}</small></legend>
+      {#if hasInventory}
+        <label class="only-mine">
+          <input type="checkbox" bind:checked={onlyMine} />
+          {m.generate.onlyMine(ownedKinds, placeable.length)}
+        </label>
+      {/if}
       <div class="chips">
-        {#each placeable as kind (kind)}
+        {#each shown as p (p.kind)}
+          {@const missing = hasInventory && p.owned === 0}
           <button
             type="button"
             class="chip"
-            aria-pressed={required.includes(kind)}
-            onclick={() => toggle(kind)}>{pieceLabel(kind, lang)}</button
-          >
+            class:missing
+            aria-pressed={required.includes(p.kind)}
+            disabled={missing && !required.includes(p.kind)}
+            title={missing ? m.generate.notOwned : undefined}
+            onclick={() => toggle(p.kind)}
+            >{p.label}
+            {#if hasInventory}
+              <span class="count">{missing ? m.generate.notOwnedShort : `×${p.owned}`}</span>
+            {/if}
+          </button>
         {/each}
       </div>
+      {#if requiredMissing.length}
+        <p class="missing-note">
+          {m.generate.requiredMissing(requiredMissing.map((p) => p.label).join(', '))}
+        </p>
+      {/if}
     </fieldset>
   {/if}
 
@@ -199,7 +238,11 @@
   <p class="sheet error" role="alert">{failureText(failure)}</p>
 {/if}
 {#if busy && data.params}
-  <p class="sheet notice" role="status">{m.generate.working}</p>
+  <p class="sheet notice" role="status">
+    {data.params.size === 'xl' || data.params.size === 'xxl'
+      ? m.generate.workingBig
+      : m.generate.working}
+  </p>
 {/if}
 {#if result?.requested_version}
   <p class="sheet notice">{m.generate.olderVersion}</p>
@@ -337,6 +380,44 @@
     background: var(--color-ink);
     border-color: var(--color-ink);
     color: var(--color-paper);
+  }
+  .chip .count {
+    margin-left: 0.35rem;
+    font-size: 0.85em;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-ink-soft);
+  }
+  .chip[aria-pressed='true'] .count {
+    color: inherit;
+  }
+  .chip.missing {
+    border-style: dashed;
+    color: var(--color-ink-soft);
+  }
+  .chip.missing:disabled {
+    cursor: not-allowed;
+  }
+  .chip.missing[aria-pressed='true'] {
+    background: var(--color-card);
+    border-color: #b3261e;
+    color: #8a1f17;
+  }
+  .missing-note {
+    margin: 0.6rem 0 0;
+    color: #8a1f17;
+  }
+  .only-mine {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    margin-bottom: 0.4rem;
+    cursor: pointer;
+  }
+  .only-mine input {
+    width: 1.1rem;
+    height: 1.1rem;
+    accent-color: var(--color-ink);
   }
   .actions {
     display: flex;

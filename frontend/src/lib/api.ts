@@ -1,3 +1,4 @@
+import { DEFAULT_ENGINE } from './generator';
 import { env } from '$env/dynamic/private';
 import type { SceneResponse } from '$lib/scene/types';
 import type { CourseIndex } from '$lib/inventory';
@@ -67,9 +68,21 @@ export async function fetchSets(fetcher: typeof fetch): Promise<SetList> {
   return (await getJson<SetList>('/api/set/list', fetcher)) ?? {};
 }
 
-export async function fetchPlaceable(fetcher: typeof fetch): Promise<string[]> {
-  const list = await getJson<{ kind: string }[]>('/api/generate/placeable', fetcher);
-  return (list ?? []).map((p) => p.kind);
+/** A piece the generator can place, and the parts one such tile takes. */
+export interface PlaceablePiece {
+  kind: string;
+  parts: string[];
+}
+
+export async function fetchPlaceable(
+  fetcher: typeof fetch,
+  engine: number = DEFAULT_ENGINE
+): Promise<PlaceablePiece[]> {
+  const list = await getJson<{ kind: string; parts?: string[] }[]>(
+    `/api/generate/placeable?engine=${engine}`,
+    fetcher
+  );
+  return (list ?? []).map((p) => ({ kind: p.kind, parts: p.parts ?? [] }));
 }
 
 export function englishName(set: SetInfo): string {

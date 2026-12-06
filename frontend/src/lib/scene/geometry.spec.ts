@@ -172,7 +172,9 @@ describe('statusText', () => {
       endless: false,
       reason: null,
       rollable: true,
-      courseReason: null
+      courseReason: null,
+      triggers: 0,
+      resting: 0
     };
     expect(statusText({ ...base, finished: 2, total: 4 })?.text).toBe(
       '2 of 4 marbles reach the finish in our simulation.'
@@ -193,6 +195,29 @@ describe('statusText', () => {
       text: 'In our simulation the marble goes round and round: a battery lift carries it back up.',
       ok: true
     });
+  });
+
+  it('counts marbles that set others free as doing their job', async () => {
+    const { statusText } = await import('./route');
+    const base = {
+      starts: 1,
+      restsIn: null,
+      endless: false,
+      reason: null,
+      rollable: true,
+      courseReason: null,
+      resting: 0
+    };
+    expect(statusText({ ...base, finished: 1, total: 5, triggers: 4 })).toEqual({
+      text: 'In our simulation all 5 marbles do their job: 1 reaches the finish, 4 set other marbles free.',
+      ok: true
+    });
+    expect(statusText({ ...base, finished: 2, total: 5, triggers: 1 })?.text).toBe(
+      'Of 5 marbles, 2 reach the finish and 1 sets other marbles free in our simulation.'
+    );
+    expect(statusText({ ...base, finished: 1, total: 5, triggers: 4 }, 'de')?.text).toBe(
+      'In unserer Simulation erfüllen alle 5 Kugeln ihren Zweck: 1 erreicht das Ziel, 4 setzen andere Kugeln frei.'
+    );
   });
 });
 

@@ -8,6 +8,10 @@ export interface RouteSummary {
   finished: number;
   /** All marbles the simulation rolls, released marbles included. */
   total: number;
+  /** Marbles whose job is to set others free (Cannon, Splash, Zipline). */
+  triggers: number;
+  /** Marbles that come to rest on purpose. */
+  resting: number;
   /** Marbles that start at a start piece. */
   starts: number;
   /** Where a marble comes to rest on purpose, when none finishes. */
@@ -98,6 +102,8 @@ export function routeSummary(data: SceneResponse, lang: Lang = 'en'): RouteSumma
   return {
     finished,
     total: marbles.length,
+    triggers: marbles.filter((m) => m.run.outcome === 'Released').length,
+    resting: marbles.filter((m) => m.run.outcome === 'Rest' && !m.run.stop).length,
     starts,
     restsIn: finished === 0 ? lastKind(resting) : null,
     endless,
@@ -127,7 +133,13 @@ export function statusText(
     return { text: r.courseReason, ok: false };
   if (r.starts === 0) return { text: m.noStart, ok: false };
   if (r.finished > 0) {
-    const text = r.total === 1 ? m.oneFinishes : m.someFinish(r.finished, r.total);
+    if (r.total === 1) return { text: m.oneFinishes, ok: true };
+    if (r.triggers === 0) return { text: m.someFinish(r.finished, r.total), ok: true };
+    // A marble that sets others free has done its job, like one at the finish.
+    const text =
+      r.finished + r.triggers + r.resting === r.total
+        ? m.allDoTheirJob(r.total, r.finished, r.triggers)
+        : m.someFinishSomeRelease(r.finished, r.triggers, r.total);
     return { text, ok: true };
   }
   if (r.restsIn) return { text: m.restsIn(pieceLabel(r.restsIn, lang)), ok: true };

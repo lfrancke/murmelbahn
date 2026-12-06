@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { fetchPlaceable } from '$lib/api';
-import { decodeParams, encodeParams, randomSeed } from '$lib/generator';
+import { fetchPlaceable, fetchSets, type PlaceablePiece } from '$lib/api';
+import { DEFAULT_ENGINE, decodeParams, encodeParams, randomSeed } from '$lib/generator';
 import { generatorEnabled } from '$lib/server/flags';
 import { t } from '$lib/i18n/messages';
 
@@ -9,19 +9,25 @@ import { t } from '$lib/i18n/messages';
 // hover preloads, crawlers and link previews never start a generation.
 export const load: PageServerLoad = async ({ url, fetch, locals }) => {
   if (!generatorEnabled()) throw error(404, 'Not found');
-  const placeable = await fetchPlaceable(fetch).catch(() => [] as string[]);
   const raw = url.searchParams.get('p');
+  const params = raw ? decodeParams(raw) : null;
+  const [placeable, sets] = await Promise.all([
+    fetchPlaceable(fetch, params?.engine ?? DEFAULT_ENGINE).catch(() => [] as PlaceablePiece[]),
+    fetchSets(fetch).catch(() => ({}))
+  ]);
+  // What each box holds, so the page can tell which pieces the boxes have.
+  const setContents = Object.fromEntries(
+    Object.values(sets).map((s) => [s.id, s.content] as const)
+  );
   const m = t(locals.lang).generate;
   const seo = { title: m.pageTitle, description: m.description };
-  if (!raw) return { placeable, params: null, error: null, seo };
-
-  const params = decodeParams(raw);
+  if (!raw) return { placeable, setContents, params: null, error: null, seo };
   if (!params) {
-    return { placeable, params: null, error: m.badLink, seo };
+    return { placeable, setContents, params: null, error: m.badLink, seo };
   }
   // A link without a seed gets one, so the address always reproduces the result.
   if (params.seed === undefined) {
     throw redirect(303, `/generate?p=${encodeParams({ ...params, seed: randomSeed() })}`);
   }
-  return { placeable, params, error: null, seo };
+  return { placeable, setContents, params, error: null, seo };
 };

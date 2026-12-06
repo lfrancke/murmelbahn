@@ -32,3 +32,23 @@ describe('generator params', () => {
     expect(decodeParams(encodeParams(base))?.engine).toBeUndefined();
   });
 });
+
+describe('ownedCount', () => {
+  it('counts the tiles the parts allow', async () => {
+    const { ownedCount } = await import('./generator');
+    expect(ownedCount({ Curve: 7 }, ['Curve'])).toBe(7);
+    expect(ownedCount({ Curve: 7 }, ['Cross'])).toBe(0);
+    expect(ownedCount({ A: 5, B: 1 }, ['A', 'A', 'B'])).toBe(1);
+    expect(ownedCount({ Curve: 7 }, [])).toBe(0);
+  });
+});
+
+describe('paramsFromInventory', () => {
+  it('names the engine so links reproduce when the default changes', async () => {
+    const { paramsFromInventory, decodeParams, encodeParams, DEFAULT_ENGINE } =
+      await import('./generator');
+    const p = paramsFromInventory({ version: 1, sets: { a: 1 }, corrections: {} }, [], 'xxl', 7);
+    expect(p.engine).toBe(DEFAULT_ENGINE);
+    expect(decodeParams(encodeParams(p))).toMatchObject({ engine: DEFAULT_ENGINE, size: 'xxl' });
+  });
+});
