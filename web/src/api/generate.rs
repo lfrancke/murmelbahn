@@ -1,7 +1,7 @@
 use crate::AppState;
 use crate::download_guard::client_key;
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use base64::Engine as _;
@@ -11,7 +11,7 @@ use murmelbahn_lib::app::BillOfMaterials as AppBillOfMaterials;
 use murmelbahn_lib::app::course::SavedCourse;
 use murmelbahn_lib::app::layer::TileKind;
 use murmelbahn_lib::app::scene::Scene;
-use murmelbahn_lib::generate::build::placeable_kinds;
+use murmelbahn_lib::generate::build::{placeable_kinds, placeable_kinds_v6};
 use murmelbahn_lib::generate::catalogue::Catalogue;
 use murmelbahn_lib::generate::flow::{Board, Run, routes};
 use murmelbahn_lib::generate::{GenerateError, Generation, generate_all_until, v6};
@@ -38,9 +38,14 @@ const SUGGESTIONS: usize = 3;
 /// Generations running at the same time unless GENERATE_CONCURRENCY says
 /// otherwise; each keeps one CPU core busy.
 const DEFAULT_CONCURRENCY: usize = 1;
-/// Longest a generation may run. It stops at this deadline and answers with
-/// an error rather than a partial result.
+/// Longest a generation may run. v5 stops at this deadline and answers with
+/// an error. v6 counts its work in steps so links reproduce, and the
+/// deadline is only a safety net that returns its best courses so far.
 const BUDGET: Duration = Duration::from_secs(3);
+/// Safety net for v6's two biggest sizes. They take 1.5 to 2.5 s on one core
+/// of a desktop CPU, and a shared server core can be twice as slow; hitting
+/// the net would make the result depend on the machine.
+const BIG_BUDGET: Duration = Duration::from_secs(12);
 /// Requests one client may start per minute, refilled continuously.
 const REQUESTS_PER_MINUTE: f64 = 6.0;
 /// Results kept in memory; identical requests are answered from here.
@@ -60,13 +65,13 @@ pub fn enabled() -> bool {
     )
 }
 
-/// Engine requests get without an `engine` field: 5 unless GENERATOR_ENGINE
-/// says 6. A permalink always names its engine when it is not 5, so
-/// changing the default does not change what old links show.
+/// Engine a fresh request without an `engine` field gets: 6 unless
+/// GENERATOR_ENGINE says 5. Permalinks always name their engine, and a link
+/// that has a version but no engine predates v6, so it stays on v5.
 fn default_engine() -> u8 {
     match std::env::var("GENERATOR_ENGINE").as_deref() {
-        Ok("6" | "v6") => 6,
-        _ => 5,
+        Ok("5" | "v5") => 5,
+        _ => 6,
     }
 }
 
@@ -89,6 +94,8 @@ pub enum Size {
     /// Only the v6 engine builds bigger courses for it; v5 treats it as
     /// large.
     Xl,
+    /// Like [`Size::Xl`], bigger still.
+    Xxl,
 }
 
 impl Size {
@@ -99,7 +106,7 @@ impl Size {
         match self {
             Size::Small => (8, 3000),
             Size::Medium => (12, 3000),
-            Size::Large | Size::Xl => (18, 3000),
+            Size::Large | Size::Xl | Size::Xxl => (18, 3000),
         }
     }
 
@@ -110,6 +117,7 @@ impl Size {
             Size::Medium => 35,
             Size::Large => 70,
             Size::Xl => 140,
+            Size::Xxl => 220,
         }
     }
 }
@@ -196,6 +204,13 @@ struct GenerateResponse {
 #[derive(Serialize)]
 struct Placeable {
     kind: TileKind,
+    /// Parts one such tile takes from the boxes.
+    parts: Vec<Element>,
+}
+
+#[derive(Deserialize)]
+pub struct PlaceableParams {
+    engine: Option<u8>,
 }
 
 /// Error body: a machine-readable reason, a sentence, and the piece the
@@ -401,6 +416,7 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
     };
     let size = params.size.unwrap_or(Size::Medium);
     let engine = match params.engine {
+        None if params.v.is_some() => 5,
         None => default_engine(),
         Some(e @ (5 | 6)) => e,
         Some(_) => return Err(ApiError::bad("Engine must be 5 or 6")),
@@ -429,7 +445,7 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
             required: required_names,
             seed: Some(seed),
             size: Some(size),
-            engine: (engine != 5).then_some(engine),
+            engine: Some(engine),
         })
         .expect("parameters serialise"),
     );
@@ -573,15 +589,23 @@ fn json_body(body: Arc<Vec<u8>>) -> Response {
         .into_response()
 }
 
-/// Tile kinds the generator can place, for "this piece must be included".
-pub async fn placeable() -> Response {
+/// Tile kinds the engine can place, for "this piece must be included", with
+/// the parts each takes so the page can tell which ones the boxes have.
+pub async fn placeable(Query(params): Query<PlaceableParams>) -> Response {
     if !enabled() {
         return StatusCode::NOT_FOUND.into_response();
     }
+    let kinds = match params.engine.unwrap_or_else(default_engine) {
+        5 => placeable_kinds(),
+        _ => placeable_kinds_v6(),
+    };
     Json(
-        placeable_kinds()
+        kinds
             .into_iter()
-            .map(|kind| Placeable { kind })
+            .map(|kind| Placeable {
+                parts: Element::elements_for_tilekind(&kind),
+                kind,
+            })
             .collect::<Vec<_>>(),
     )
     .into_response()
@@ -641,7 +665,11 @@ pub async fn generate(
         .into_response();
     }
 
-    let deadline = Instant::now() + BUDGET;
+    let budget = match (prepared.engine, prepared.size) {
+        (6, Size::Xl | Size::Xxl) => BIG_BUDGET,
+        _ => BUDGET,
+    };
+    let deadline = Instant::now() + budget;
     let work = tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let generation = run(&prepared, Some(deadline)).map_err(generation_error)?;
@@ -742,8 +770,9 @@ mod tests {
 
     #[test]
     fn permalinks_carry_the_generator_version() {
-        let prepared = prepare(&params(&[("starter", 1)], &[], 5, Size::Small), &sets())
-            .expect("valid request");
+        let mut fresh = params(&[("starter", 1)], &[], 5, Size::Small);
+        fresh.engine = Some(5);
+        let prepared = prepare(&fresh, &sets()).expect("valid request");
         let json = URL_SAFE_NO_PAD
             .decode(&prepared.permalink)
             .expect("base64url");
@@ -756,8 +785,9 @@ mod tests {
     }
 
     #[test]
-    fn permalinks_carry_the_engine_when_it_is_not_v5() {
+    fn permalinks_carry_the_engine() {
         let mut p = params(&[("starter", 1)], &[], 5, Size::Small);
+        p.engine = Some(5);
         let v5 = prepare(&p, &sets()).expect("valid request");
         p.engine = Some(6);
         let v6 = prepare(&p, &sets()).expect("valid request");
@@ -765,10 +795,18 @@ mod tests {
             serde_json::from_slice(&URL_SAFE_NO_PAD.decode(link).expect("base64url"))
                 .expect("parameters")
         };
-        assert_eq!(back(&v5.permalink).engine, None);
+        assert_eq!(back(&v5.permalink).engine, Some(5));
         assert_eq!(back(&v6.permalink).engine, Some(6));
         assert_eq!(back(&v6.permalink).v, Some(V6_VERSION));
         assert_ne!(v5.code, v6.code);
+        p.engine = Some(7);
+        assert!(prepare(&p, &sets()).is_err());
+        // A link with a version but no engine was made before v6 existed.
+        p.engine = None;
+        p.v = Some(GENERATOR_VERSION);
+        assert_eq!(prepare(&p, &sets()).expect("valid request").engine, 5);
+        p.v = None;
+        assert_eq!(prepare(&p, &sets()).expect("valid request").engine, 6);
         p.engine = Some(7);
         assert!(prepare(&p, &sets()).is_err());
     }
@@ -840,6 +878,10 @@ mod tests {
         let repo = sets();
         let mut actual = Vec::new();
         for case in &cases {
+            let case = &GenerateParams {
+                engine: Some(5),
+                ..case.clone()
+            };
             let prepared = prepare(case, &repo).expect("valid request");
             let mut hasher = Sha256::new();
             if let Ok(generation) = run(&prepared, None) {
