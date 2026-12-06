@@ -1553,11 +1553,11 @@ fn resting_marble(
 /// Ends marble `id` where it stands with a collision with `with`.
 fn stop_in_collision(id: usize, m: Running, with: usize, time: f32, ended: &mut Vec<Ended>) {
     let mut steps = m.marble.steps;
-    if let Some(last) = steps.last_mut() {
-        if last.tile == m.marble.current {
-            last.left = None;
-            last.flight = false;
-        }
+    if let Some(last) = steps.last_mut()
+        && last.tile == m.marble.current
+    {
+        last.left = None;
+        last.flight = false;
     }
     if steps.last().is_none_or(|s| s.tile != m.marble.current) {
         steps.push(Step {
@@ -1909,10 +1909,10 @@ fn order_runs(mut ended: Vec<Ended>) -> Vec<(usize, Run)> {
             let mut run = e.run;
             run.sequence = e.sequence;
             run.released_by = e.parent.map(|p| position[&p]);
-            if let Some(Stop::Collision { with }) = &mut run.stop {
-                if let Some(p) = position.get(with) {
-                    *with = *p;
-                }
+            if let Some(Stop::Collision { with }) = &mut run.stop
+                && let Some(p) = position.get(with)
+            {
+                *with = *p;
             }
             (e.start, run)
         })

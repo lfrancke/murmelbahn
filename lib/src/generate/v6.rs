@@ -405,7 +405,7 @@ impl<'a> Search<'a> {
         }
         // Checking the clock on every extension would cost more than the
         // extension itself.
-        if self.expansions % 64 == 0
+        if self.expansions.is_multiple_of(64)
             && (self
                 .deadline
                 .is_some_and(|d| std::time::Instant::now() >= d)
@@ -1279,10 +1279,9 @@ pub fn generate_with(
                 s,
                 settings.target_tiles,
                 &positions,
-            ) {
-                if let Some(n) = start(b, cat, settings.target_tiles) {
-                    beam.push(n);
-                }
+            ) && let Some(n) = start(b, cat, settings.target_tiles)
+            {
+                beam.push(n);
             }
         }
         round += 1;
@@ -1306,7 +1305,7 @@ pub fn generate_with(
                 pool.extend(search.children(n));
             }
             let mut next = search.select(pool);
-            if step % COMPACT_EVERY == 0 {
+            if step.is_multiple_of(COMPACT_EVERY) {
                 for n in next.iter_mut().take(COMPACT_LEADERS) {
                     if let Some(c) = search.compacted(n) {
                         *n = c;
@@ -1316,7 +1315,7 @@ pub fn generate_with(
             // Close the leaders now and then, so a run that ends in a dead end
             // still leaves courses behind.
             let big = |n: &Node| n.b.tiles.len() >= 10.min(settings.target_tiles);
-            if step % CLOSE_EVERY == 0 || next.is_empty() {
+            if step.is_multiple_of(CLOSE_EVERY) || next.is_empty() {
                 let leaders: Vec<_> = if next.is_empty() { &beam } else { &next }
                     .iter()
                     .filter(|n| big(n))

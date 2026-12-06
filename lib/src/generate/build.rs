@@ -858,10 +858,10 @@ impl Builder<'_> {
                 .iter()
                 .map(|t| t.to)
                 .collect();
-            if let Some(t) = spec.next(Port::Side(local), 0).first() {
-                if let Some((_, state)) = t.switch {
-                    outs.extend(spec.next(Port::Side(local), state).iter().map(|t| t.to));
-                }
+            if let Some(t) = spec.next(Port::Side(local), 0).first()
+                && let Some((_, state)) = t.switch
+            {
+                outs.extend(spec.next(Port::Side(local), state).iter().map(|t| t.to));
             }
             outs.dedup();
             if outs.is_empty() {
@@ -1232,10 +1232,10 @@ impl Builder<'_> {
             drop,
         } = reach;
         let (target, rail, height, entry, drop) = (*target, *rail, *height, *entry, *drop);
-        if let Some(rail) = rail {
-            if !self.take(&rail_element(rail), 1) {
-                return Err(Refusal::NoRail);
-            }
+        if let Some(rail) = rail
+            && !self.take(&rail_element(rail), 1)
+        {
+            return Err(Refusal::NoRail);
         }
         let rail_back = |b: &mut Self| {
             if let Some(rail) = rail {
@@ -1578,10 +1578,10 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
             if let Some(slot) = PLATE_SLOTS.iter().position(|s| *s == local) {
                 return (p, slot, HexVector::new(local.0, local.1));
             }
-            if let Some(i) = HALF_SLOTS.iter().position(|s| *s == local) {
-                if plan.plates.contains(&(pos.0, pos.1 + 5)) {
-                    return (p, PLATE_SLOTS.len() + i, HexVector::new(local.0, local.1));
-                }
+            if let Some(i) = HALF_SLOTS.iter().position(|s| *s == local)
+                && plan.plates.contains(&(pos.0, pos.1 + 5))
+            {
+                return (p, PLATE_SLOTS.len() + i, HexVector::new(local.0, local.1));
             }
         }
         panic!("tile outside every plate");

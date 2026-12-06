@@ -484,10 +484,10 @@ mod tests {
                 .collect();
             for t in &spec.transitions {
                 for port in [t.from, t.to] {
-                    if let Port::Side(side) = port {
-                        if !open.contains(&side) {
-                            wrong.push(format!("{kind:?} {:?} -> {:?}", t.from, t.to));
-                        }
+                    if let Port::Side(side) = port
+                        && !open.contains(&side)
+                    {
+                        wrong.push(format!("{kind:?} {:?} -> {:?}", t.from, t.to));
                     }
                 }
             }

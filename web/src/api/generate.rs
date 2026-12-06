@@ -302,15 +302,15 @@ impl Cache {
 
     fn put(&mut self, key: String, body: Arc<Vec<u8>>) {
         self.tick += 1;
-        if self.entries.len() >= CACHE_ENTRIES && !self.entries.contains_key(&key) {
-            if let Some(oldest) = self
+        if self.entries.len() >= CACHE_ENTRIES
+            && !self.entries.contains_key(&key)
+            && let Some(oldest) = self
                 .entries
                 .iter()
                 .min_by_key(|(_, (_, used))| *used)
                 .map(|(k, _)| k.clone())
-            {
-                self.entries.remove(&oldest);
-            }
+        {
+            self.entries.remove(&oldest);
         }
         self.entries.insert(key, (body, self.tick));
     }

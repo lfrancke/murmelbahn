@@ -278,14 +278,13 @@ impl Placement {
         retainer_id: i32,
         positions: &HashMap<i32, HexVector>,
     ) -> Option<(i32, i32)> {
-        if let Some(retainer) = self.stacked.get(&retainer_id) {
-            if let (false, Some(holder)) =
+        if let Some(retainer) = self.stacked.get(&retainer_id)
+            && let (false, Some(holder)) =
                 (retainer.in_holder_cell, self.stacked.get(&retainer.holder))
-            {
-                let (dq, dr) = rotate(child_offset(&holder.kind, retainer.index), -holder.rotation);
-                let (q, r) = self.retainer_cell(retainer.holder, positions)?;
-                return Some((q + dq, r + dr));
-            }
+        {
+            let (dq, dr) = rotate(child_offset(&holder.kind, retainer.index), -holder.rotation);
+            let (q, r) = self.retainer_cell(retainer.holder, positions)?;
+            return Some((q + dq, r + dr));
         }
         positions.get(&retainer_id).map(|p| (p.x, p.y))
     }
@@ -312,16 +311,16 @@ impl Placement {
         let mut height = 0;
         let mut id = retainer_id;
 
-        if let Some(retainer) = self.stacked.get(&id) {
-            if on_top || !is_connectable(&retainer.kind) {
-                height += top_cell_height(&retainer.kind);
-            }
+        if let Some(retainer) = self.stacked.get(&id)
+            && (on_top || !is_connectable(&retainer.kind))
+        {
+            height += top_cell_height(&retainer.kind);
         }
         while let Some(retainer) = self.stacked.get(&id) {
-            if let Some(holder) = self.stacked.get(&retainer.holder) {
-                if retainer.index == 0 || !is_connectable(&holder.kind) {
-                    height += top_cell_height(&holder.kind);
-                }
+            if let Some(holder) = self.stacked.get(&retainer.holder)
+                && (retainer.index == 0 || !is_connectable(&holder.kind))
+            {
+                height += top_cell_height(&holder.kind);
             }
             id = retainer.holder;
         }

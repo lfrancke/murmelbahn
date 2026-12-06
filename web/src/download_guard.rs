@@ -95,14 +95,13 @@ fn remember(map: &Mutex<HashMap<String, Instant>>, code: &str, now: Instant, ttl
     let mut map = map.lock().expect("lock is not poisoned");
     if map.len() >= MAX_MISSES {
         map.retain(|_, at| now.saturating_duration_since(*at) < ttl);
-        if map.len() >= MAX_MISSES {
-            if let Some(oldest) = map
+        if map.len() >= MAX_MISSES
+            && let Some(oldest) = map
                 .iter()
                 .min_by_key(|(_, at)| **at)
                 .map(|(k, _)| k.clone())
-            {
-                map.remove(&oldest);
-            }
+        {
+            map.remove(&oldest);
         }
     }
     map.insert(code.to_string(), now);
