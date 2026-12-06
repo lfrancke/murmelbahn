@@ -60,8 +60,9 @@ globalThis.fetch = async (input, init) => {
     : new Response(body, { headers: { 'content-type': 'application/json' } });
 };
 
-const { Server } = await import(join(FE, 'build', 'server', 'index.js'));
-const { manifest } = await import(join(FE, 'build', 'server', 'manifest.js'));
+// adapter-node bundles build/server into hashed chunks, so load SvelteKit's own server output.
+const { Server } = await import(join(FE, '.svelte-kit', 'output', 'server', 'index.js'));
+const { manifest } = await import(join(FE, '.svelte-kit', 'output', 'server', 'manifest.js'));
 const server = new Server(manifest);
 await server.init({ env: process.env });
 

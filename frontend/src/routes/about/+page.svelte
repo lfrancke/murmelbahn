@@ -20,16 +20,20 @@
     <a
       class="link"
       href="https://github.com/lfrancke/murmelbahn/blob/main/CHANGELOG.md"
-      rel="noopener">{m.changelog}</a
-    >{m.whatsNew === '.' ? '.' : ` ${m.whatsNew}`}
+      rel="noopener"
+    >
+      {m.changelog}
+    </a>{m.whatsNew === '.' ? '.' : ` ${m.whatsNew}`}
   </li>
   <li>
     {m.alsoSee}
     <a
       class="link"
       href="https://docs.google.com/spreadsheets/d/1T-hLIBz05q4QMlt7xQ63Y1SrnG_3HYWchF_nLXvYkJg/template/preview"
-      rel="noopener">GraviSheet</a
-    >{m.gravisheet.startsWith('an ') ? ` ${m.gravisheet}` : `, ${m.gravisheet}`}
+      rel="noopener"
+    >
+      GraviSheet
+    </a>{m.gravisheet.startsWith('an ') ? ` ${m.gravisheet}` : `, ${m.gravisheet}`}
   </li>
   <li>{m.contact}: <span>murmelbahn (at) lars-francke.de</span></li>
 </ul>

@@ -14,9 +14,9 @@
   <p class="page-lead">{m.sets.lead}</p>
   <nav class="families" aria-label={m.sets.families}>
     {#each groups as g (g.category)}
-      <a class="family" href={`#${g.category.toLowerCase().replaceAll(' ', '-')}`}
-        >{m.sets.categories[g.category] ?? g.category}</a
-      >
+      <a class="family" href={`#${g.category.toLowerCase().replaceAll(' ', '-')}`}>
+        {m.sets.categories[g.category] ?? g.category}
+      </a>
     {/each}
   </nav>
 </header>
@@ -26,22 +26,21 @@
     <h2>{m.sets.categories[g.category] ?? g.category}</h2>
     {#each g.sets as set (set.id)}
       <details class="set">
-        <summary
-          ><span class="name">{set.name}</span>
-          <span class="n">{m.common.pieces(set.pieces.reduce((n, p) => n + p.count, 0))}</span
-          ></summary
-        >
+        <summary>
+          <span class="name">{set.name}</span>
+          <span class="n">{m.common.pieces(set.pieces.reduce((n, p) => n + p.count, 0))}</span>
+        </summary>
         <div class="set-contents">
           <table>
             <thead><tr><th>{m.sets.piece}</th><th>{m.sets.count}</th></tr></thead>
             <tbody>
               {#each set.pieces as piece (piece.label)}
                 <tr>
-                  <td
-                    ><a href={`/pieces/${pieceSlug(piece.label)}`}
-                      >{localPieceName(piece.label, page.data.lang)}</a
-                    ></td
-                  >
+                  <td>
+                    <a href={`/pieces/${pieceSlug(piece.label)}`}>
+                      {localPieceName(piece.label, page.data.lang)}
+                    </a>
+                  </td>
                   <td>{piece.count}</td>
                 </tr>
               {/each}

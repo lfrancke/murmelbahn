@@ -18,9 +18,9 @@
   <ol class="bars">
     {#each data.popular as p (p.label)}
       <li>
-        <a class="bar-label" href={`/pieces/${pieceSlug(p.label)}`}
-          >{localPieceName(p.label, page.data.lang)}</a
-        >
+        <a class="bar-label" href={`/pieces/${pieceSlug(p.label)}`}>
+          {localPieceName(p.label, page.data.lang)}
+        </a>
         <span class="bar" style:width={`${(p.courses / top) * 100}%`}></span>
         <span class="value">{m.common.courses(p.courses)} · {m.common.pieces(p.pieces)}</span>
       </li>

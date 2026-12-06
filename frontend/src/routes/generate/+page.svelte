@@ -204,7 +204,8 @@
             disabled={missing && !required.includes(p.kind)}
             title={missing ? m.generate.notOwned : undefined}
             onclick={() => toggle(p.kind)}
-            >{p.label}
+          >
+            {p.label}
             {#if hasInventory}
               <span class="count">{missing ? m.generate.notOwnedShort : `×${p.owned}`}</span>
             {/if}
@@ -265,8 +266,10 @@
             class="pill"
             class:primary={i === chosen}
             aria-selected={i === chosen}
-            onclick={() => (chosen = i)}>{m.generate.suggestion(i + 1)}</button
+            onclick={() => (chosen = i)}
           >
+            {m.generate.suggestion(i + 1)}
+          </button>
         {/each}
       </div>
 
@@ -279,9 +282,9 @@
             <p class="meta">{m.generate.labelNote}</p>
           </div>
           <div class="course-actions">
-            <button type="button" class="pill" onclick={copyLink}
-              >{copied ? m.generate.copied : m.generate.copy}</button
-            >
+            <button type="button" class="pill" onclick={copyLink}>
+              {copied ? m.generate.copied : m.generate.copy}
+            </button>
             {#if current.app_file}
               <button type="button" class="pill" onclick={download}>{m.generate.download}</button>
             {/if}

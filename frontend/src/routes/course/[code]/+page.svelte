@@ -58,8 +58,10 @@
       <a
         class="pill primary"
         href={`https://gravitrax.link.ravensburger.com/code/${data.code}`}
-        rel="noopener">{m.course.openApp}</a
+        rel="noopener"
       >
+        {m.course.openApp}
+      </a>
       <a class="pill" href="#build">{m.course.buildIt}</a>
       <a class="pill" href="#parts">{m.course.parts}</a>
     </div>
@@ -93,9 +95,9 @@
               {#each section.rows as row (row.label)}
                 <li>
                   <span class="n">{row.count}</span>
-                  <a href={`/pieces/${pieceSlug(row.label)}`}
-                    >{localPieceName(row.label, page.data.lang)}</a
-                  >
+                  <a href={`/pieces/${pieceSlug(row.label)}`}>
+                    {localPieceName(row.label, page.data.lang)}
+                  </a>
                 </li>
               {/each}
             </ul>

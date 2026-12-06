@@ -40,15 +40,17 @@
         class="nav-toggle"
         aria-expanded={open}
         aria-controls="primary-links"
-        onclick={() => (open = !open)}>{open ? m.nav.close : m.nav.menu}</button
+        onclick={() => (open = !open)}
       >
+        {open ? m.nav.close : m.nav.menu}
+      </button>
     {/if}
     <ul id="primary-links" class:folded={running && !open}>
       {#each links as link (link.href)}
         <li>
-          <a href={link.href} aria-current={path.startsWith(link.href) ? 'page' : undefined}
-            >{link.label}</a
-          >
+          <a href={link.href} aria-current={path.startsWith(link.href) ? 'page' : undefined}>
+            {link.label}
+          </a>
         </li>
       {/each}
       <li class="langs">
@@ -60,8 +62,10 @@
               lang={l}
               data-sveltekit-reload
               data-sveltekit-preload-data="off"
-              aria-current={l === lang ? 'true' : undefined}>{l.toUpperCase()}</a
+              aria-current={l === lang ? 'true' : undefined}
             >
+              {l.toUpperCase()}
+            </a>
           {/each}
         </span>
       </li>

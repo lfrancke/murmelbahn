@@ -107,14 +107,7 @@ export interface MarbleStep {
 }
 
 export type Outcome =
-  | 'Finished'
-  | 'Rest'
-  | 'Released'
-  | 'Lost'
-  | 'Blocked'
-  | 'Dropped'
-  | 'Unmodelled'
-  | 'Looped';
+  'Finished' | 'Rest' | 'Released' | 'Lost' | 'Blocked' | 'Dropped' | 'Unmodelled' | 'Looped';
 
 /** Serialised `Stop`, tagged by `reason`. */
 export type Stop =

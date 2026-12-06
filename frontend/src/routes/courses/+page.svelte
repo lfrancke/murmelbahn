@@ -160,10 +160,10 @@
     onsubmit={(e) => (e.preventDefault(), apply())}
   >
     <details bind:open={filtersOpen}>
-      <summary class="filters-toggle"
-        ><h2>{m.courses.filters}</h2>
-        {#if filtered}<span class="active">{m.courses.active}</span>{/if}</summary
-      >
+      <summary class="filters-toggle">
+        <h2>{m.courses.filters}</h2>
+        {#if filtered}<span class="active">{m.courses.active}</span>{/if}
+      </summary>
       <div class="filter-fields">
         <label class="field">
           <span>{m.courses.q}</span>
@@ -241,47 +241,47 @@
         <fieldset class="tri">
           <legend>{m.courses.power}</legend>
           {#each [['any', m.courses.any], ['yes', m.courses.with], ['no', m.courses.without]] as [value, label] (value)}
-            <label
-              ><input
+            <label>
+              <input
                 type="radio"
                 name="power"
                 {value}
                 bind:group={power}
                 onchange={() => apply()}
               />
-              {label}</label
-            >
+              {label}
+            </label>
           {/each}
         </fieldset>
         <fieldset class="tri">
           <legend>{m.courses.skytrax}</legend>
           {#each [['any', m.courses.any], ['yes', m.courses.with], ['no', m.courses.without]] as [value, label] (value)}
-            <label
-              ><input
+            <label>
+              <input
                 type="radio"
                 name="skytrax"
                 {value}
                 bind:group={skytrax}
                 onchange={() => apply()}
               />
-              {label}</label
-            >
+              {label}
+            </label>
           {/each}
         </fieldset>
         <fieldset class="tri">
           <legend>{m.courses.mine}</legend>
           {#if have}
             {#each [['', m.courses.all], ['buildable', m.courses.buildable], ['almost', m.courses.almost(ALMOST)]] as [value, label] (value)}
-              <label
-                ><input
+              <label>
+                <input
                   type="radio"
                   name="mine"
                   {value}
                   checked={mine === value}
                   onchange={() => apply(0, value)}
                 />
-                {label}</label
-              >
+                {label}
+              </label>
             {/each}
           {:else}
             <p class="note">
@@ -335,9 +335,9 @@
                 <span class="mark short">{m.courses.short(missing)}</span>
               {/if}
               {#if sim}
-                <span class="mark" class:ok={sim.ok} class:plain={!sim.ok && !c.finishing}
-                  >{sim.text}</span
-                >
+                <span class="mark" class:ok={sim.ok} class:plain={!sim.ok && !c.finishing}>
+                  {sim.text}
+                </span>
               {/if}
               {#if c.power}<span class="mark tag">Power</span>{/if}
               {#if c.skytrax}<span class="mark tag">SkyTrax</span>{/if}
@@ -347,9 +347,9 @@
       </ul>
       {#if mineList}
         {#if shown < mineList.length}
-          <button class="pill more" type="button" onclick={() => (shown += PAGE_SIZE)}
-            >{m.courses.more}</button
-          >
+          <button class="pill more" type="button" onclick={() => (shown += PAGE_SIZE)}>
+            {m.courses.more}
+          </button>
         {/if}
       {:else if data.pages > 1}
         <nav class="pager" aria-label={m.courses.pages}>

@@ -132,9 +132,9 @@
     <div class="tip" style:left={`${hover.x}px`} style:top={`${hover.y}px`} role="status">
       {#if debug}
         <strong>#{hover.tile} · {hover.name}</strong>
-        <span
-          >cell {hover.cell[0]},{hover.cell[1]} · {hover.level} small stackers up · rotation {hover.rotation}</span
-        >
+        <span>
+          cell {hover.cell[0]},{hover.cell[1]} · {hover.level} small stackers up · rotation {hover.rotation}
+        </span>
       {:else}
         <strong>{pieceLabel(data.scene.tiles[hover.tile].kind, lang)}</strong>
         <span>{hover.level === 0 ? m.view.onGround : m.view.up(hover.level)}</span>

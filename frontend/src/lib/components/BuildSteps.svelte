@@ -76,9 +76,9 @@
       </p>
     {/if}
     <div class="nav">
-      <button type="button" onclick={() => go(step - 1)} disabled={step === 0}
-        >{m.common.back}</button
-      >
+      <button type="button" onclick={() => go(step - 1)} disabled={step === 0}>
+        {m.common.back}
+      </button>
       <label class="slider">
         <span class="sr-only">{m.steps.stepLabel}</span>
         <input
@@ -93,8 +93,10 @@
         type="button"
         class="next"
         onclick={() => go(step + 1)}
-        disabled={step === steps.length - 1}>{m.common.next}</button
+        disabled={step === steps.length - 1}
       >
+        {m.common.next}
+      </button>
     </div>
   </div>
   <div class="panel sheet" aria-live="polite">
@@ -105,11 +107,12 @@
         {#each current.placements as p, i (p.tile)}
           <li>
             <span class="step-badge">{i + 1}</span>
-            <span
-              ><strong>{p.label}</strong>{#if p.stack}<small class="on"
-                  >{p.tile < 0 ? m.steps.of : m.steps.on} {p.stack}</small
-                >{/if}</span
-            >
+            <span>
+              <strong>{p.label}</strong>{#if p.stack}<small class="on">
+                  {p.tile < 0 ? m.steps.of : m.steps.on}
+                  {p.stack}
+                </small>{/if}
+            </span>
           </li>
         {/each}
       </ol>
