@@ -30,6 +30,9 @@
     border-top: 3px solid var(--color-rule);
   }
   a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
     color: var(--color-ink);
   }
   .note {

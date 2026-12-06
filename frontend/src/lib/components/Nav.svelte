@@ -51,17 +51,19 @@
           >
         </li>
       {/each}
-      <li class="langs" role="group" aria-label={m.nav.language}>
-        {#each LANGS as l (l)}
-          <a
-            href={switchHref(l)}
-            hreflang={l}
-            lang={l}
-            data-sveltekit-reload
-            data-sveltekit-preload-data="off"
-            aria-current={l === lang ? 'true' : undefined}>{l.toUpperCase()}</a
-          >
-        {/each}
+      <li class="langs">
+        <span role="group" aria-label={m.nav.language}>
+          {#each LANGS as l (l)}
+            <a
+              href={switchHref(l)}
+              hreflang={l}
+              lang={l}
+              data-sveltekit-reload
+              data-sveltekit-preload-data="off"
+              aria-current={l === lang ? 'true' : undefined}>{l.toUpperCase()}</a
+            >
+          {/each}
+        </span>
       </li>
     </ul>
   </nav>
@@ -125,6 +127,9 @@
     margin-left: 0.4rem;
     padding-left: 1.2rem;
     border-left: 1px solid var(--color-line);
+  }
+  .langs span {
+    display: contents;
   }
   .langs a {
     font-size: 0.9rem;
