@@ -671,7 +671,8 @@ impl Marble {
             (Some(l), None) => l.from_height.or(exit_height),
             (None, None) => exit_height,
         };
-        if lifted.is_some() {
+        let on_deck = cat.get(&t.kind).is_some_and(|s| s.upper.is_some());
+        if lifted.is_some() && !on_deck {
             energy = physics.lift;
         } else if let (Some(h), Some(l)) = (inside, leave) {
             energy += h - l;
@@ -991,7 +992,13 @@ impl Marble {
             .lifts
             .iter()
             .find(|l| l.from == local_in && chosen.to == Port::Side(l.to))
-            .map(|l| n.height as f32 * SMALL_STACKER_HEIGHT + l.height);
+            .map(|l| n.height as f32 * SMALL_STACKER_HEIGHT + l.height)
+            .or_else(|| {
+                let across = chosen.to == Port::Side((local_in + 3) % 6);
+                spec.upper
+                    .filter(|_| across)
+                    .map(|u| n.height as f32 * SMALL_STACKER_HEIGHT + u)
+            });
         current = idx;
         entered = Some(in_side);
         out = chosen.to;
@@ -2221,6 +2228,36 @@ mod tests {
             .filter(|(_, r)| r.released_by == Some(0))
             .count();
         assert_eq!(freed, 3);
+    }
+
+    #[test]
+    fn a_turntable_lets_a_marble_straight_across_its_top_lane_and_stays_put() {
+        let mut states = HashMap::new();
+        let b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 4),
+            tile(TileKind::Turntable, (0, -1), 3, 0),
+        ]);
+        let cat = Catalogue::shared();
+        let run = roll(&b, cat, 0, 0, &mut states);
+        let crossed = run.steps.iter().find(|s| s.tile == 1).expect("reaches it");
+        assert_eq!((crossed.entered, crossed.left), (Some(3), Some(0)));
+        assert_eq!(states.get(&1).copied().unwrap_or(0), 0);
+    }
+
+    #[test]
+    fn a_turntable_drops_a_marble_one_side_on_and_turns_its_top_lane() {
+        let cat = Catalogue::shared();
+        let spec = cat.get(&TileKind::Turntable).expect("turntable");
+        let out = |from: u8, state: i32| {
+            let t = spec.next(Port::Side(from), state)[0];
+            (t.to, t.switch.map(|(_, next)| next))
+        };
+        assert_eq!(out(0, 0), (Port::Side(3), Some(0)));
+        assert_eq!(out(1, 0), (Port::Side(2), Some(1)));
+        // Straight from 5 to 2 before a drop through 0, from 0 to 3 after.
+        assert_eq!(out(5, 2), (Port::Side(2), Some(2)));
+        assert_eq!(out(0, 2), (Port::Side(1), Some(0)));
+        assert_eq!(out(0, 0).0, Port::Side(3));
     }
 
     #[test]

@@ -200,6 +200,11 @@ pub struct TileSpec {
     /// Speed, as climbable height in world units, a marble at least leaves
     /// the piece with because the piece drives it: a cannon's magnet, a lift.
     pub boost: Option<f32>,
+    /// Height of an upper deck above the underside. A marble that goes
+    /// straight across the piece, out of the side opposite the one it came
+    /// in at, stays on the deck and leaves at this height, as on a
+    /// turntable's top lane. Other paths drop to the lowest exit.
+    pub upper: Option<f32>,
     pub bridge: Option<Bridge>,
     pub rope: Option<Rope>,
     pub trampoline: Option<Trampoline>,
@@ -342,6 +347,9 @@ impl Catalogue {
             }
             if let Some(n) = entry.get("start_state").and_then(|v| v.as_i64()) {
                 spec.start_state = n as i32;
+            }
+            if let Some(u) = entry.get("upper") {
+                spec.upper = u.as_f64().map(|u| u as f32);
             }
             if let Some(b) = entry.get("boost") {
                 spec.boost = b.as_f64().map(|b| b as f32);

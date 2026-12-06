@@ -538,5 +538,119 @@
   },
   "SwitchTunnel": {
     "start_state": 1
+  },
+  "Turntable": {
+    "upper": 2.79,
+    "start_state": 0,
+    "transitions": [
+      {
+        "from": 0,
+        "to": 3,
+        "state": 0,
+        "next": 0
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": 2,
+        "to": 3,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": 3,
+        "to": 0,
+        "state": 0,
+        "next": 0
+      },
+      {
+        "from": 4,
+        "to": 5,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": 5,
+        "to": 0,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": 0,
+        "to": 1,
+        "state": 1,
+        "next": 2
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "state": 1,
+        "next": 1
+      },
+      {
+        "from": 2,
+        "to": 3,
+        "state": 1,
+        "next": 2
+      },
+      {
+        "from": 3,
+        "to": 4,
+        "state": 1,
+        "next": 2
+      },
+      {
+        "from": 4,
+        "to": 1,
+        "state": 1,
+        "next": 1
+      },
+      {
+        "from": 5,
+        "to": 0,
+        "state": 1,
+        "next": 2
+      },
+      {
+        "from": 0,
+        "to": 1,
+        "state": 2,
+        "next": 0
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "state": 2,
+        "next": 0
+      },
+      {
+        "from": 2,
+        "to": 5,
+        "state": 2,
+        "next": 2
+      },
+      {
+        "from": 3,
+        "to": 4,
+        "state": 2,
+        "next": 0
+      },
+      {
+        "from": 4,
+        "to": 5,
+        "state": 2,
+        "next": 0
+      },
+      {
+        "from": 5,
+        "to": 2,
+        "state": 2,
+        "next": 2
+      }
+    ]
   }
 }
