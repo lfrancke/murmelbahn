@@ -17,12 +17,14 @@
 
 use std::collections::{HashMap, HashSet};
 
+mod motifs;
+
 use crate::app::course::Course;
 use crate::app::layer::TileKind;
 use crate::generate::build::{
     ACTION_TILES, Builder, FINISH_TILES, MORE_PLATE_POSITIONS, Open, PATH_TILES, PLATE_POSITIONS,
-    Plan, PlannedTile, Refusal, START_TILES, V6_ACTION_TILES, V6_PATH_TILES, into_plan,
-    new_builder, to_course,
+    Plan, PlannedTile, Refusal, START_TILES, V6_ACTION_TILES, V6_PATH_TILES, can_place_v6,
+    into_plan, new_builder, to_course,
 };
 use crate::generate::catalogue::{Catalogue, Port};
 use crate::generate::flow::{Board, Outcome, Stop, local_side, neighbour, routes, world_side};
@@ -51,7 +53,7 @@ impl Settings {
             beam: 8,
             children: 10,
             // About two seconds for the largest size on one core.
-            expansions: 4_000 + 200 * target_tiles as u64,
+            expansions: 3 * (4_000 + 200 * target_tiles as u64),
         }
     }
 }
@@ -74,6 +76,9 @@ struct Node<'a> {
     ports: Vec<Joint>,
     /// Branches joined into a placed tile so far.
     joined: usize,
+    /// How often each motif of [`motifs::MOTIFS`] went in, and the last one.
+    motif_uses: Vec<u8>,
+    last_motif: Option<usize>,
     /// Kinds of the last tiles placed, newest last, for the beam's variety
     /// penalty.
     recent: Vec<TileKind>,
@@ -392,6 +397,14 @@ impl<'a> Search<'a> {
         10.0 * tiles.min(target * 1.3) + 0.8 * room as f64 - closed_early - 10.0 * too_low
             + 12.0 * terraces.len() as f64
             + 25.0 * n.joined as f64
+            + n.motif_uses
+                .iter()
+                .map(|&u| match u {
+                    0 => 0.0,
+                    1 => 6.0,
+                    _ => 8.0,
+                })
+                .sum::<f64>()
             + 10.0
                 * n.open
                     .iter()
@@ -558,6 +571,8 @@ impl<'a> Search<'a> {
                 open: child_open,
                 ports,
                 joined: n.joined + 1,
+                motif_uses: n.motif_uses.clone(),
+                last_motif: n.last_motif,
                 recent: n.recent.clone(),
                 score: 0.0,
             };
@@ -632,12 +647,65 @@ impl<'a> Search<'a> {
                 open: child_open,
                 ports,
                 joined,
+                motif_uses: n.motif_uses.clone(),
+                last_motif: n.last_motif,
                 recent,
                 score: 0.0,
             };
             child.score = self.score(&child);
             out.push(child);
             break;
+        }
+        // Motifs, least used first: each use makes a motif less likely, none
+        // goes in more than three times or twice in a row.
+        if !closing {
+            let mut order: Vec<(f64, usize, bool)> = (0..motifs::MOTIFS.len())
+                .filter(|&m| n.motif_uses[m] < 3 && n.last_motif != Some(m))
+                .flat_map(|m| [false, true].map(|mirror| (m, mirror)))
+                .map(|(m, mirror)| {
+                    let weight = 0.4f64.powi(n.motif_uses[m] as i32);
+                    let jitter = b0.rng.below(1000) as f64 / 1000.0;
+                    (weight * (0.5 + jitter), m, mirror)
+                })
+                .collect();
+            order.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let mut made = 0;
+            for (_, m, mirror) in order {
+                if made >= 3 || self.out_of_budget() {
+                    break;
+                }
+                let motif = &motifs::MOTIFS[m];
+                self.expansions += motif.steps.len() as u64;
+                let mut b = b0.clone();
+                let before = b.tiles.len();
+                let Some(ends) = motifs::lay(&mut b, &open, motif, mirror) else {
+                    continue;
+                };
+                let mut child_open = rest.clone();
+                child_open.extend(ends);
+                if child_open.len() as i32 > finishes_left(&b) + merges(&n.ports)
+                    || child_open.iter().any(|o| !alive(&b, o, &n.ports))
+                {
+                    continue;
+                }
+                let mut recent = n.recent.clone();
+                recent.extend(b.tiles[before..].iter().map(|t| t.kind.clone()));
+                let mut motif_uses = n.motif_uses.clone();
+                motif_uses[m] += 1;
+                let mut child = Node {
+                    b,
+                    open: child_open,
+                    ports: n.ports.clone(),
+                    joined: n.joined,
+                    motif_uses,
+                    last_motif: Some(m),
+                    recent,
+                    score: 0.0,
+                };
+                child.score = self.score(&child);
+                out.push(child);
+                made += 1;
+            }
         }
         for ((length, drop), kind) in pairs {
             if out.len() >= self.settings.children || self.out_of_budget() {
@@ -671,6 +739,8 @@ impl<'a> Search<'a> {
                 open: child_open,
                 ports,
                 joined: n.joined,
+                motif_uses: n.motif_uses.clone(),
+                last_motif: n.last_motif,
                 recent,
                 score: 0.0,
             };
@@ -847,6 +917,8 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
         recent: vec![starter],
         ports: Vec::new(),
         joined: 0,
+        motif_uses: vec![0; motifs::MOTIFS.len()],
+        last_motif: None,
         score: 0.0,
     })
 }
@@ -860,7 +932,7 @@ pub fn generate(
     settings: Settings,
     deadline: Option<std::time::Instant>,
 ) -> Result<Generation, GenerateError> {
-    check_required(stock, required)?;
+    check_required(stock, required, can_place_v6)?;
     let cat = Catalogue::shared();
     let in_stock = path_tiles_in_stock(&stock.elements);
     let settings = Settings {
@@ -976,10 +1048,71 @@ pub fn generate(
         )
     });
     Ok(Generation {
-        courses: search.found,
+        courses: diverse_first(search.found),
         complete: search.complete,
         rejected: search.rejected,
     })
+}
+
+/// What a course looks like at a glance: its tile pairs with their height
+/// steps, and the cell of a small grid of descriptors it falls into (height
+/// range, share of mechanisms, number of marbles).
+fn looks(c: &GeneratedCourse) -> (HashSet<String>, (i32, i32, usize)) {
+    let tiles = &c.plan.tiles;
+    let pairs = tiles
+        .windows(2)
+        .map(|w| {
+            format!(
+                "{:?}>{:?}{}",
+                w[0].kind,
+                w[1].kind,
+                (w[1].height - w[0].height).clamp(-9, 9)
+            )
+        })
+        .collect();
+    let top = tiles.iter().map(|t| t.height).max().unwrap_or(0);
+    let actions = tiles.iter().filter(|t| is_action(&t.kind)).count();
+    let share = (10 * actions / tiles.len().max(1)) as i32;
+    (pairs, (top / 8, share, c.marbles.len().min(6)))
+}
+
+/// Reorders courses so the first few differ from each other: the best one
+/// first, then each time the one among the nearly as long ones that is
+/// furthest from those already picked, preferring a new descriptor cell.
+fn diverse_first(mut found: Vec<GeneratedCourse>) -> Vec<GeneratedCourse> {
+    let Some(best) = found.first().map(|c| c.plan.tiles.len()) else {
+        return found;
+    };
+    let views: Vec<_> = found.iter().map(looks).collect();
+    let close = |i: usize| found[i].plan.tiles.len() * 10 >= best * 8;
+    let mut picked = vec![0usize];
+    while picked.len() < 3 {
+        let next = (0..found.len())
+            .filter(|i| !picked.contains(i) && close(*i))
+            .max_by(|&a, &b| {
+                let rate = |i: usize| {
+                    let distance = picked
+                        .iter()
+                        .map(|&p| {
+                            let inter = views[i].0.intersection(&views[p].0).count() as f64;
+                            let union = views[i].0.union(&views[p].0).count().max(1) as f64;
+                            1.0 - inter / union
+                        })
+                        .fold(f64::INFINITY, f64::min);
+                    let new_cell = picked.iter().all(|&p| views[p].1 != views[i].1);
+                    distance + if new_cell { 0.5 } else { 0.0 }
+                };
+                rate(a).total_cmp(&rate(b)).then(b.cmp(&a))
+            });
+        let Some(next) = next else {
+            break;
+        };
+        picked.push(next);
+    }
+    let mut rest: Vec<Option<GeneratedCourse>> = found.drain(..).map(Some).collect();
+    let mut out: Vec<GeneratedCourse> = picked.iter().filter_map(|&i| rest[i].take()).collect();
+    out.extend(rest.into_iter().flatten());
+    out
 }
 
 #[cfg(test)]
@@ -1068,6 +1201,39 @@ mod tests {
                 &stock,
                 std::slice::from_ref(&kind),
                 3,
+                Settings::for_target(25),
+                None,
+            )
+            .unwrap_or_else(|e| panic!("a course with a {kind:?}: {e}"));
+            assert!(g.courses[0].plan.tiles.iter().any(|t| t.kind == kind));
+        }
+    }
+
+    /// Every lift, drop and mechanism the search places makes it into a
+    /// course that passes the final check when it is required.
+    #[test]
+    fn every_action_piece_can_be_required() {
+        let stock = stock_of(&[
+            ("starter_xxl", 1),
+            ("action_cascade", 1),
+            ("power_action_lever", 1),
+            ("power_action_elevator", 1),
+        ]);
+        for kind in [
+            TileKind::Cascade,
+            TileKind::Lever,
+            TileKind::Elevator,
+            TileKind::Spiral,
+            TileKind::Drop,
+            TileKind::Splash,
+            TileKind::Cannon,
+            TileKind::Hammer,
+            TileKind::Loop,
+        ] {
+            let g = generate(
+                &stock,
+                std::slice::from_ref(&kind),
+                7,
                 Settings::for_target(25),
                 None,
             )

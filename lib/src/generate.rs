@@ -115,10 +115,11 @@ fn attempt_seed(seed: u64, attempt: u64) -> u64 {
 pub(crate) fn check_required(
     stock: &BillOfMaterials,
     required: &[TileKind],
+    placeable: fn(&TileKind) -> bool,
 ) -> Result<(), GenerateError> {
     let mut needed: std::collections::HashMap<Element, i32> = std::collections::HashMap::new();
     for kind in required {
-        if !can_place(kind) {
+        if !placeable(kind) {
             return Err(GenerateError::CannotPlace { kind: kind.clone() });
         }
         for element in Element::elements_for_tilekind(kind) {
@@ -158,7 +159,7 @@ pub fn generate_all_until(
     target_tiles: usize,
     deadline: Option<std::time::Instant>,
 ) -> Result<Generation, GenerateError> {
-    check_required(stock, required)?;
+    check_required(stock, required, can_place)?;
     let cat = Catalogue::shared();
     let mut generation = Generation {
         courses: Vec::new(),

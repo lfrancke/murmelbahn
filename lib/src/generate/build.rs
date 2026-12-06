@@ -161,6 +161,18 @@ pub fn can_place(kind: &TileKind) -> bool {
         || ACTION_TILES.contains(kind)
 }
 
+/// Whether generator v6 knows where to put `kind`, so it can be required.
+pub fn can_place_v6(kind: &TileKind) -> bool {
+    can_place(kind) || V6_PATH_TILES.contains(kind) || V6_ACTION_TILES.contains(kind)
+}
+
+/// Every kind generator v6 can place, so callers can offer them as required.
+pub fn placeable_kinds_v6() -> Vec<TileKind> {
+    let mut kinds = placeable_kinds();
+    kinds.extend(V6_PATH_TILES.iter().chain(V6_ACTION_TILES.iter()).cloned());
+    kinds
+}
+
 /// Every kind the builder can place, so callers can offer them as required.
 pub fn placeable_kinds() -> Vec<TileKind> {
     PATH_TILES

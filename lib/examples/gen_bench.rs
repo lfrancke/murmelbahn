@@ -77,9 +77,9 @@ fn main() {
     let mut repo = SetRepo::new();
     repo.read_directory(root.join("data/sets")).unwrap();
     println!(
-        "| stock | size | engine | ok | tiles median | tiles max | pieces median | ms median | ms p95 | top median | layers | kinds | rail links | trigram repeats | pairwise distance |"
+        "| stock | size | engine | ok | tiles median | tiles max | pieces median | ms median | ms p95 | top median | layers | kinds | rail links | trigram repeats | pairwise distance | top-3 distance |"
     );
-    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     for stock_name in stocks.split(',') {
         let inventory = Inventory {
             sets: stock_name.split('+').map(|s| (s.to_string(), 1)).collect(),
@@ -93,6 +93,7 @@ fn main() {
                 let mut tiles = Vec::new();
                 let mut pieces = Vec::new();
                 let mut best: Vec<GeneratedCourse> = Vec::new();
+                let mut within: Vec<f64> = Vec::new();
                 for seed in 0..seeds {
                     let t = Instant::now();
                     let result = if engine == "5" {
@@ -114,6 +115,15 @@ fn main() {
                         }
                     }
                     if let Ok(g) = result {
+                        let top: Vec<HashSet<String>> =
+                            g.courses.iter().take(3).map(bigrams).collect();
+                        for i in 0..top.len() {
+                            for j in i + 1..top.len() {
+                                let inter = top[i].intersection(&top[j]).count() as f64;
+                                let union = top[i].union(&top[j]).count().max(1) as f64;
+                                within.push(1.0 - inter / union);
+                            }
+                        }
                         if let Some(c) = g.courses.into_iter().next() {
                             tiles.push(c.plan.tiles.len());
                             pieces.push(c.plan.tiles.len() + c.plan.rails.len());
@@ -157,7 +167,7 @@ fn main() {
                 }
                 let distance = if pairs > 0 { sum / pairs as f64 } else { 0.0 };
                 println!(
-                    "| {stock_name} | {size} | v{engine} | {}/{seeds} | {} | {} | {} | {:.0} | {:.0} | {} | {layers:.1} | {kinds:.1} | {rail_links:.2} | {trigram:.2} | {distance:.2} |",
+                    "| {stock_name} | {size} | v{engine} | {}/{seeds} | {} | {} | {} | {:.0} | {:.0} | {} | {layers:.1} | {kinds:.1} | {rail_links:.2} | {trigram:.2} | {distance:.2} | {:.2} |",
                     tiles.len(),
                     med(&tiles),
                     tiles.last().copied().unwrap_or(0),
@@ -165,6 +175,7 @@ fn main() {
                     times[times.len() / 2],
                     times[(times.len() * 95 / 100).min(times.len() - 1)],
                     med(&tops),
+                    within.iter().sum::<f64>() / within.len().max(1) as f64,
                 );
             }
         }

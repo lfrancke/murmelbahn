@@ -790,9 +790,9 @@ mod tests {
     #[test]
     fn v6_output_matches_its_version() {
         const GOLDEN: [(u32, &str); 3] = [
-            (2, "9ac1710a32f39261"),
-            (2, "a80e5266d990b444"),
-            (2, "4435caa450909221"),
+            (2, "b5ec2170ac98f3a9"),
+            (2, "5f50c877a1e412f0"),
+            (2, "c59ea84f58fb509e"),
         ];
         let mut cases = [
             params(&[("starter", 1)], &[], 1, Size::Small),
