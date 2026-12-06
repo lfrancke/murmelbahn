@@ -251,6 +251,11 @@ const LARGE_LAYER_CELLS: [Cell; 19] = [
 const LARGE_LAYER_PILLARS: [[Cell; 3]; 2] =
     [[(-2, 0), (0, 2), (2, -2)], [(-2, 2), (0, -2), (2, 0)]];
 
+/// Small stackers at least between a tile on the plate and the lower edge of
+/// a clear layer above it, the gap builders leave in saved courses (about one
+/// course in twenty goes lower).
+pub(crate) const UNDER_GAP: i32 = 4;
+
 /// Lowest and highest lower edge of a generated clear layer, in small
 /// stackers.
 const LAYER_HEIGHTS: (i32, i32) = (6, 12);
@@ -335,6 +340,8 @@ pub(crate) struct Open {
 pub(crate) struct Reach {
     pub target: Cell,
     pub between: Vec<Cell>,
+    /// Cells of `between` the rail crosses under a clear layer.
+    pub below: Vec<Cell>,
     pub rail: Option<StraightRailLength>,
     pub height: i32,
     pub entry: u8,
@@ -371,6 +378,18 @@ pub(crate) struct Builder<'a> {
     pub entered_tile: usize,
     /// World side the next path tile placed must have among its exits.
     pub want_exit: Option<u8>,
+    /// Lets tiles and rails go on the plates under clear layers, see
+    /// [`Builder::under_slot`]. Off, the builder places exactly as it always
+    /// has, which v5's reproducible courses depend on.
+    pub under: bool,
+    /// Plate cells under a clear layer holding a tile or a rail.
+    pub taken_under: HashSet<Cell>,
+    /// Cells a rail crosses under a clear layer: nothing goes on the layer
+    /// above, since the final collision check treats a tile as a column
+    /// reaching down to the plate.
+    pub rail_under: HashSet<Cell>,
+    /// Plate cells a clear layer's pillar stands on.
+    pub pillar_cells: HashSet<Cell>,
 }
 
 impl Builder<'_> {
@@ -466,6 +485,75 @@ impl Builder<'_> {
         self.layer_cells.get(&cell).map(|(l, _)| *l)
     }
 
+    /// Whether a tile `height` small stackers up in `cell` goes on the plate
+    /// under the clear layer there: with [`Builder::under`] on, at least
+    /// [`UNDER_GAP`] below the layer's lower edge and not on a pillar's cell.
+    pub(crate) fn under_slot(&self, cell: Cell, height: i32) -> bool {
+        self.under
+            && self.board.contains_key(&cell)
+            && !self.pillar_cells.contains(&cell)
+            && self
+                .layer_cells
+                .get(&cell)
+                // The layer's lower edge is one below its surface.
+                .is_some_and(|(_, surface)| height + UNDER_GAP < *surface)
+    }
+
+    /// Whether a tile `height` small stackers up fits into `cell`.
+    pub(crate) fn free_at(&self, cell: Cell, height: i32) -> bool {
+        if !self.under {
+            return self.free(cell);
+        }
+        if self.under_slot(cell, height) {
+            return !self.taken_under.contains(&cell);
+        }
+        if self
+            .layer_cells
+            .get(&cell)
+            .is_some_and(|(_, s)| height < *s)
+        {
+            return false;
+        }
+        self.free(cell) && !self.rail_under.contains(&cell)
+    }
+
+    /// Height a tile `height` small stackers up in `cell` stands on.
+    pub(crate) fn surface_at(&self, cell: Cell, height: i32) -> i32 {
+        if self.under_slot(cell, height) {
+            0
+        } else {
+            self.surface(cell)
+        }
+    }
+
+    /// Clear layer a tile `height` small stackers up in `cell` stands on.
+    pub(crate) fn layer_at(&self, cell: Cell, height: i32) -> Option<usize> {
+        if self.under_slot(cell, height) {
+            None
+        } else {
+            self.layer_of(cell)
+        }
+    }
+
+    /// Marks `cell` taken at the slot a tile `height` small stackers up uses.
+    pub(crate) fn occupy(&mut self, cell: Cell, height: i32) {
+        if self.under_slot(cell, height) {
+            self.taken_under.insert(cell);
+        } else {
+            self.taken.insert(cell);
+        }
+    }
+
+    /// Whether `cell` still has room for a tile at some height.
+    pub(crate) fn roomy(&self, cell: Cell) -> bool {
+        self.free(cell)
+            || (self.under
+                && self.board.contains_key(&cell)
+                && self.layer_cells.contains_key(&cell)
+                && !self.pillar_cells.contains(&cell)
+                && !self.taken_under.contains(&cell))
+    }
+
     /// Puts a large clear layer on three pillars over the plates, if the
     /// stock has one and it fits over free cells. Tiles in its cells stand on
     /// it from then on.
@@ -551,13 +639,17 @@ impl Builder<'_> {
         for c in &cells {
             self.layer_cells.insert(*c, (index, height + 1));
         }
+        let pillars: Vec<Cell> = LARGE_LAYER_PILLARS[pillars % 2]
+            .iter()
+            .map(|o| (center.0 + o.0, center.1 + o.1))
+            .collect();
+        if self.under {
+            self.pillar_cells.extend(pillars.iter().copied());
+        }
         self.layers.push(PlannedLayer {
             center,
             height,
-            pillars: LARGE_LAYER_PILLARS[pillars % 2]
-                .iter()
-                .map(|o| (center.0 + o.0, center.1 + o.1))
-                .collect(),
+            pillars,
         });
         true
     }
@@ -585,6 +677,9 @@ impl Builder<'_> {
             .collect();
         for t in &mut self.tiles {
             t.layer = t.layer.and_then(|l| remap.get(&l).copied());
+        }
+        if self.under {
+            self.pillar_cells = self.layers.iter().flat_map(|l| l.pillars.clone()).collect();
         }
     }
 
@@ -641,7 +736,7 @@ impl Builder<'_> {
             if self.want_exit.is_some_and(|w| !sides.contains(&w)) {
                 continue;
             }
-            let stack = height - self.surface(cell);
+            let stack = height - self.surface_at(cell, height);
             if stack < 0 {
                 return None;
             }
@@ -649,14 +744,15 @@ impl Builder<'_> {
             if !self.take_tile(kind, stack, tower.as_ref()) {
                 return None;
             }
-            self.taken.insert(cell);
+            let layer = self.layer_at(cell, height);
+            self.occupy(cell, height);
             self.tiles.push(PlannedTile {
                 cell,
                 kind: kind.clone(),
                 rotation,
                 height,
                 tower,
-                layer: self.layer_of(cell),
+                layer,
             });
             self.placed(kind);
             return Some(sides);
@@ -748,7 +844,7 @@ impl Builder<'_> {
             }
             _ => return None,
         };
-        let stack = height - self.surface(cell);
+        let stack = height - self.surface_at(cell, height);
         if stack < 0 {
             return None;
         }
@@ -756,14 +852,15 @@ impl Builder<'_> {
         if !self.take_tile(kind, stack, tower.as_ref()) {
             return None;
         }
-        self.taken.insert(cell);
+        let layer = self.layer_at(cell, height);
+        self.occupy(cell, height);
         self.tiles.push(PlannedTile {
             cell,
             kind: kind.clone(),
             rotation,
             height,
             tower,
-            layer: self.layer_of(cell),
+            layer,
         });
         self.placed(kind);
         let tile = self.tiles.len() - 1;
@@ -799,7 +896,7 @@ impl Builder<'_> {
             return None;
         }
         let catch_height = height - DROP_TO_CATCH;
-        if catch_height < 0 {
+        if catch_height < 0 || (self.under && self.taken_under.contains(&cell)) {
             return None;
         }
         // A drop takes the marble in through local side 0, a funnel through
@@ -816,7 +913,12 @@ impl Builder<'_> {
             let side = world_side(0, *r);
             let (dx, dy) = SIDE_OFFSETS[side as usize];
             let next = (cell.0 + dx, cell.1 + dy);
-            side != entry && self.free(next) && self.layer_of(next).is_none()
+            side != entry
+                && if self.under {
+                    self.free_at(next, catch_height)
+                } else {
+                    self.free(next) && self.layer_of(next).is_none()
+                }
         })?;
         if !self.take_tile(kind, 0, None) {
             return None;
@@ -828,6 +930,9 @@ impl Builder<'_> {
             return None;
         }
         self.taken.insert(cell);
+        if self.under {
+            self.taken_under.insert(cell);
+        }
         self.tiles.push(PlannedTile {
             cell,
             kind: kind.clone(),
@@ -857,6 +962,41 @@ impl Builder<'_> {
         }])
     }
 
+    /// Whether the tile `open` leaves stands on the clear layer of its cell.
+    fn on_top(&self, open: &Open) -> bool {
+        self.layer_cells
+            .get(&open.cell)
+            .is_some_and(|(_, s)| open.height >= *s)
+    }
+
+    /// Whether a rail from `open` may cross `between` with [`Builder::under`]
+    /// on: over a clear layer only between tiles on that same layer, under
+    /// one only low enough below it, away from its pillars and where nothing
+    /// stands on the layer above.
+    fn rail_fits(&self, open: &Open, between: &[Cell]) -> bool {
+        let top = self
+            .on_top(open)
+            .then(|| self.layer_of(open.cell))
+            .flatten();
+        between.iter().all(|c| {
+            if !self.board.contains_key(c) || self.taken.contains(c) {
+                return false;
+            }
+            match (self.layer_of(*c), top) {
+                (None, _) => true,
+                (Some(l), Some(t)) => l == t,
+                (Some(_), None) => {
+                    !self.pillar_cells.contains(c)
+                        && !self.taken_under.contains(c)
+                        && self
+                            .layer_cells
+                            .get(c)
+                            .is_some_and(|(_, s)| open.height + UNDER_GAP < *s)
+                }
+            }
+        })
+    }
+
     /// Where an extension `length` rail pieces long (0: the direct
     /// neighbour) dropping `drop` small stackers from `open` leads, or `None`
     /// when the cells are not free or no rail fits.
@@ -867,24 +1007,36 @@ impl Builder<'_> {
         let between: Vec<Cell> = (1..steps)
             .map(|i| (open.cell.0 + dx * i, open.cell.1 + dy * i))
             .collect();
-        if !self.free(target)
-            || between
+        let mut below = Vec::new();
+        if self.under {
+            if !self.free_at(target, open.height - drop) || !self.rail_fits(open, &between) {
+                return None;
+            }
+            below = between
                 .iter()
-                .any(|c| self.taken.contains(c) || !self.board.contains_key(c))
-        {
-            return None;
-        }
-        // A rail may only cross a clear layer between two tiles on it;
-        // anything else would cut through the layer.
-        let on_layer = |c: &Cell| self.layer_of(*c);
-        if between.iter().any(|c| on_layer(c).is_some())
-            && !(on_layer(&open.cell).is_some()
-                && between
+                .copied()
+                .filter(|c| self.layer_cells.contains_key(c) && !self.on_top(open))
+                .collect();
+        } else {
+            if !self.free(target)
+                || between
                     .iter()
-                    .chain([&target])
-                    .all(|c| on_layer(c) == on_layer(&open.cell)))
-        {
-            return None;
+                    .any(|c| self.taken.contains(c) || !self.board.contains_key(c))
+            {
+                return None;
+            }
+            // A rail may only cross a clear layer between two tiles on it;
+            // anything else would cut through the layer.
+            let on_layer = |c: &Cell| self.layer_of(*c);
+            if between.iter().any(|c| on_layer(c).is_some())
+                && !(on_layer(&open.cell).is_some()
+                    && between
+                        .iter()
+                        .chain([&target])
+                        .all(|c| on_layer(c) == on_layer(&open.cell)))
+            {
+                return None;
+            }
         }
         let rail = if length == 0 {
             None
@@ -903,6 +1055,7 @@ impl Builder<'_> {
         Some(Reach {
             target,
             between,
+            below,
             rail,
             height: open.height - drop,
             entry: (open.side + 3) % 6,
@@ -921,6 +1074,7 @@ impl Builder<'_> {
         let Reach {
             target,
             between,
+            below,
             rail,
             height,
             entry,
@@ -940,7 +1094,12 @@ impl Builder<'_> {
         let lay_rail = |b: &mut Self, to_tile: usize| {
             if let Some(rail) = rail {
                 for c in between {
-                    b.taken.insert(*c);
+                    if below.contains(c) {
+                        b.taken_under.insert(*c);
+                        b.rail_under.insert(*c);
+                    } else {
+                        b.taken.insert(*c);
+                    }
                 }
                 b.rails.push(PlannedRail {
                     from: (open.cell, open.side),
@@ -1084,6 +1243,10 @@ pub(crate) fn new_builder<'a>(
         required: required.to_vec(),
         entered_tile: 0,
         want_exit: None,
+        under: false,
+        taken_under: HashSet::new(),
+        rail_under: HashSet::new(),
+        pillar_cells: HashSet::new(),
     };
     let plates = stock
         .get(&Element::BaseLayer)
