@@ -915,7 +915,9 @@ impl Marble {
                 }
             }
         }
-        let fires = forced.is_none() && spec.fires.contains(&local_side(in_side, n.rotation));
+        let fires = forced.is_none()
+            && (spec.fires.contains(&local_side(in_side, n.rotation))
+                || spec.triggers.contains(&local_side(in_side, n.rotation)));
         let zips = forced.is_none()
             && board.ropes.contains_key(&idx)
             && spec
@@ -2202,6 +2204,23 @@ mod tests {
             .find(|r| r.released_by == Some(0))
             .expect("the cannon shoots a marble");
         assert_eq!(shot.outcome, Outcome::Finished);
+    }
+
+    #[test]
+    fn a_marble_rolling_into_a_volcano_lets_three_marbles_out() {
+        let b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 1),
+            tile(TileKind::Volcano, (0, -1), 3, 0),
+        ]);
+        let runs = routes(&b, Catalogue::shared());
+        let (_, trigger) = &runs[0];
+        assert_eq!(trigger.outcome, Outcome::Released);
+        assert_eq!(trigger.steps.last().map(|s| s.tile), Some(1));
+        let freed = runs
+            .iter()
+            .filter(|(_, r)| r.released_by == Some(0))
+            .count();
+        assert_eq!(freed, 3);
     }
 
     #[test]

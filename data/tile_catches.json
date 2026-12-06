@@ -106,9 +106,15 @@
     ]
   },
   "Volcano": {
-    "rests": [
+    "triggers": [
       0
-    ]
+    ],
+    "releases": [
+      1,
+      3,
+      5
+    ],
+    "transitions": []
   },
   "Splash": {
     "catches": [

@@ -178,6 +178,9 @@ pub struct TileSpec {
     /// Sides that each let out one waiting marble when a marble is caught in
     /// the piece or falls into it. The arriving marble stays inside.
     pub releases: Vec<u8>,
+    /// Sides a marble rolling in stops at and sets off `releases`, as in a
+    /// Volcano. The arriving marble stays inside.
+    pub triggers: Vec<u8>,
     /// Sides a marble rolling in stops at a magnet, so that one waiting
     /// marble shoots out of the opposite side, as in a Gauss cannon. The
     /// arriving marble stays inside.
@@ -324,6 +327,9 @@ impl Catalogue {
             }
             if let Some(r) = entry.get("releases") {
                 spec.releases = serde_json::from_value(r.clone()).expect("releases are valid");
+            }
+            if let Some(t) = entry.get("triggers") {
+                spec.triggers = serde_json::from_value(t.clone()).expect("triggers are valid");
             }
             if let Some(t) = entry.get("throw") {
                 spec.throw = Some(serde_json::from_value(t.clone()).expect("throw is valid"));
