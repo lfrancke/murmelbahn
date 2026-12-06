@@ -424,7 +424,7 @@ impl Builder<'_> {
         true
     }
 
-    fn give_back(&mut self, element: &Element, n: i32) {
+    pub(crate) fn give_back(&mut self, element: &Element, n: i32) {
         *self.stock.entry(element.clone()).or_insert(0) += n;
         *self.used.entry(element.clone()).or_insert(0) -= n;
     }

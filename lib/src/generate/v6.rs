@@ -18,6 +18,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod compact;
 mod motifs;
 
 use crate::app::course::Course;
@@ -86,6 +87,11 @@ const MIN_PLATES: usize = 2;
 
 /// Steps between attempts to close the best partial courses early.
 const CLOSE_EVERY: usize = 6;
+
+/// Steps between height compactions of the beam's leaders, and how many
+/// leaders get one.
+const COMPACT_EVERY: usize = 8;
+const COMPACT_LEADERS: usize = 2;
 
 #[derive(Clone)]
 struct Node<'a> {
@@ -511,33 +517,33 @@ impl<'a> Search<'a> {
                 Some((index - progress * (used - 1.0)).abs())
             })
             .unwrap_or(0.0);
-        10.0 * tiles.min(target * 1.3) + 0.8 * room as f64
+        TILE_WEIGHT * tiles.min(target * 1.3) + ROOM_WEIGHT * room as f64
             - closed_early
-            - 10.0 * too_low
+            - TOO_LOW_WEIGHT * too_low
             - ROUTE_WEIGHT * behind
-            + 12.0 * terraces.len() as f64
+            + TERRACE_WEIGHT * terraces.len() as f64
             + STACKED_WEIGHT * stacked
-            + 25.0 * n.joined as f64
+            + JOIN_WEIGHT * n.joined as f64
             + n.motif_uses
                 .iter()
                 .map(|&u| match u {
                     0 => 0.0,
-                    1 => 6.0,
-                    _ => 8.0,
+                    1 => MOTIF_FIRST_USE,
+                    _ => MOTIF_MORE_USES,
                 })
                 .sum::<f64>()
-            + 10.0
+            + JOINABLE_WEIGHT
                 * n.open
                     .iter()
                     .filter(|o| !joints_for(o, &n.ports).is_empty())
                     .count() as f64
-            - 8.0 * early
-            + 3.0 * kinds.len() as f64
-            + 6.0 * actions
-            + 2.0 * b.rails.len() as f64
-            - 300.0 * b.required.len() as f64
+            - EARLY_WEIGHT * early
+            + KIND_WEIGHT * kinds.len() as f64
+            + ACTION_WEIGHT * actions
+            + RAIL_WEIGHT * b.rails.len() as f64
+            - MISSING_REQUIRED_WEIGHT * b.required.len() as f64
             - self.stacker_cost(b, height_sum)
-            + 1.5 * mobility as f64
+            + MOBILITY_WEIGHT * mobility as f64
     }
 
     fn scored(&self, mut n: Node<'a>) -> Node<'a> {
@@ -607,6 +613,24 @@ impl<'a> Search<'a> {
             }
             Err(why) => *self.rejected.entry(why).or_default() += 1,
         }
+    }
+
+    /// `n` with the parts its marbles drop through more steeply than needed
+    /// lowered, and the stackers that frees back in stock.
+    fn compacted(&self, n: &Node<'a>) -> Option<Node<'a>> {
+        let (b, open, down) = compact::compact(&n.b, &n.open, self.cat, |b, o| {
+            roll(b, o, self.cat).is_some_and(|r| r.len() == o.len())
+        })?;
+        let mut ports = n.ports.clone();
+        for j in &mut ports {
+            j.height -= down.get(&j.tile).copied().unwrap_or(0);
+        }
+        Some(self.scored(Node {
+            b,
+            open,
+            ports,
+            ..n.clone()
+        }))
     }
 
     /// Children of `n`, extending its newest open end.
@@ -874,6 +898,28 @@ impl<'a> Search<'a> {
         beam
     }
 }
+
+// Score weights of a partial course, per unit of each term in
+// `Search::score`. Tuned on the bench against the corpus, not derived.
+const TILE_WEIGHT: f64 = 10.0;
+const ROOM_WEIGHT: f64 = 0.8;
+/// Per small stacker an open end sits below a straight descent from the start.
+const TOO_LOW_WEIGHT: f64 = 10.0;
+const TERRACE_WEIGHT: f64 = 12.0;
+const JOIN_WEIGHT: f64 = 25.0;
+/// Bonus for a motif's first use and for any use after that, in all.
+const MOTIF_FIRST_USE: f64 = 6.0;
+const MOTIF_MORE_USES: f64 = 8.0;
+/// Per open end that could join a placed tile's free path.
+const JOINABLE_WEIGHT: f64 = 10.0;
+/// Per special piece used ahead of its pace over the course.
+const EARLY_WEIGHT: f64 = 8.0;
+const KIND_WEIGHT: f64 = 3.0;
+const ACTION_WEIGHT: f64 = 6.0;
+const RAIL_WEIGHT: f64 = 2.0;
+const MISSING_REQUIRED_WEIGHT: f64 = 300.0;
+/// Per way on from the open ends, at most four each.
+const MOBILITY_WEIGHT: f64 = 1.5;
 
 /// Score lost per small stacker under the tiles, before spending ahead of
 /// the course's length costs more, see [`Search::stacker_cost`].
@@ -1259,7 +1305,14 @@ pub fn generate_with(
                 }
                 pool.extend(search.children(n));
             }
-            let next = search.select(pool);
+            let mut next = search.select(pool);
+            if step % COMPACT_EVERY == 0 {
+                for n in next.iter_mut().take(COMPACT_LEADERS) {
+                    if let Some(c) = search.compacted(n) {
+                        *n = c;
+                    }
+                }
+            }
             // Close the leaders now and then, so a run that ends in a dead end
             // still leaves courses behind.
             let big = |n: &Node| n.b.tiles.len() >= 10.min(settings.target_tiles);

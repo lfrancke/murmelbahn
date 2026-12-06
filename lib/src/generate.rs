@@ -239,11 +239,7 @@ pub(crate) fn verify(
     let bytes = skytrax_course_bytes(&header, &course).map_err(|_| Rejection::Write)?;
     let parsed = SavedCourse::from_bytes(&bytes).map_err(|_| Rejection::Reparse)?;
 
-    let app_bom = AppBillOfMaterials::from(
-        SavedCourse::from_bytes(&bytes)
-            .map_err(|_| Rejection::Reparse)?
-            .course,
-    );
+    let app_bom = AppBillOfMaterials::from(&parsed.course);
     let needed = BillOfMaterials::try_from(app_bom).map_err(|_| Rejection::UnmappedElement)?;
     if stock.subtract(&needed).any_missing() {
         return Err(Rejection::PartsNotOwned);
@@ -362,7 +358,7 @@ const RAIL_CLEARANCE: f32 = 0.6;
 
 /// Whether a rail runs through a cell whose stack or piece reaches up to it,
 /// or crosses another rail at about the same height.
-fn collides(scene: &Scene) -> bool {
+pub(crate) fn collides(scene: &Scene) -> bool {
     // Top of the highest piece in each cell. A tile stands on its stack, so
     // its cell is blocked from the floor up to its top.
     let mut tops: BTreeMap<[i32; 2], f32> = BTreeMap::new();
