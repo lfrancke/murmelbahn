@@ -34,7 +34,7 @@
     "prettier": "^3.8.4",
     "prettier-plugin-svelte": "^4.1.1",
     "prettier-plugin-tailwindcss": "^0.8.0",
-    "puppeteer-core": "23.11.1",
+    "puppeteer-core": "^26.0.0",
     "svelte": "^5.56.1",
     "svelte-check": "^4.6.0",
     "tailwindcss": "^4.3.1",
