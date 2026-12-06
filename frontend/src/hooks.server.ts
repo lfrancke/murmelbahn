@@ -33,7 +33,29 @@ function clientAddress(event: RequestEvent): string {
   }
 }
 
-export const handle: Handle = async (input) => secured(await route(input));
+export const handle: Handle = async (input) =>
+  compressed(input.event.request, secured(await route(input)));
+
+/**
+ * adapter-node serves prebuilt files compressed but not rendered pages, and a
+ * big course page is about 1 MB of HTML.
+ */
+function compressed(request: Request, response: Response): Response {
+  const html = response.headers.get('content-type')?.startsWith('text/html');
+  const gzip = request.headers.get('accept-encoding')?.includes('gzip');
+  if (!html || !gzip || !response.body || response.headers.has('content-encoding')) {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  headers.delete('content-length');
+  headers.set('content-encoding', 'gzip');
+  headers.append('vary', 'accept-encoding');
+  return new Response(response.body.pipeThrough(new CompressionStream('gzip')), {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
 
 const route: Handle = async ({ event, resolve }) => {
   // Fly scrapes /metrics from inside its network. Requests through the public
