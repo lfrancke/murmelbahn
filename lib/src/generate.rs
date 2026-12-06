@@ -80,6 +80,10 @@ pub struct Generation {
     /// Attempts that ended in a complete layout.
     pub complete: usize,
     pub rejected: BTreeMap<Rejection, usize>,
+    /// The wall-clock safety net or a cancellation stopped the search before
+    /// its step budget ran out, so the same parameters may give other courses
+    /// on another run. Such a result must not be cached as the permalink's.
+    pub truncated: bool,
 }
 
 #[derive(Debug, Snafu)]
@@ -165,6 +169,7 @@ pub fn generate_all_until(
         courses: Vec::new(),
         complete: 0,
         rejected: BTreeMap::new(),
+        truncated: false,
     };
     let mut seen = HashSet::new();
     for attempt in 0..attempts {

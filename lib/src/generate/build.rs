@@ -260,14 +260,17 @@ pub(crate) const UNDER_GAP: i32 = 4;
 /// stackers.
 const LAYER_HEIGHTS: (i32, i32) = (6, 12);
 
-/// A large clear layer on three pillars standing on the plates.
+/// A large clear layer on three pillars, each standing on the plates or on
+/// a lower clear layer.
 #[derive(Clone, Debug, Serialize)]
 pub struct PlannedLayer {
     pub center: Cell,
     /// Lower edge, in small stackers; tiles stand on it one higher.
     pub height: i32,
-    /// Plate cells the pillars stand on.
+    /// Cells the pillars stand in.
     pub pillars: Vec<Cell>,
+    /// Per pillar, the lower clear layer it stands on, `None` for the plate.
+    pub pillar_on: Vec<Option<usize>>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -388,8 +391,12 @@ pub(crate) struct Builder<'a> {
     /// above, since the final collision check treats a tile as a column
     /// reaching down to the plate.
     pub rail_under: HashSet<Cell>,
-    /// Plate cells a clear layer's pillar stands on.
+    /// Cells a clear layer's pillar stands in.
     pub pillar_cells: HashSet<Cell>,
+    /// Cells where a clear layer covers a lower one: the lower layer and the
+    /// height tiles stand on there, the floor of the cell's slot under the
+    /// upper layer.
+    pub lower_cells: HashMap<Cell, (usize, i32)>,
 }
 
 impl Builder<'_> {
@@ -492,6 +499,7 @@ impl Builder<'_> {
         self.under
             && self.board.contains_key(&cell)
             && !self.pillar_cells.contains(&cell)
+            && height >= self.under_floor(cell)
             && self
                 .layer_cells
                 .get(&cell)
@@ -518,9 +526,15 @@ impl Builder<'_> {
     }
 
     /// Height a tile `height` small stackers up in `cell` stands on.
+    /// Height the slot under a clear layer starts at: a lower layer's
+    /// surface where one covers the cell, otherwise the plate.
+    pub(crate) fn under_floor(&self, cell: Cell) -> i32 {
+        self.lower_cells.get(&cell).map_or(0, |(_, s)| *s)
+    }
+
     pub(crate) fn surface_at(&self, cell: Cell, height: i32) -> i32 {
         if self.under_slot(cell, height) {
-            0
+            self.under_floor(cell)
         } else {
             self.surface(cell)
         }
@@ -529,7 +543,7 @@ impl Builder<'_> {
     /// Clear layer a tile `height` small stackers up in `cell` stands on.
     pub(crate) fn layer_at(&self, cell: Cell, height: i32) -> Option<usize> {
         if self.under_slot(cell, height) {
-            None
+            self.lower_cells.get(&cell).map(|(l, _)| *l)
         } else {
             self.layer_of(cell)
         }
@@ -606,6 +620,7 @@ impl Builder<'_> {
                 .iter()
                 .map(|o| (center.0 + o.0, center.1 + o.1))
                 .collect(),
+            pillar_on: vec![None; 3],
         });
     }
 
@@ -650,31 +665,161 @@ impl Builder<'_> {
             center,
             height,
             pillars,
+            pillar_on: vec![None; 3],
+        });
+        true
+    }
+
+    /// Small stackers in the pillars of layer `i`: each fills the gap from
+    /// what it stands on to the layer's lower edge.
+    pub(crate) fn pillar_units(&self, i: usize) -> i32 {
+        let layer = &self.layers[i];
+        layer
+            .pillar_on
+            .iter()
+            .map(|on| layer.height - on.map_or(0, |l| self.layers[l].height + 1))
+            .sum()
+    }
+
+    /// Puts a large clear layer with its lower edge `height` small stackers
+    /// up around `center` partly over the clear layer `lower`, on the pillars
+    /// of `LARGE_LAYER_PILLARS[pillars]`: those in `lower`'s cells stand on
+    /// it, the others on free plate cells. Tiles on `lower` can then stand
+    /// under it like tiles on the plate under a terrace, see
+    /// [`Builder::under_slot`]. Refused when the pillars need more than
+    /// `max_units` small stackers. Needs [`Builder::under`].
+    pub(crate) fn add_layer_on(
+        &mut self,
+        lower: usize,
+        center: Cell,
+        height: i32,
+        pillars: usize,
+        max_units: i32,
+    ) -> bool {
+        let lower_top = self.layers[lower].height + 1;
+        // Room for a tile and its gap between the two layers.
+        if !self.under || height < lower_top + UNDER_GAP + 2 {
+            return false;
+        }
+        let cells: Vec<Cell> = LARGE_LAYER_CELLS
+            .iter()
+            .map(|o| (center.0 + o.0, center.1 + o.1))
+            .collect();
+        let mut over = 0;
+        for c in &cells {
+            if !self.free(*c) || self.taken_under.contains(c) || self.lower_cells.contains_key(c) {
+                return false;
+            }
+            match self.layer_of(*c) {
+                None => {}
+                Some(l) if l == lower => over += 1,
+                Some(_) => return false,
+            }
+        }
+        if over == 0 {
+            return false;
+        }
+        let spots: Vec<Cell> = LARGE_LAYER_PILLARS[pillars % 2]
+            .iter()
+            .map(|o| (center.0 + o.0, center.1 + o.1))
+            .collect();
+        let mut pillar_on = Vec::new();
+        let mut units = Vec::new();
+        for c in &spots {
+            if self.layer_of(*c) == Some(lower) {
+                pillar_on.push(Some(lower));
+                units.push(height - lower_top);
+            } else if self.pillar_cells.contains(c) {
+                return false;
+            } else {
+                pillar_on.push(None);
+                units.push(height);
+            }
+        }
+        if units.iter().sum::<i32>() > max_units {
+            return false;
+        }
+        let s = |e: Element| self.stock.get(&e).copied().unwrap_or(0);
+        let large: i32 = units.iter().map(|n| n / 2).sum();
+        let small: i32 = units.iter().map(|n| n % 2).sum();
+        if s(Element::LargeClearLayer) < 1
+            || s(Element::Stacker) < large
+            || s(Element::StackerSmall) < small
+        {
+            return false;
+        }
+        let taken = self.take(&Element::LargeClearLayer, 1)
+            && self.take(&Element::Stacker, large)
+            && self.take(&Element::StackerSmall, small);
+        debug_assert!(taken, "stock was checked above");
+        let index = self.layers.len();
+        for c in &cells {
+            if let Some(below) = self.layer_cells.insert(*c, (index, height + 1)) {
+                self.lower_cells.insert(*c, below);
+            }
+        }
+        self.pillar_cells.extend(spots.iter().copied());
+        self.layers.push(PlannedLayer {
+            center,
+            height,
+            pillars: spots,
+            pillar_on,
         });
         true
     }
 
     /// Takes away the clear layers no tile stands on and gives their
-    /// elements back.
+    /// elements back. A layer carrying a used layer's pillar stays.
     pub(crate) fn drop_unused_layers(&mut self) {
-        let used: HashSet<usize> = self.tiles.iter().filter_map(|t| t.layer).collect();
+        let mut used: HashSet<usize> = self.tiles.iter().filter_map(|t| t.layer).collect();
+        loop {
+            let carried: Vec<usize> = used
+                .iter()
+                .flat_map(|&l| self.layers[l].pillar_on.iter().flatten().copied())
+                .filter(|l| !used.contains(l))
+                .collect();
+            if carried.is_empty() {
+                break;
+            }
+            used.extend(carried);
+        }
         let mut remap: HashMap<usize, usize> = HashMap::new();
         let mut kept = Vec::new();
-        for (i, layer) in std::mem::take(&mut self.layers).into_iter().enumerate() {
+        for i in 0..self.layers.len() {
             if used.contains(&i) {
                 remap.insert(i, kept.len());
-                kept.push(layer);
+                kept.push(self.layers[i].clone());
             } else {
+                let units: Vec<i32> = {
+                    let layer = &self.layers[i];
+                    layer
+                        .pillar_on
+                        .iter()
+                        .map(|on| layer.height - on.map_or(0, |l| self.layers[l].height + 1))
+                        .collect()
+                };
                 self.give_back(&Element::LargeClearLayer, 1);
-                self.give_back(&Element::Stacker, 3 * (layer.height / 2));
-                self.give_back(&Element::StackerSmall, 3 * (layer.height % 2));
+                self.give_back(&Element::Stacker, units.iter().map(|n| n / 2).sum());
+                self.give_back(&Element::StackerSmall, units.iter().map(|n| n % 2).sum());
+            }
+        }
+        for layer in &mut kept {
+            for on in &mut layer.pillar_on {
+                *on = on.and_then(|l| remap.get(&l).copied());
             }
         }
         self.layers = kept;
-        self.layer_cells = std::mem::take(&mut self.layer_cells)
-            .into_iter()
-            .filter_map(|(c, (l, h))| remap.get(&l).map(|n| (c, (*n, h))))
-            .collect();
+        // Lower layers come first, so a later layer's cells cover theirs.
+        self.layer_cells.clear();
+        self.lower_cells.clear();
+        for (i, layer) in self.layers.iter().enumerate() {
+            for o in LARGE_LAYER_CELLS {
+                let c = (layer.center.0 + o.0, layer.center.1 + o.1);
+                if let Some(below) = self.layer_cells.insert(c, (i, layer.height + 1)) {
+                    self.lower_cells.insert(c, below);
+                }
+            }
+        }
         for t in &mut self.tiles {
             t.layer = t.layer.and_then(|l| remap.get(&l).copied());
         }
@@ -892,7 +1037,12 @@ impl Builder<'_> {
     ) -> Option<Vec<Open>> {
         // Clear layers let a marble fall through; stackers under the drop
         // would not, so it stands right on the layer.
-        if self.layer_of(cell).is_none() || height != self.surface(cell) || through_rail {
+        // Over a lower layer the catch would land on it, not on the plate.
+        if self.layer_of(cell).is_none()
+            || height != self.surface(cell)
+            || through_rail
+            || self.lower_cells.contains_key(&cell)
+        {
             return None;
         }
         let catch_height = height - DROP_TO_CATCH;
@@ -988,6 +1138,7 @@ impl Builder<'_> {
                 (Some(_), None) => {
                     !self.pillar_cells.contains(c)
                         && !self.taken_under.contains(c)
+                        && open.height >= self.under_floor(*c)
                         && self
                             .layer_cells
                             .get(c)
@@ -1247,6 +1398,7 @@ pub(crate) fn new_builder<'a>(
         taken_under: HashSet::new(),
         rail_under: HashSet::new(),
         pillar_cells: HashSet::new(),
+        lower_cells: HashMap::new(),
     };
     let plates = stock
         .get(&Element::BaseLayer)
@@ -1539,10 +1691,22 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
             small_stacker_height: layer.height,
             cells,
         });
-        for cell in &layer.pillars {
-            let (p, _, local) = plate_of(*cell);
+        for (cell, on) in layer.pillars.iter().zip(&layer.pillar_on) {
+            let (lower_layer_id, local) = match on {
+                Some(lower) => {
+                    let below = &plan.layers[*lower];
+                    (
+                        FIRST_CLEAR_LAYER_ID + *lower as i32,
+                        HexVector::new(cell.0 - below.center.0, cell.1 - below.center.1),
+                    )
+                }
+                None => {
+                    let (p, _, local) = plate_of(*cell);
+                    (FIRST_PLATE_ID + p as i32, local)
+                }
+            };
             pillars.push(PillarConstructionData {
-                lower_layer_id: FIRST_PLATE_ID + p as i32,
+                lower_layer_id,
                 lower_cell_local_position: local,
                 upper_layer_id: layer_id,
                 upper_cell_local_position: HexVector::new(

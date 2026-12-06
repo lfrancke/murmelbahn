@@ -19,6 +19,7 @@ use murmelbahn_lib::physical::{BillOfMaterials, Element, Inventory, SetRepo};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
@@ -31,7 +32,7 @@ pub const GENERATOR_VERSION: u32 = 5;
 
 /// Like [`GENERATOR_VERSION`], for the v6 engine. Its own golden test below
 /// fails when its output changes without a bump.
-pub const V6_VERSION: u32 = 3;
+pub const V6_VERSION: u32 = 4;
 
 /// Most suggestions one request returns.
 const SUGGESTIONS: usize = 3;
@@ -42,11 +43,12 @@ const DEFAULT_CONCURRENCY: usize = 1;
 /// an error. v6 counts its work in steps so links reproduce, and the
 /// deadline is only a safety net that returns its best courses so far.
 const BUDGET: Duration = Duration::from_secs(3);
-/// Safety net for v6's two biggest sizes. They take 1.5 to 2.5 s on one core
-/// of a desktop CPU, and a shared server core can be twice as slow; hitting
-/// the net would make the result depend on the machine.
-const BIG_BUDGET: Duration = Duration::from_secs(12);
-/// Requests one client may start per minute, refilled continuously.
+/// Safety net for v6's two biggest sizes. They take up to about 2.5 s on one
+/// core of a desktop CPU, and a shared server core can be twice as slow. A
+/// result cut short by the net is marked truncated and never cached.
+const BIG_BUDGET: Duration = Duration::from_secs(6);
+/// Tokens one client gets per minute, refilled continuously. A request costs
+/// [`Size::tokens`].
 const REQUESTS_PER_MINUTE: f64 = 6.0;
 /// Results kept in memory; identical requests are answered from here.
 const CACHE_ENTRIES: usize = 300;
@@ -108,6 +110,22 @@ impl Size {
             Size::Medium => (12, 3000),
             Size::Large | Size::Xl | Size::Xxl => (18, 3000),
         }
+    }
+
+    /// Rate-limit tokens a request of this size costs: v6's big sizes keep a
+    /// core busy several times as long.
+    fn tokens(self, engine: u8) -> f64 {
+        match (engine, self) {
+            (6, Size::Xl) => 3.0,
+            (6, Size::Xxl) => 5.0,
+            _ => 1.0,
+        }
+    }
+
+    /// Whether v6 builds this size in its own slot, so big requests never
+    /// keep the small ones waiting.
+    fn big(self, engine: u8) -> bool {
+        engine == 6 && matches!(self, Size::Xl | Size::Xxl)
     }
 
     /// Tiles the v6 engine aims for. Its extension budget follows from it.
@@ -198,6 +216,10 @@ struct GenerateResponse {
     params: String,
     seed: u64,
     size: Size,
+    /// The safety net stopped the search early, so the same link may show
+    /// other courses another time. Such a response is not cached.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    truncated: bool,
     courses: Vec<Suggestion>,
 }
 
@@ -297,6 +319,8 @@ impl Cache {
 /// Limits and cache for the generate endpoint, shared by all requests.
 pub struct GenerateLimits {
     running: Arc<Semaphore>,
+    /// One slot for v6's big sizes, apart from `running`.
+    big: Arc<Semaphore>,
     buckets: Mutex<HashMap<String, (f64, Instant)>>,
     cache: Mutex<Cache>,
 }
@@ -310,6 +334,7 @@ impl Default for GenerateLimits {
             .unwrap_or(DEFAULT_CONCURRENCY);
         GenerateLimits {
             running: Arc::new(Semaphore::new(concurrency)),
+            big: Arc::new(Semaphore::new(1)),
             buckets: Mutex::new(HashMap::new()),
             cache: Mutex::new(Cache::default()),
         }
@@ -317,8 +342,9 @@ impl Default for GenerateLimits {
 }
 
 impl GenerateLimits {
-    /// Takes a token from the client's bucket, or says when to come back.
-    fn allow(&self, client: &str) -> Result<(), u64> {
+    /// Takes `cost` tokens from the client's bucket, or says when to come
+    /// back.
+    fn allow(&self, client: &str, cost: f64) -> Result<(), u64> {
         let mut buckets = self.buckets.lock().expect("bucket lock is not poisoned");
         let now = Instant::now();
         // Forget idle clients so the map stays small.
@@ -331,11 +357,11 @@ impl GenerateLimits {
         *tokens = (*tokens + now.duration_since(*at).as_secs_f64() * REQUESTS_PER_MINUTE / 60.0)
             .min(REQUESTS_PER_MINUTE);
         *at = now;
-        if *tokens >= 1.0 {
-            *tokens -= 1.0;
+        if *tokens >= cost {
+            *tokens -= cost;
             Ok(())
         } else {
-            Err(((1.0 - *tokens) * 60.0 / REQUESTS_PER_MINUTE).ceil() as u64)
+            Err(((cost - *tokens) * 60.0 / REQUESTS_PER_MINUTE).ceil() as u64)
         }
     }
 }
@@ -501,17 +527,23 @@ fn generation_error(e: GenerateError) -> ApiError {
     }
 }
 
-/// Runs the generator for a prepared request.
-fn run(prepared: &Prepared, deadline: Option<Instant>) -> Result<Generation, GenerateError> {
+/// Runs the generator for a prepared request. v6 stops early once `cancel`
+/// is set.
+fn run(
+    prepared: &Prepared,
+    deadline: Option<Instant>,
+    cancel: Option<&AtomicBool>,
+) -> Result<Generation, GenerateError> {
     if prepared.engine == 6 {
         // The deadline is a safety net here: v6 returns its best courses
         // so far when it hits.
-        return v6::generate(
+        return v6::generate_with(
             &prepared.stock,
             &prepared.required,
             prepared.seed,
             v6::Settings::for_target(prepared.size.v6_target()),
             deadline,
+            cancel,
         );
     }
     let (target, attempts) = prepared.size.plan();
@@ -577,8 +609,18 @@ fn respond(
         params: prepared.permalink.clone(),
         seed: prepared.seed,
         size: prepared.size,
+        truncated: generation.truncated,
         courses,
     })
+}
+
+/// Sets its flag when dropped.
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
 }
 
 fn json_body(body: Arc<Vec<u8>>) -> Response {
@@ -640,7 +682,9 @@ pub async fn generate(
         return json_body(body);
     }
 
-    let Ok(permit) = limits.running.clone().try_acquire_owned() else {
+    let big = prepared.size.big(prepared.engine);
+    let slot = if big { &limits.big } else { &limits.running };
+    let Ok(permit) = slot.clone().try_acquire_owned() else {
         return ApiError {
             retry_after: Some(5),
             ..ApiError::new(
@@ -652,7 +696,8 @@ pub async fn generate(
         .into_response();
     };
     // The token is taken only once the request can actually run.
-    if let Err(wait) = limits.allow(&client_key(&headers)) {
+    let cost = prepared.size.tokens(prepared.engine);
+    if let Err(wait) = limits.allow(&client_key(&headers), cost) {
         drop(permit);
         return ApiError {
             retry_after: Some(wait),
@@ -665,14 +710,15 @@ pub async fn generate(
         .into_response();
     }
 
-    let budget = match (prepared.engine, prepared.size) {
-        (6, Size::Xl | Size::Xxl) => BIG_BUDGET,
-        _ => BUDGET,
-    };
+    let budget = if big { BIG_BUDGET } else { BUDGET };
     let deadline = Instant::now() + budget;
+    // Set when this handler is dropped, i.e. the client went away, so the
+    // search stops and frees its slot instead of running to its deadline.
+    let cancel = Arc::new(AtomicBool::new(false));
+    let _cancel_on_drop = CancelOnDrop(cancel.clone());
     let work = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        let generation = run(&prepared, Some(deadline)).map_err(generation_error)?;
+        let generation = run(&prepared, Some(deadline), Some(&cancel)).map_err(generation_error)?;
         let response = respond(&prepared, &generation, include_app_file)?;
         Ok::<_, ApiError>((prepared, response))
     });
@@ -694,11 +740,15 @@ pub async fn generate(
         }
         Ok(Ok((_, response))) => {
             let body = Arc::new(serde_json::to_vec(&response).expect("response serialises"));
-            limits
-                .cache
-                .lock()
-                .expect("cache lock is not poisoned")
-                .put(cache_key, body.clone());
+            if response.truncated {
+                warn!("A generation hit its safety net; not caching it");
+            } else {
+                limits
+                    .cache
+                    .lock()
+                    .expect("cache lock is not poisoned")
+                    .put(cache_key, body.clone());
+            }
             json_body(body)
         }
     }
@@ -722,10 +772,21 @@ mod tests {
     fn a_client_runs_out_of_tokens() {
         let limits = GenerateLimits::default();
         for _ in 0..REQUESTS_PER_MINUTE as usize {
-            assert!(limits.allow("client").is_ok());
+            assert!(limits.allow("client", 1.0).is_ok());
         }
-        assert!(limits.allow("client").is_err());
-        assert!(limits.allow("other").is_ok());
+        assert!(limits.allow("client", 1.0).is_err());
+        assert!(limits.allow("other", 1.0).is_ok());
+    }
+
+    #[test]
+    fn big_sizes_cost_more_tokens() {
+        let limits = GenerateLimits::default();
+        let xxl = Size::Xxl.tokens(6);
+        assert!(limits.allow("client", xxl).is_ok());
+        assert!(limits.allow("client", xxl).is_err());
+        assert!(limits.allow("client", Size::Small.tokens(6)).is_ok());
+        assert_eq!(Size::Xxl.tokens(5), 1.0);
+        assert!(Size::Xl.big(6) && !Size::Xl.big(5) && !Size::Large.big(6));
     }
 
     #[test]
@@ -813,7 +874,7 @@ mod tests {
 
     fn digest_of(prepared: &Prepared) -> String {
         let mut hasher = Sha256::new();
-        if let Ok(generation) = run(prepared, None) {
+        if let Ok(generation) = run(prepared, None, None) {
             for course in generation.courses.iter().take(SUGGESTIONS) {
                 hasher.update(&course.bytes);
             }
@@ -828,9 +889,9 @@ mod tests {
     #[test]
     fn v6_output_matches_its_version() {
         const GOLDEN: [(u32, &str); 3] = [
-            (3, "1131e0daa5030c13"),
-            (3, "650dc668cf8c43be"),
-            (3, "6b2b6f7b0f5a98d6"),
+            (4, "2ff60c5ecd18f6b8"),
+            (4, "f3d978258c9ae521"),
+            (4, "4511dc5b9a7811d5"),
         ];
         let mut cases = [
             params(&[("starter", 1)], &[], 1, Size::Small),
@@ -884,7 +945,7 @@ mod tests {
             };
             let prepared = prepare(case, &repo).expect("valid request");
             let mut hasher = Sha256::new();
-            if let Ok(generation) = run(&prepared, None) {
+            if let Ok(generation) = run(&prepared, None, None) {
                 for course in generation.courses.iter().take(SUGGESTIONS) {
                     hasher.update(&course.bytes);
                 }

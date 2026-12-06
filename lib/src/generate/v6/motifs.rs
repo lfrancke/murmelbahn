@@ -8,7 +8,7 @@
 //! goes onto the neighbour cell unless the step asks for a rail.
 
 use crate::app::layer::TileKind;
-use crate::generate::build::{Builder, Open};
+use crate::generate::build::{Builder, Open, PATH_TILES};
 
 /// One piece of a motif.
 #[derive(Clone, Debug)]
@@ -27,10 +27,33 @@ pub(crate) struct Motif {
     pub steps: &'static [Step],
 }
 
+impl Motif {
+    /// Whether the motif has a mechanism, a piece that is neither track nor
+    /// finish.
+    pub(crate) fn mechanism(&self) -> bool {
+        self.steps.iter().any(|s| {
+            !PATH_TILES.contains(&s.kind)
+                && !matches!(s.kind, TileKind::GoalBasin | TileKind::GoalRail)
+        })
+    }
+}
+
 const fn curve(turn: i8, drop: i32) -> Step {
     Step {
         kind: TileKind::Curve,
         turn,
+        drop,
+        rail: 0,
+    }
+}
+
+/// A mechanism: it leaves the marble where its own rules say (a drop's
+/// catch, a cascade's top, a cannon's far side, a splash's three exits), so
+/// its turn is not used.
+const fn action(kind: TileKind, drop: i32) -> Step {
+    Step {
+        kind,
+        turn: 0,
         drop,
         rail: 0,
     }
@@ -93,6 +116,25 @@ pub(crate) const MOTIFS: &[Motif] = &[
             },
         ],
     },
+    // cannon relay: the marble stops in a cannon, the shot marble runs a
+    // short arc into a second cannon, which shoots the next one on
+    Motif {
+        steps: &[
+            action(TileKind::Cannon, 0),
+            curve(1, 0),
+            curve(1, 0),
+            curve(-1, 1),
+            action(TileKind::Cannon, 0),
+        ],
+    },
+    // cascade lift between two curves: buys height back mid-course
+    Motif {
+        steps: &[curve(1, 0), action(TileKind::Cascade, 0), curve(-1, 0)],
+    },
+    // splash fan-out: an arc high above a splash, which lets three marbles go
+    Motif {
+        steps: &[curve(1, 0), action(TileKind::Splash, 0)],
+    },
     // goal hook
     Motif {
         steps: &[
@@ -122,13 +164,21 @@ pub(crate) fn lay(b: &mut Builder, open: &Open, motif: &Motif, mirror: bool) -> 
         let turn = if mirror { -step.turn } else { step.turn };
         let finish =
             step.turn == 0 && matches!(step.kind, TileKind::GoalBasin | TileKind::GoalRail);
-        b.want_exit = (!finish).then(|| (at.side as i32 + turn as i32).rem_euclid(6) as u8);
+        let mechanism = !PATH_TILES.contains(&step.kind) && !finish;
+        b.want_exit =
+            (!finish && !mechanism).then(|| (at.side as i32 + turn as i32).rem_euclid(6) as u8);
         let placed = b.put_on(&at, &reach, &step.kind);
         b.want_exit = None;
         let more = placed.ok()?;
         if i + 1 == motif.steps.len() {
             ends = more;
             break;
+        }
+        if mechanism {
+            // A motif goes on after a mechanism only along a single track.
+            let [next] = <[Open; 1]>::try_from(more).ok()?;
+            at = next;
+            continue;
         }
         let want = (at.side as i32 + turn as i32).rem_euclid(6) as u8;
         at = more.into_iter().find(|o| o.side == want)?;

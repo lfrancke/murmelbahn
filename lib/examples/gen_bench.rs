@@ -4,6 +4,7 @@
 //!   cargo run --release -p murmelbahn-lib --example gen_bench -- --seeds 50
 //!   (optional: --engine 5|6 --stocks starter,starter_xxl --sizes small,large)
 
+use murmelbahn_lib::app::layer::TileKind;
 use murmelbahn_lib::generate::{GeneratedCourse, generate_all, v6};
 use murmelbahn_lib::physical::{BillOfMaterials, Inventory, SetRepo};
 use std::collections::{HashMap, HashSet};
@@ -124,10 +125,10 @@ fn main() {
     let mut repo = SetRepo::new();
     repo.read_directory(root.join("data/sets")).unwrap();
     println!(
-        "| stock | size | engine | ok | tiles median | tiles max | pieces median | ms median | ms p95 | top median | layers | kinds | rail links | trigram repeats | pairwise distance | top-3 distance | plates | cells | tiles/cell | stacked | on layer | plate fill | marbles |"
+        "| stock | size | engine | ok | tiles median | tiles max | pieces median | ms median | ms p95 | top median | layers | kinds | rail links | trigram repeats | pairwise distance | top-3 distance | plates | cells | tiles/cell | stacked | on layer | plate fill | marbles | low | lifts | spectacle |"
     );
     println!(
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
     );
     for stock_name in stocks.split(',') {
         let inventory = Inventory {
@@ -220,8 +221,29 @@ fn main() {
                     prints.iter().map(f).sum::<f64>() / prints.len().max(1) as f64
                 };
                 let marbles = mean(&|c| c.marbles.len() as f64);
+                let low = mean(&|c| {
+                    let low = c.plan.tiles.iter().filter(|t| t.height < 3).count();
+                    low as f64 / c.plan.tiles.len().max(1) as f64
+                });
+                let count = |kinds: &[TileKind]| {
+                    mean(&|c| {
+                        c.plan
+                            .tiles
+                            .iter()
+                            .filter(|t| kinds.contains(&t.kind))
+                            .count() as f64
+                    })
+                };
+                let lifts = count(&[
+                    TileKind::Cascade,
+                    TileKind::Lever,
+                    TileKind::Elevator,
+                    TileKind::Flip,
+                    TileKind::Transfer,
+                ]);
+                let spectacle = count(&[TileKind::Splash, TileKind::Cannon, TileKind::Trampolin0]);
                 println!(
-                    "| {stock_name} | {size} | v{engine} | {}/{seeds} | {} | {} | {} | {:.0} | {:.0} | {} | {layers:.1} | {kinds:.1} | {rail_links:.2} | {trigram:.2} | {distance:.2} | {:.2} | {:.1} | {:.0} | {:.2} | {:.2} | {:.2} | {:.2} | {marbles:.1} |",
+                    "| {stock_name} | {size} | v{engine} | {}/{seeds} | {} | {} | {} | {:.0} | {:.0} | {} | {layers:.1} | {kinds:.1} | {rail_links:.2} | {trigram:.2} | {distance:.2} | {:.2} | {:.1} | {:.0} | {:.2} | {:.2} | {:.2} | {:.2} | {marbles:.1} | {low:.2} | {lifts:.1} | {spectacle:.1} |",
                     tiles.len(),
                     med(&tiles),
                     tiles.last().copied().unwrap_or(0),
