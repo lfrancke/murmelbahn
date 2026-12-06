@@ -39,6 +39,9 @@ pub enum Reason {
     /// Too slow to climb on, the marble rolls back onto the trampoline it
     /// bounced off and stays on its mat, as it does in the app.
     StuckOnTrampoline,
+    /// A further marble reaches a cannon that has already fired. The app
+    /// reloads the cannon by itself, a real one fires once.
+    CannonFired,
     NotModelled,
     HeightMismatch,
     TooSlow,
@@ -228,6 +231,9 @@ fn route_verdict(board: &Board, start: usize, run: &Run) -> Verdict {
             Verdict::course(Reason::StuckOnTrampoline, Some(piece), board)
         }
         Some(Stop::NotModelled { kind }) => model(Reason::NotModelled, kind.clone()),
+        Some(Stop::RestBeforeFinish {
+            kind: TileKind::Cannon,
+        }) => Verdict::course(Reason::CannonFired, Some(piece), board),
         Some(Stop::RestBeforeFinish { kind }) => model(Reason::RestBeforeFinish, kind.clone()),
         Some(Stop::HeightMismatch { .. }) => model(Reason::HeightMismatch, own),
         Some(Stop::TooSlow { .. }) => model(Reason::TooSlow, own),

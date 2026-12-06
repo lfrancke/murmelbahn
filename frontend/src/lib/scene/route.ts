@@ -51,6 +51,8 @@ export function courseReason(v: Verdict | undefined, lang: Lang = 'en'): string 
       return m.marblesCollide;
     case 'StuckOnTrampoline':
       return m.stuckOnTrampoline(piece);
+    case 'CannonFired':
+      return m.cannonFired;
     default:
       return null;
   }

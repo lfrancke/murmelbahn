@@ -134,6 +134,8 @@ const en = {
     marblesCollide: 'Two marbles run into each other and stop. The app stops them too.',
     stuckOnTrampoline: (piece: string) =>
       `The marble is too slow to climb on, rolls back onto the ${piece} and stays there. It does in the app too.`,
+    cannonFired:
+      'A marble reaches a Gauss cannon that has already fired. The app reloads it by itself, a real one fires only once.',
     endless:
       'In our simulation the marble goes round and round: a battery lift carries it back up.',
     oneFinishes: 'The marble reaches the finish in our simulation.',
@@ -588,6 +590,8 @@ const de: Messages = {
     marblesCollide: 'Zwei Kugeln stoßen zusammen und bleiben stehen. In der App ebenso.',
     stuckOnTrampoline: (piece) =>
       `Die Kugel schafft den Anstieg nicht, rollt zurück auf den Baustein „${piece}“ und bleibt dort liegen. In der App ebenso.`,
+    cannonFired:
+      'Eine Kugel erreicht eine Gauß-Kanone, die schon geschossen hat. Die App lädt sie von selbst nach, eine echte schießt nur einmal.',
     endless:
       'In unserer Simulation läuft die Kugel endlos im Kreis: ein Batterie-Lift bringt sie immer wieder nach oben.',
     oneFinishes: 'In unserer Simulation erreicht die Kugel das Ziel.',

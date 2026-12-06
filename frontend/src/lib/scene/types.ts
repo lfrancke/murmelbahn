@@ -155,6 +155,7 @@ export interface Verdict {
     | 'NothingBelow'
     | 'Collision'
     | 'StuckOnTrampoline'
+    | 'CannonFired'
     | 'NotModelled'
     | 'HeightMismatch'
     | 'TooSlow'
