@@ -47,6 +47,52 @@ fn bigrams(c: &GeneratedCourse) -> HashSet<String> {
         .collect()
 }
 
+/// Footprint of a course: (base plates with a tile, occupied cells, tiles per
+/// occupied cell, share of cells holding several tiles, share of tiles on
+/// clear layers, share of base plates' cells with a tile or rail crossing).
+type Footprint = (usize, usize, f64, f64, f64, f64);
+
+fn footprint(c: &GeneratedCourse) -> Footprint {
+    let p = &c.plan;
+    let centre = |q: (i32, i32)| (q.0 + 2, q.1 - 3);
+    let dist = |a: (i32, i32), b: (i32, i32)| {
+        let (dq, dr) = (a.0 - b.0, a.1 - b.1);
+        (dq.abs() + dr.abs() + (dq + dr).abs()) / 2
+    };
+    let mut cells: HashMap<(i32, i32), usize> = HashMap::new();
+    for t in &p.tiles {
+        *cells.entry(t.cell).or_insert(0) += 1;
+    }
+    let plates: HashSet<(i32, i32)> = cells
+        .keys()
+        .filter_map(|c| {
+            p.plates
+                .iter()
+                .copied()
+                .min_by_key(|q| (dist(centre(*q), *c), *q))
+        })
+        .collect();
+    let stacked = cells.values().filter(|n| **n > 1).count();
+    let on_layer = p.tiles.iter().filter(|t| t.layer.is_some()).count();
+    let n = p.tiles.len().max(1) as f64;
+    let mut covered: HashSet<(i32, i32)> = cells.keys().copied().collect();
+    for r in &p.rails {
+        let (a, b) = (r.from.0, r.to.0);
+        let steps = dist(a, b).max(1);
+        for i in 1..steps {
+            covered.insert((a.0 + (b.0 - a.0) * i / steps, a.1 + (b.1 - a.1) * i / steps));
+        }
+    }
+    (
+        plates.len(),
+        cells.len(),
+        n / cells.len().max(1) as f64,
+        stacked as f64 / cells.len().max(1) as f64,
+        on_layer as f64 / n,
+        covered.len() as f64 / (27 * plates.len().max(1)) as f64,
+    )
+}
+
 /// Share of a course's kind trigrams that repeat an earlier one.
 fn repeats(c: &GeneratedCourse) -> f64 {
     let kinds: Vec<String> = c
@@ -78,9 +124,11 @@ fn main() {
     let mut repo = SetRepo::new();
     repo.read_directory(root.join("data/sets")).unwrap();
     println!(
-        "| stock | size | engine | ok | tiles median | tiles max | pieces median | ms median | ms p95 | top median | layers | kinds | rail links | trigram repeats | pairwise distance | top-3 distance |"
+        "| stock | size | engine | ok | tiles median | tiles max | pieces median | ms median | ms p95 | top median | layers | kinds | rail links | trigram repeats | pairwise distance | top-3 distance | plates | cells | tiles/cell | stacked | on layer | plate fill | marbles |"
     );
-    println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    println!(
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
+    );
     for stock_name in stocks.split(',') {
         let inventory = Inventory {
             sets: stock_name.split('+').map(|s| (s.to_string(), 1)).collect(),
@@ -167,8 +215,13 @@ fn main() {
                     }
                 }
                 let distance = if pairs > 0 { sum / pairs as f64 } else { 0.0 };
+                let prints: Vec<_> = best.iter().map(footprint).collect();
+                let fmean = |f: &dyn Fn(&Footprint) -> f64| {
+                    prints.iter().map(f).sum::<f64>() / prints.len().max(1) as f64
+                };
+                let marbles = mean(&|c| c.marbles.len() as f64);
                 println!(
-                    "| {stock_name} | {size} | v{engine} | {}/{seeds} | {} | {} | {} | {:.0} | {:.0} | {} | {layers:.1} | {kinds:.1} | {rail_links:.2} | {trigram:.2} | {distance:.2} | {:.2} |",
+                    "| {stock_name} | {size} | v{engine} | {}/{seeds} | {} | {} | {} | {:.0} | {:.0} | {} | {layers:.1} | {kinds:.1} | {rail_links:.2} | {trigram:.2} | {distance:.2} | {:.2} | {:.1} | {:.0} | {:.2} | {:.2} | {:.2} | {:.2} | {marbles:.1} |",
                     tiles.len(),
                     med(&tiles),
                     tiles.last().copied().unwrap_or(0),
@@ -177,6 +230,12 @@ fn main() {
                     times[(times.len() * 95 / 100).min(times.len() - 1)],
                     med(&tops),
                     within.iter().sum::<f64>() / within.len().max(1) as f64,
+                    fmean(&|f| f.0 as f64),
+                    fmean(&|f| f.1 as f64),
+                    fmean(&|f| f.2),
+                    fmean(&|f| f.3),
+                    fmean(&|f| f.4),
+                    fmean(&|f| f.5),
                 );
             }
         }
