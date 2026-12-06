@@ -393,6 +393,17 @@ struct Prepared {
     requested_version: Option<u32>,
 }
 
+impl Prepared {
+    /// The answer differs by `requested_version` (the older-generator notice)
+    /// and the app file, so both are part of the key.
+    fn cache_key(&self, include_app_file: bool) -> String {
+        format!(
+            "{}|{include_app_file}|{:?}",
+            self.canonical_json, self.requested_version
+        )
+    }
+}
+
 fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError> {
     let inv = &params.inventory;
     if inv.sets.len() > MAX_SETS || params.required.len() > MAX_REQUIRED {
@@ -668,7 +679,7 @@ pub async fn generate(
         Err(e) => return e.into_response(),
     };
     let include_app_file = app_file_enabled();
-    let cache_key = format!("{}|{include_app_file}", prepared.canonical_json);
+    let cache_key = prepared.cache_key(include_app_file);
     let limits = &state.generate_limits;
     // The same parameters always give the same courses, so a cached answer is
     // exact and costs neither work nor a rate-limit token.
@@ -843,6 +854,19 @@ mod tests {
         old.v = Some(GENERATOR_VERSION + 1);
         let prepared = prepare(&old, &sets()).expect("valid request");
         assert_eq!(prepared.requested_version, Some(GENERATOR_VERSION + 1));
+    }
+
+    #[test]
+    fn an_old_permalink_does_not_share_a_cached_answer_with_a_fresh_one() {
+        let mut fresh = params(&[("starter", 1)], &[], 5, Size::Small);
+        fresh.engine = Some(5);
+        let fresh = prepare(&fresh, &sets()).expect("valid request");
+        let mut old = params(&[("starter", 1)], &[], 5, Size::Small);
+        old.engine = Some(5);
+        old.v = Some(GENERATOR_VERSION + 1);
+        let old = prepare(&old, &sets()).expect("valid request");
+        assert_eq!(fresh.canonical_json, old.canonical_json);
+        assert_ne!(fresh.cache_key(false), old.cache_key(false));
     }
 
     #[test]
