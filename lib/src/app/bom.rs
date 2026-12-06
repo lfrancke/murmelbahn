@@ -95,7 +95,13 @@ impl BillOfMaterials {
 // TODO: Use world positions everywhere?
 impl From<Course> for BillOfMaterials {
     fn from(value: Course) -> Self {
-        let context = walk(&value);
+        BillOfMaterials::from(&value)
+    }
+}
+
+impl From<&Course> for BillOfMaterials {
+    fn from(value: &Course) -> Self {
+        let context = walk(value);
         BillOfMaterials {
             layers: context.layers,
             tiles: context.tiles,
