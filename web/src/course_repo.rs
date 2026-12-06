@@ -13,9 +13,10 @@ use serde::Serialize;
 use snafu::{ResultExt, Snafu};
 use sqlx::{Pool, Postgres};
 use std::collections::HashMap;
-use tracing::{debug, info};
+use std::sync::Arc;
+use tracing::{debug, info, warn};
 
-use crate::download_guard::DownloadGuard;
+use crate::download_guard::{DownloadGuard, FAILURE_TTL};
 
 #[derive(Debug, Snafu)]
 pub enum Error {
@@ -28,14 +29,23 @@ pub enum Error {
     IndexTask { source: tokio::task::JoinError },
     #[snafu(display("Too many lookups of unknown courses, retry in {retry_after} s"))]
     RateLimited { retry_after: u64 },
+    #[snafu(display("Downloading the course failed recently, retry in {retry_after} s"))]
+    DownloadUnavailable { retry_after: u64 },
 }
 
 pub struct CourseRepo {
     db: Pool<Postgres>,
-    /// When the last request to the Ravensburger API started.
-    last_download: tokio::sync::Mutex<Option<Instant>>,
+    /// When the next request to the Ravensburger API may start.
+    next_download: std::sync::Mutex<Instant>,
+    /// One lock per code being downloaded, so parallel requests for the same
+    /// code wait for the first one's result instead of downloading again,
+    /// while other codes go ahead.
+    in_flight: std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     guard: DownloadGuard,
 }
+
+/// Longest course code looked up in the database at all.
+const MAX_CODE_LEN: usize = 64;
 
 /// Least time between two requests to the Ravensburger API.
 const DOWNLOAD_INTERVAL: Duration = Duration::from_secs(1);
@@ -44,7 +54,8 @@ impl CourseRepo {
     pub fn new(db: Pool<Postgres>) -> CourseRepo {
         CourseRepo {
             db,
-            last_download: tokio::sync::Mutex::new(None),
+            next_download: std::sync::Mutex::new(Instant::now()),
+            in_flight: std::sync::Mutex::new(HashMap::new()),
             guard: DownloadGuard::default(),
         }
     }
@@ -62,49 +73,78 @@ impl CourseRepo {
         course_code: &CourseCode,
         client: &str,
     ) -> Result<Option<Vec<u8>>, Error> {
-        if !course_code.is_plausible() {
+        if course_code.len() > MAX_CODE_LEN {
             return Ok(None);
         }
         info!("Request for course: {}", course_code);
 
-        let course = self.course_from_db(course_code).await?;
+        if let Some(course) = self.course_from_db(course_code).await? {
+            debug!("Serving {} from cache", course_code);
+            counter!("murmelbahn.course.cache.hit").increment(1);
+            return Ok(Some(course));
+        }
+        // Only codes that can be share codes are worth asking Ravensburger
+        // about, and labels of generated courses never are.
+        if !course_code.is_plausible() || course_code.is_generated_label() {
+            return Ok(None);
+        }
 
-        match course {
-            None => {
-                // A course page asks for the same code several times at once.
-                // Holding the download slot from here and looking again makes
-                // the later requests find the first one's result instead of
-                // spending more tokens and downloading the course again.
-                let mut slot = self.last_download.lock().await;
-                if let Some(course) = self.course_from_db(course_code).await? {
-                    return Ok(Some(course));
-                }
-                let now = Instant::now();
-                if self.guard.is_known_miss(course_code.as_str(), now) {
-                    counter!("murmelbahn.course.downloads.known_miss").increment(1);
-                    return Ok(None);
-                }
-                if let Err(retry_after) = self.guard.allow(client, now) {
-                    counter!("murmelbahn.course.downloads.limited").increment(1);
-                    return RateLimitedSnafu { retry_after }.fail();
-                }
-                info!("{} not found in cache, downloading", course_code);
-                counter!("murmelbahn.course.cache.miss").increment(1);
+        // A course page asks for the same code several times at once. The
+        // later requests wait on the first one and then find its result.
+        let lock = self
+            .in_flight
+            .lock()
+            .expect("in-flight lock is not poisoned")
+            .entry(course_code.to_string())
+            .or_default()
+            .clone();
+        let _held = lock.lock().await;
+        let result = self.download_once(course_code, client).await;
+        self.in_flight
+            .lock()
+            .expect("in-flight lock is not poisoned")
+            .remove(course_code.as_str());
+        result
+    }
 
-                let course = self
-                    .download_and_cache_course(course_code, &mut slot)
-                    .await?;
-                if course.is_none() {
-                    self.guard
-                        .remember_miss(course_code.as_str(), Instant::now());
+    async fn download_once(
+        &self,
+        course_code: &CourseCode,
+        client: &str,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        if let Some(course) = self.course_from_db(course_code).await? {
+            return Ok(Some(course));
+        }
+        let now = Instant::now();
+        if self.guard.is_known_miss(course_code.as_str(), now) {
+            counter!("murmelbahn.course.downloads.known_miss").increment(1);
+            return Ok(None);
+        }
+        if let Some(retry_after) = self.guard.recent_failure(course_code.as_str(), now) {
+            return DownloadUnavailableSnafu { retry_after }.fail();
+        }
+        if let Err(retry_after) = self.guard.allow(client, now) {
+            counter!("murmelbahn.course.downloads.limited").increment(1);
+            return RateLimitedSnafu { retry_after }.fail();
+        }
+        info!("{} not found in cache, downloading", course_code);
+        counter!("murmelbahn.course.cache.miss").increment(1);
+
+        match self.download_and_cache_course(course_code).await {
+            Ok(None) => {
+                self.guard
+                    .remember_miss(course_code.as_str(), Instant::now());
+                Ok(None)
+            }
+            Err(Error::Download { .. }) => {
+                self.guard
+                    .remember_failure(course_code.as_str(), Instant::now());
+                DownloadUnavailableSnafu {
+                    retry_after: FAILURE_TTL.as_secs(),
                 }
-                Ok(course)
+                .fail()
             }
-            Some(course) => {
-                debug!("Serving {} from cache", course_code);
-                counter!("murmelbahn.course.cache.hit").increment(1);
-                Ok(Some(course))
-            }
+            other => other,
         }
     }
 
@@ -123,19 +163,23 @@ impl CourseRepo {
     }
 
     /// Downloads a course from the Ravensburger API and stores it. Returns
-    /// `None` when Ravensburger does not know the code. `last` is the held
-    /// download slot, so requests are spaced at least [`DOWNLOAD_INTERVAL`]
-    /// apart.
+    /// `None` when Ravensburger does not know the code. Requests start at
+    /// least [`DOWNLOAD_INTERVAL`] apart, without holding a lock while one
+    /// runs.
     async fn download_and_cache_course(
         &self,
         course_code: &CourseCode,
-        last: &mut Option<Instant>,
     ) -> Result<Option<Vec<u8>>, Error> {
-        if let Some(previous) = *last {
-            let wait = DOWNLOAD_INTERVAL.saturating_sub(previous.elapsed());
-            tokio::time::sleep(wait).await;
-        }
-        *last = Some(Instant::now());
+        let start = {
+            let mut next = self
+                .next_download
+                .lock()
+                .expect("download slot lock is not poisoned");
+            let start = (*next).max(Instant::now());
+            *next = start + DOWNLOAD_INTERVAL;
+            start
+        };
+        tokio::time::sleep_until(start.into()).await;
 
         let response = match murmelbahn_lib::app::download::download_course(course_code).await {
             Ok(Some(response)) => response,
@@ -282,15 +326,27 @@ pub struct LoadedIndex {
 impl LoadedIndex {
     /// Adds a stored course. Courses that do not parse, or whose parts do
     /// not map to physical pieces, are left out.
+    /// A course that cannot be read, or that makes the flow model panic, is
+    /// left out instead of failing the whole index.
     pub fn add(&mut self, code: &str, bytes: &[u8], added: Option<String>) {
-        match SavedCourse::from_bytes(bytes) {
-            Ok(course) => {
-                let facts = CourseFacts::of(&course, added);
-                if self.index.add(code, course) {
-                    self.facts.insert(code.to_string(), facts);
-                }
+        let course = match SavedCourse::from_bytes(bytes) {
+            Ok(course) => course,
+            Err(e) => {
+                info!("Skipping course '{code}' in the parts index: {e}");
+                return;
             }
-            Err(e) => info!("Skipping course '{code}' in the parts index: {e}"),
+        };
+        let facts = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            CourseFacts::of(&course, added)
+        })) {
+            Ok(facts) => facts,
+            Err(_) => {
+                warn!("Skipping course '{code}' in the parts index: the flow model panicked");
+                return;
+            }
+        };
+        if self.index.add(code, course) {
+            self.facts.insert(code.to_string(), facts);
         }
     }
 }

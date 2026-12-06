@@ -66,6 +66,29 @@ impl IntoResponse for Error {
             )
                 .into_response();
         }
+        if let Error::CourseRepo {
+            source: crate::course_repo::Error::DownloadUnavailable { retry_after },
+        } = &self
+        {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                [(header::RETRY_AFTER, retry_after.to_string())],
+                "The GraviTrax server could not be reached, please try again shortly",
+            )
+                .into_response();
+        }
+        if let Error::DeserializationFailed {
+            course_code,
+            source,
+        } = &self
+        {
+            tracing::warn!("Course [{course_code}] cannot be read: {source}");
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("Course [{course_code}] is damaged and cannot be shown"),
+            )
+                .into_response();
+        }
         if let CourseNotFound { course_code } = &self {
             return (
                 StatusCode::NOT_FOUND,
@@ -162,20 +185,6 @@ pub async fn course_scene(
     headers: HeaderMap,
 ) -> Result<Response, Error> {
     counter!("murmelbahn.scene.requests").increment(1);
-    // The bytes behind a course code never change, so a response only goes
-    // stale when the scene format or the piece data changes. Browsers
-    // revalidate every time and get 304 while both are the same.
-    let etag = format!(
-        "\"scene-v{}-r2-{:x}\"",
-        murmelbahn_lib::app::scene::SCENE_VERSION,
-        Catalogue::fingerprint()
-    );
-    if headers
-        .get(header::IF_NONE_MATCH)
-        .is_some_and(|v| v.as_bytes() == etag.as_bytes())
-    {
-        return Ok((StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response());
-    }
     let course_code = CourseCode::new(course);
     let Some(course_bytes) = state
         .course_repo
@@ -201,20 +210,41 @@ pub async fn course_scene(
         .into_iter()
         .map(|(start, run)| Marble { start, run })
         .collect();
+    let body = serde_json::to_vec(&SceneResponse {
+        code: course_code.to_string(),
+        title: course.meta_data().title.clone(),
+        scene,
+        marbles,
+        verdict,
+    })
+    .expect("the scene serialises");
+    // The tag hashes the whole answer, so any change to the scene, the piece
+    // data or the flow model's routes and verdict gives a new one. Browsers
+    // revalidate every time and get 304 while it is the same.
+    let etag = scene_etag(&body);
+    let cache = [
+        (header::CACHE_CONTROL, "public, no-cache".to_string()),
+        (header::ETAG, etag.clone()),
+    ];
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .is_some_and(|v| v.as_bytes() == etag.as_bytes())
+    {
+        return Ok((StatusCode::NOT_MODIFIED, cache).into_response());
+    }
     Ok((
-        [
-            (header::CACHE_CONTROL, "public, no-cache".to_string()),
-            (header::ETAG, etag),
-        ],
-        Json(SceneResponse {
-            code: course_code.to_string(),
-            title: course.meta_data().title.clone(),
-            scene,
-            marbles,
-            verdict,
-        }),
+        cache,
+        [(header::CONTENT_TYPE, "application/json".to_string())],
+        body,
     )
         .into_response())
+}
+
+fn scene_etag(body: &[u8]) -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    body.hash(&mut hasher);
+    format!("\"scene-{:x}\"", hasher.finish())
 }
 
 /// Dumps a course in JSON format
@@ -262,4 +292,35 @@ pub async fn course_raw_download(
     };
 
     Ok(course_bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_scene_tag_follows_the_answer() {
+        assert_eq!(scene_etag(b"{\"a\":1}"), scene_etag(b"{\"a\":1}"));
+        assert_ne!(scene_etag(b"{\"a\":1}"), scene_etag(b"{\"a\":2}"));
+    }
+
+    #[test]
+    fn a_damaged_course_is_unprocessable_and_a_failed_download_unavailable() {
+        let damaged = Error::DeserializationFailed {
+            course_code: CourseCode::new("ABCDEFGHIJ".into()),
+            source: murmelbahn_lib::app::course::Error::ImplausibleError {
+                reason: "too high".into(),
+            },
+        };
+        assert_eq!(
+            damaged.into_response().status(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        let down = Error::CourseRepo {
+            source: crate::course_repo::Error::DownloadUnavailable { retry_after: 30 },
+        };
+        let response = down.into_response();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(response.headers()[header::RETRY_AFTER], "30");
+    }
 }

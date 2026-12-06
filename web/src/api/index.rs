@@ -9,7 +9,8 @@ use murmelbahn_lib::physical::Element;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tracing::warn;
 
 /// Bumped when the shape of the index response changes.
@@ -80,14 +81,33 @@ impl ServedIndex {
     }
 }
 
+/// How long after a failed load requests answer 503 without loading again,
+/// so a broken database or course does not reload everything per page view.
+const RETRY_AFTER_FAILURE: Duration = Duration::from_secs(60);
+
+static LAST_FAILURE: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn recently_failed(now: Instant) -> bool {
+    LAST_FAILURE
+        .lock()
+        .expect("failure lock is not poisoned")
+        .is_some_and(|at| now.saturating_duration_since(at) < RETRY_AFTER_FAILURE)
+}
+
 /// Loads the parts index from the database unless it is loaded already.
 pub async fn ensure_index(state: &Arc<AppState>) -> bool {
     if state.course_index.read().await.is_some() {
         return true;
     }
+    if recently_failed(Instant::now()) {
+        return false;
+    }
     let mut guard = state.course_index.write().await;
     if guard.is_some() {
         return true;
+    }
+    if recently_failed(Instant::now()) {
+        return false;
     }
     match state.course_repo.load_index().await {
         Ok(index) => {
@@ -96,6 +116,7 @@ pub async fn ensure_index(state: &Arc<AppState>) -> bool {
         }
         Err(e) => {
             warn!("Could not load the parts index: {e}");
+            *LAST_FAILURE.lock().expect("failure lock is not poisoned") = Some(Instant::now());
             false
         }
     }
@@ -142,6 +163,15 @@ pub async fn course_index(State(state): State<Arc<AppState>>, headers: HeaderMap
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_load_is_not_retried_for_a_minute() {
+        let now = Instant::now();
+        *LAST_FAILURE.lock().unwrap() = Some(now);
+        assert!(recently_failed(now + Duration::from_secs(59)));
+        assert!(!recently_failed(now + RETRY_AFTER_FAILURE));
+        *LAST_FAILURE.lock().unwrap() = None;
+    }
 
     #[test]
     fn the_same_courses_give_the_same_etag() {

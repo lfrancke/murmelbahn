@@ -11,6 +11,10 @@ use std::time::{Duration, Instant};
 const DOWNLOADS_PER_MINUTE: f64 = 10.0;
 /// How long a code Ravensburger does not know is answered without asking again.
 const MISS_TTL: Duration = Duration::from_secs(60 * 60);
+/// How long a failed download (network error, timeout, server error) is
+/// answered without asking again, so parallel requests for one page and
+/// reloads do not each wait for Ravensburger.
+pub const FAILURE_TTL: Duration = Duration::from_secs(30);
 /// Most remembered misses; the oldest are forgotten first.
 const MAX_MISSES: usize = 10_000;
 /// Most tracked clients; idle ones are forgotten first.
@@ -31,6 +35,7 @@ pub fn client_key(headers: &HeaderMap) -> String {
 pub struct DownloadGuard {
     buckets: Mutex<HashMap<String, (f64, Instant)>>,
     misses: Mutex<HashMap<String, Instant>>,
+    failures: Mutex<HashMap<String, Instant>>,
 }
 
 impl DownloadGuard {
@@ -58,28 +63,49 @@ impl DownloadGuard {
 
     /// Whether Ravensburger recently said it does not know `code`.
     pub fn is_known_miss(&self, code: &str, now: Instant) -> bool {
-        let misses = self.misses.lock().expect("miss lock is not poisoned");
-        misses
-            .get(code)
-            .is_some_and(|at| now.saturating_duration_since(*at) < MISS_TTL)
+        recent(&self.misses, code, now, MISS_TTL)
     }
 
     pub fn remember_miss(&self, code: &str, now: Instant) {
-        let mut misses = self.misses.lock().expect("miss lock is not poisoned");
-        if misses.len() >= MAX_MISSES {
-            misses.retain(|_, at| now.saturating_duration_since(*at) < MISS_TTL);
-            if misses.len() >= MAX_MISSES {
-                if let Some(oldest) = misses
-                    .iter()
-                    .min_by_key(|(_, at)| **at)
-                    .map(|(k, _)| k.clone())
-                {
-                    misses.remove(&oldest);
-                }
+        remember(&self.misses, code, now, MISS_TTL);
+    }
+
+    /// Seconds until a download of `code` may be tried again, when the last
+    /// try failed less than [`FAILURE_TTL`] ago.
+    pub fn recent_failure(&self, code: &str, now: Instant) -> Option<u64> {
+        let failures = self.failures.lock().expect("failure lock is not poisoned");
+        failures.get(code).and_then(|at| {
+            let left = FAILURE_TTL.saturating_sub(now.saturating_duration_since(*at));
+            (!left.is_zero()).then(|| left.as_secs().max(1))
+        })
+    }
+
+    pub fn remember_failure(&self, code: &str, now: Instant) {
+        remember(&self.failures, code, now, FAILURE_TTL);
+    }
+}
+
+fn recent(map: &Mutex<HashMap<String, Instant>>, code: &str, now: Instant, ttl: Duration) -> bool {
+    let map = map.lock().expect("lock is not poisoned");
+    map.get(code)
+        .is_some_and(|at| now.saturating_duration_since(*at) < ttl)
+}
+
+fn remember(map: &Mutex<HashMap<String, Instant>>, code: &str, now: Instant, ttl: Duration) {
+    let mut map = map.lock().expect("lock is not poisoned");
+    if map.len() >= MAX_MISSES {
+        map.retain(|_, at| now.saturating_duration_since(*at) < ttl);
+        if map.len() >= MAX_MISSES {
+            if let Some(oldest) = map
+                .iter()
+                .min_by_key(|(_, at)| **at)
+                .map(|(k, _)| k.clone())
+            {
+                map.remove(&oldest);
             }
         }
-        misses.insert(code.to_string(), now);
     }
+    map.insert(code.to_string(), now);
 }
 
 #[cfg(test)]
@@ -123,6 +149,23 @@ mod tests {
             );
         }
         assert!(guard.misses.lock().unwrap().len() <= MAX_MISSES);
+    }
+
+    #[test]
+    fn failures_are_remembered_briefly() {
+        let guard = DownloadGuard::default();
+        let now = Instant::now();
+        assert_eq!(guard.recent_failure("ABCDEFGHIJ", now), None);
+        guard.remember_failure("ABCDEFGHIJ", now);
+        assert_eq!(
+            guard.recent_failure("ABCDEFGHIJ", now + Duration::from_secs(10)),
+            Some(20)
+        );
+        assert_eq!(guard.recent_failure("ABCDEFGHIJ", now + FAILURE_TTL), None);
+        assert!(
+            !guard.is_known_miss("ABCDEFGHIJ", now),
+            "a failure is not a miss"
+        );
     }
 
     #[test]

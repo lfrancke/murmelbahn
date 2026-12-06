@@ -14,6 +14,18 @@ impl CourseCode {
     pub fn is_plausible(&self) -> bool {
         (6..=16).contains(&self.0.len()) && self.0.bytes().all(|b| b.is_ascii_alphanumeric())
     }
+
+    /// Whether the code has the shape of a generated course's label: "MB",
+    /// eight characters of a hash in a base32 alphabet without look-alikes,
+    /// and the suggestion number 1 to 3. Ravensburger never knows these.
+    pub fn is_generated_label(&self) -> bool {
+        const ALPHABET: &[u8] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+        let b = self.0.as_bytes();
+        b.len() == 11
+            && b.starts_with(b"MB")
+            && b[2..10].iter().all(|c| ALPHABET.contains(c))
+            && (b'1'..=b'3').contains(&b[10])
+    }
 }
 
 #[cfg(test)]
@@ -27,5 +39,15 @@ mod tests {
         assert!(!CourseCode::new("../x".into()).is_plausible());
         assert!(!CourseCode::new("ABC".into()).is_plausible());
         assert!(!CourseCode::new("Q6WRN7X9OU?x=1".into()).is_plausible());
+    }
+
+    #[test]
+    fn generated_labels_are_recognised() {
+        assert!(CourseCode::new("MBABCDEFGH1".into()).is_generated_label());
+        assert!(CourseCode::new("mb23456789".to_string() + "3").is_generated_label());
+        assert!(!CourseCode::new("MBABCDEFGH4".into()).is_generated_label());
+        assert!(!CourseCode::new("MBABCDEFG1".into()).is_generated_label());
+        assert!(!CourseCode::new("MBABCDEFGI1".into()).is_generated_label());
+        assert!(!CourseCode::new("Q6WRN7X9OU".into()).is_generated_label());
     }
 }
