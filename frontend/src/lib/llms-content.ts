@@ -10,8 +10,12 @@ export function buildLlmsTxt(origin: string): string {
 ## Pages
 
 - [Home and course lookup](${origin}/)
-- [What can I build?](${origin}/build): enter the sets you own to find buildable tracks.
+- [Courses](${origin}/courses): every saved course, with filters by size, plates, pieces and your boxes.
+- [What can I build?](${origin}/build): enter the sets you own to find the courses you can build.
+- [Generate](${origin}/generate): new courses from the sets you own, checked in a marble simulation.
+- [Pieces](${origin}/pieces): every piece and the courses that use it.
 - [Sets](${origin}/sets): every set and its pieces.
+- [Statistics](${origin}/stats)
 - [About](${origin}/about)
 
 ## API
@@ -21,6 +25,7 @@ A course is identified by its app code. For a code CODE:
 - ${origin}/api/course/CODE/bom : bill of materials as JSON.
 - ${origin}/api/course/CODE/bom?format=csv : bill of materials as GraviSheet CSV.
 - ${origin}/api/course/CODE/dump : the full parsed course as JSON.
+- ${origin}/api/course/CODE/scene : the course as placed 3D pieces, with the simulated marble runs.
 - ${origin}/api/set/list : every known set and its contents.
 `;
 }

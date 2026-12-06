@@ -244,7 +244,7 @@ console.log('German');
     const lang = await page.evaluate(() => document.documentElement.lang);
     check('home de: html lang is de', lang === 'de', lang);
     const h1 = await text(page, 'h1');
-    check('home de: German headline', /Jede gespeicherte Bahn/.test(h1), h1);
+    check('home de: German headline', /GraviTrax-Bahn nachschlagen/.test(h1), h1);
     const nav = await text(page, 'header nav');
     check('home de: German navigation', /Was kann ich bauen\?/.test(nav), nav.slice(0, 120));
   });

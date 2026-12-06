@@ -36,12 +36,12 @@ const en = {
     previous: 'Previous'
   },
   home: {
-    title: 'Every saved course, on your table.',
-    lead: 'Type in a course code from the GraviTrax app. You get the course in 3D with the marble rolling, every piece you need, and building instructions step by step.',
+    title: 'Look up a GraviTrax course',
+    lead: 'Enter a course code from the GraviTrax app to see the course in 3D, with its parts list and building instructions.',
     codeLabel: 'Course code',
     show: 'Show course',
     savedLink: (n: number) => `Browse all ${n} saved courses`,
-    caption: 'Built from the saved course. Drag to move it.',
+    caption: 'Drawn from the course file. Drag to move it.',
     pathsLabel: 'What you can do here',
     path1Title: 'Count your boxes',
     path1Text: 'See which saved courses you can build now, and which are a few pieces short.',
@@ -49,7 +49,7 @@ const en = {
     path2Text: 'Plates first, then each piece in order, with the stackers it stands on.',
     path3Title: 'Browse the courses',
     path3Text:
-      'Filter every saved course by size, plates and pieces, and find the ones your boxes build.',
+      'Filter every saved course by size, plates and pieces, and find the ones you can build with your boxes.',
     path4Title: 'Find a piece',
     path4Text: 'Pick a piece, say a Scoop or a Cannon, and see every course that uses it.'
   },
@@ -113,8 +113,7 @@ const en = {
     railEnd: 'A rail ends where no piece takes the marble.',
     fall: 'The marble falls through a piece with nothing below it.',
     loop: 'The marble goes round in a loop.',
-    notModelled: (piece: string) =>
-      `The marble reaches the ${piece}, which this site does not model yet.`,
+    notModelled: (piece: string) => `The marble reaches the ${piece}, which is not modelled.`,
     nothingAttached: 'The marble leaves a piece where nothing is attached.',
     heightMismatch: 'The next piece sits at a height the marble cannot roll into.',
     tooSlow: 'The marble runs out of speed before it gets to the next piece.',
@@ -137,14 +136,14 @@ const en = {
     cannonFired:
       'A marble reaches a Gauss cannon that has already fired. The app reloads it by itself, a real one fires only once.',
     endless:
-      'In our simulation the marble goes round and round: a battery lift carries it back up.',
+      'In our simulation the marble runs in an endless loop: a battery lift takes it back up.',
     oneFinishes: 'The marble reaches the finish in our simulation.',
     someFinish: (n: number, total: number) =>
       `${n} of ${total} marbles reach the finish in our simulation.`,
     allDoTheirJob: (total: number, finished: number, triggers: number) =>
-      `In our simulation all ${total} marbles do their job: ${finished} ${plural(finished, 'reaches', 'reach')} the finish, ${triggers} ${plural(triggers, 'sets', 'set')} other marbles free.`,
+      `In our simulation none of the ${total} marbles gets lost: ${finished} ${plural(finished, 'reaches', 'reach')} the finish, ${triggers} ${plural(triggers, 'releases', 'release')} other marbles.`,
     someFinishSomeRelease: (finished: number, triggers: number, total: number) =>
-      `Of ${total} marbles, ${finished} ${plural(finished, 'reaches', 'reach')} the finish and ${triggers} ${plural(triggers, 'sets', 'set')} other marbles free in our simulation.`,
+      `Of ${total} marbles, ${finished} ${plural(finished, 'reaches', 'reach')} the finish and ${triggers} ${plural(triggers, 'releases', 'release')} other marbles in our simulation.`,
     restsIn: (piece: string) =>
       `In our simulation the marble rolls to the ${piece} and stops there.`,
     lost: (reason: string) => `Our simulation loses the marble before the finish: ${reason}`,
@@ -152,9 +151,9 @@ const en = {
     releasedByUnknown: 'Released by the piece it waited in,',
     marbleN: (n: number) => `Marble ${n}`,
     reachesFinish: 'reaches the finish',
-    setsFree: (piece: string) => `drops into the ${piece} and sets marbles free`,
+    setsFree: (piece: string) => `drops into the ${piece} and releases its marbles`,
     comesToRest: (piece: string) => `comes to rest in the ${piece}`,
-    goesRound: 'goes round and round, carried back up by a battery lift',
+    goesRound: 'runs in an endless loop, a battery lift takes it back up',
     losesHere: (reason: string) => `our simulation loses this marble here: ${reason}`,
     losesAt: (piece: string) => `our simulation loses this marble at the ${piece}`,
     doesNotMove: 'does not move',
@@ -268,7 +267,7 @@ const en = {
     pageTitle: (name: string) => `Courses with the ${name}`
   },
   stats: {
-    title: 'What the saved courses are made of',
+    title: 'Pieces and sizes of the saved courses',
     summary: (total: number, median: number) =>
       `${total} saved courses. A typical course has ${median} pieces.`,
     popular: 'Pieces in the most courses',
@@ -280,10 +279,10 @@ const en = {
     title: 'About this site',
     builtBy: 'Built by',
     notAffiliated:
-      'It is in no way affiliated with Ravensburger. Please do not contact them about this site.',
+      'It is not affiliated with Ravensburger. Please do not contact Ravensburger about it.',
     openSource: 'open source',
     itIs: 'It is',
-    issue: 'Found a bug or want a feature? Open an issue on GitHub.',
+    issue: 'Bugs and ideas go into the issues on GitHub.',
     see: 'See the',
     changelog: 'Changelog',
     whatsNew: 'for what is new.',
@@ -327,7 +326,7 @@ const en = {
     almost: 'A few pieces short',
     nextBox: 'Next box',
     nothingYet:
-      'Nothing yet. Have a look at the courses a few pieces short, or which box opens up the most.',
+      'None yet. Check the courses a few pieces short, or the box that would add the most courses.',
     uses: (n: number, sub: string, m: number, part: string) =>
       `Uses ${n}× ${sub} in place of ${m}× ${part}`,
     noneShort: (n: number) => `No course is up to ${n} pieces short.`,
@@ -336,11 +335,11 @@ const en = {
     gained: (n: number) => `${n} more ${plural(n, 'course', 'courses')} buildable`,
     extraCopy: ', as an extra copy',
     description:
-      'Tell us which GraviTrax boxes you own and see every saved course you can build, and which ones are only a few pieces away.'
+      'Enter the GraviTrax boxes you own to see which saved courses you can build and which are a few pieces short.'
   },
   generate: {
     title: 'A new course from your boxes',
-    lead: 'Pick a size and the pieces you want in it. Every suggestion is checked in our simulation: the parts are in your boxes, no rail runs through a piece, and every marble reaches the finish.',
+    lead: 'Pick a size and the pieces you want in it. Every suggestion is checked in our simulation: the parts are in your boxes, no rail runs through a piece, and no marble gets lost.',
     noscript:
       'Generating uses the boxes you counted on What can I build?, which this browser keeps for you. That needs JavaScript.',
     noBoxes: 'You have not counted any boxes yet.',
@@ -370,7 +369,7 @@ const en = {
     olderVersion:
       'This link was made with an older version of the generator, so it now shows different courses.',
     truncated:
-      'The server was busy and stopped early, so this link may show other courses next time.',
+      'The generator ran out of time and stopped early. This link may show different courses next time.',
     noCourse:
       'No course passed the checks with these boxes and pieces. Try a smaller size, fewer required pieces, or add a box.',
     suggestions: 'Suggestions',
@@ -383,7 +382,7 @@ const en = {
     download: 'Download for the GraviTrax app',
     buildTitle: 'Build it step by step',
     parts: 'Parts',
-    cannotPlace: (piece: string) => `The generator cannot place the ${piece} yet.`,
+    cannotPlace: (piece: string) => `The generator cannot place the ${piece}.`,
     notInStock: (piece: string) => `Your boxes have no ${piece} to spare.`,
     timedOut: 'Generating took too long. Try a smaller course.',
     busy: 'The generator is busy. Try again in a few seconds.',
@@ -395,7 +394,7 @@ const en = {
       'Generate a new GraviTrax course from the boxes you own, checked in our simulation, with building instructions.'
   },
   courses: {
-    title: 'Every saved course',
+    title: 'All saved courses',
     lead: (n: number) =>
       `${n} courses. Narrow them down by size, plates and pieces, or show only the ones your boxes can build.`,
     filters: 'Filters',
@@ -437,7 +436,7 @@ const en = {
     pageOf: (n: number, total: number) => `Page ${n} of ${total}`,
     simComplete: 'Runs to the end in our simulation',
     simPartly: 'Partly runs in our simulation',
-    simNot: 'Our simulation cannot follow it yet',
+    simNot: 'Our simulation cannot follow it',
     simStopsAt: (piece: string) => `Our simulation stops at the ${piece}`,
     why: 'Why it does not run',
     whyAny: 'Any reason',
@@ -490,12 +489,12 @@ const de: Messages = {
     previous: 'Zurück'
   },
   home: {
-    title: 'Jede gespeicherte Bahn, auf deinem Tisch.',
-    lead: 'Gib den Code einer Bahn aus der GraviTrax-App ein. Du siehst die Bahn in 3D mit rollender Kugel, alle Teile, die du brauchst, und eine Bauanleitung Schritt für Schritt.',
+    title: 'GraviTrax-Bahn nachschlagen',
+    lead: 'Gib den Code einer Bahn aus der GraviTrax-App ein. Du bekommst die Bahn in 3D, die Teileliste und eine Bauanleitung.',
     codeLabel: 'Bahn-Code',
     show: 'Bahn zeigen',
     savedLink: (n: number) => `Alle ${n} gespeicherten Bahnen ansehen`,
-    caption: 'Nachgebaut aus der gespeicherten Bahn. Zum Verschieben ziehen.',
+    caption: 'Aus der Bahndatei gezeichnet. Zum Verschieben ziehen.',
     pathsLabel: 'Was du hier tun kannst',
     path1Title: 'Zähl deine Kästen',
     path1Text:
@@ -503,9 +502,9 @@ const de: Messages = {
     path2Title: 'Schritt für Schritt bauen',
     path2Text:
       'Erst die Grundplatten, dann jedes Teil der Reihe nach, mit den Höhensteinen darunter.',
-    path3Title: 'Bahnen stöbern',
+    path3Title: 'Bahnen durchsehen',
     path3Text:
-      'Filtere alle gespeicherten Bahnen nach Größe, Grundplatten und Bauteilen und finde die, die deine Kästen bauen.',
+      'Filtere alle gespeicherten Bahnen nach Größe, Grundplatten und Bauteilen und finde die, die du mit deinen Kästen bauen kannst.',
     path4Title: 'Ein Teil suchen',
     path4Text: 'Wähle ein Teil und sieh jede gespeicherte Bahn, die es benutzt.'
   },
@@ -571,7 +570,7 @@ const de: Messages = {
     fall: 'Die Kugel fällt durch ein Bauteil, unter dem nichts steht.',
     loop: 'Die Kugel dreht sich im Kreis.',
     notModelled: (piece) =>
-      `Die Kugel erreicht den Baustein „${piece}“, den diese Seite noch nicht nachbildet.`,
+      `Die Kugel erreicht den Baustein „${piece}“, der nicht nachgebildet ist.`,
     nothingAttached: 'Die Kugel verlässt ein Bauteil, an dem nichts angeschlossen ist.',
     heightMismatch: 'Das nächste Bauteil liegt auf einer Höhe, in die die Kugel nicht rollen kann.',
     tooSlow: 'Die Kugel wird zu langsam, bevor sie das nächste Bauteil erreicht.',
@@ -597,9 +596,9 @@ const de: Messages = {
     oneFinishes: 'In unserer Simulation erreicht die Kugel das Ziel.',
     someFinish: (n, total) => `In unserer Simulation erreichen ${n} von ${total} Kugeln das Ziel.`,
     allDoTheirJob: (total, finished, triggers) =>
-      `In unserer Simulation erfüllen alle ${total} Kugeln ihren Zweck: ${finished} ${finished === 1 ? 'erreicht' : 'erreichen'} das Ziel, ${triggers} ${triggers === 1 ? 'setzt' : 'setzen'} andere Kugeln frei.`,
+      `In unserer Simulation geht keine der ${total} Kugeln verloren: ${finished} ${finished === 1 ? 'erreicht' : 'erreichen'} das Ziel, ${triggers} ${triggers === 1 ? 'löst' : 'lösen'} andere Kugeln aus.`,
     someFinishSomeRelease: (finished, triggers, total) =>
-      `Von ${total} Kugeln ${finished === 1 ? 'erreicht' : 'erreichen'} in unserer Simulation ${finished} das Ziel und ${triggers} ${triggers === 1 ? 'setzt' : 'setzen'} andere Kugeln frei.`,
+      `Von ${total} Kugeln ${finished === 1 ? 'erreicht' : 'erreichen'} in unserer Simulation ${finished} das Ziel und ${triggers} ${triggers === 1 ? 'löst' : 'lösen'} andere Kugeln aus.`,
     restsIn: (piece) =>
       `In unserer Simulation rollt die Kugel bis in den Baustein „${piece}“ und bleibt dort liegen.`,
     lost: (reason) => `Unsere Simulation verliert die Kugel vor dem Ziel: ${reason}`,
@@ -607,7 +606,7 @@ const de: Messages = {
     releasedByUnknown: 'Vom Bauteil freigegeben, in dem sie wartete:',
     marbleN: (n) => `Kugel ${n}`,
     reachesFinish: 'erreicht das Ziel',
-    setsFree: (piece) => `fällt in den Baustein „${piece}“ und gibt Kugeln frei`,
+    setsFree: (piece) => `fällt in den Baustein „${piece}“ und löst seine Kugeln aus`,
     comesToRest: (piece) => `bleibt im Baustein „${piece}“ liegen`,
     goesRound: 'läuft endlos im Kreis, ein Batterie-Lift bringt sie wieder nach oben',
     losesHere: (reason) => `unsere Simulation verliert diese Kugel hier: ${reason}`,
@@ -720,7 +719,7 @@ const de: Messages = {
     pageTitle: (name) => `Bahnen mit dem Baustein „${name}“`
   },
   stats: {
-    title: 'Woraus die gespeicherten Bahnen bestehen',
+    title: 'Bauteile und Größen der gespeicherten Bahnen',
     summary: (total: number, median: number) =>
       `${total} gespeicherte Bahnen. Eine typische Bahn hat ${median} Teile.`,
     popular: 'Bauteile in den meisten Bahnen',
@@ -736,7 +735,7 @@ const de: Messages = {
       'Die Seite hat nichts mit Ravensburger zu tun. Bitte wende dich wegen dieser Seite nicht an Ravensburger.',
     openSource: 'Open Source',
     itIs: 'Sie ist',
-    issue: 'Einen Fehler gefunden oder eine Idee? Leg ein Issue auf GitHub an.',
+    issue: 'Fehler und Ideen bitte als Issue auf GitHub.',
     see: 'Was neu ist, steht im',
     changelog: 'Changelog',
     whatsNew: '.',
@@ -780,7 +779,7 @@ const de: Messages = {
     almost: 'Wenige Teile fehlen',
     nextBox: 'Nächster Kasten',
     nothingYet:
-      'Noch nichts. Sieh dir die Bahnen an, bei denen wenige Teile fehlen, oder welcher Kasten am meisten bringt.',
+      'Noch keine. Sieh dir die Bahnen an, bei denen wenige Teile fehlen, oder welcher Kasten am meisten bringt.',
     uses: (n, sub, m, part) => `Nimmt ${n}× ${sub} statt ${m}× ${part}`,
     noneShort: (n) => `Bei keiner Bahn fehlen höchstens ${n} Teile.`,
     missing: 'Es fehlen:',
@@ -788,11 +787,11 @@ const de: Messages = {
     gained: (n) => `${n} ${plural(n, 'weitere Bahn', 'weitere Bahnen')} baubar`,
     extraCopy: ', als zweites Exemplar',
     description:
-      'Sag uns, welche GraviTrax-Kästen du hast, und sieh jede gespeicherte Bahn, die du bauen kannst, und welche nur wenige Teile entfernt sind.'
+      'Gib an, welche GraviTrax-Kästen du hast, und sieh, welche gespeicherten Bahnen du bauen kannst und wo nur wenige Teile fehlen.'
   },
   generate: {
     title: 'Eine neue Bahn aus deinen Kästen',
-    lead: 'Wähl eine Größe und die Teile, die drin sein sollen. Jeder Vorschlag ist in unserer Simulation geprüft: Die Teile sind in deinen Kästen, keine Schiene läuft durch ein Bauteil, und jede Kugel erreicht das Ziel.',
+    lead: 'Wähl eine Größe und die Teile, die drin sein sollen. Jeder Vorschlag ist in unserer Simulation geprüft: Die Teile sind in deinen Kästen, keine Schiene läuft durch ein Bauteil, und keine Kugel geht verloren.',
     noscript:
       'Zum Erzeugen braucht es die Kästen, die du unter „Was kann ich bauen?“ gezählt hast und die dieser Browser speichert. Dafür ist JavaScript nötig.',
     noBoxes: 'Du hast noch keine Kästen gezählt.',
@@ -822,7 +821,7 @@ const de: Messages = {
     olderVersion:
       'Dieser Link stammt von einer älteren Version des Generators, deshalb zeigt er jetzt andere Bahnen.',
     truncated:
-      'Der Server war ausgelastet und hat früher aufgehört, daher kann dieser Link beim nächsten Mal andere Bahnen zeigen.',
+      'Dem Generator ist die Zeit ausgegangen, er hat früher aufgehört. Dieser Link kann beim nächsten Mal andere Bahnen zeigen.',
     noCourse:
       'Keine Bahn hat mit diesen Kästen und Teilen die Prüfung bestanden. Versuch eine kleinere Größe, weniger Pflichtteile oder einen weiteren Kasten.',
     suggestions: 'Vorschläge',
@@ -835,7 +834,7 @@ const de: Messages = {
     download: 'Für die GraviTrax-App herunterladen',
     buildTitle: 'Schritt für Schritt bauen',
     parts: 'Teile',
-    cannotPlace: (piece) => `Der Generator kann den Baustein „${piece}“ noch nicht einbauen.`,
+    cannotPlace: (piece) => `Der Generator kann den Baustein „${piece}“ nicht einbauen.`,
     notInStock: (piece) => `In deinen Kästen ist kein Baustein „${piece}“ übrig.`,
     timedOut: 'Das Erzeugen hat zu lange gedauert. Versuch eine kleinere Bahn.',
     busy: 'Der Generator ist beschäftigt. Versuch es in ein paar Sekunden noch einmal.',
@@ -849,7 +848,7 @@ const de: Messages = {
   courses: {
     title: 'Alle gespeicherten Bahnen',
     lead: (n) =>
-      `${n} Bahnen. Grenze sie nach Größe, Grundplatten und Bauteilen ein, oder zeig nur die, die deine Kästen bauen.`,
+      `${n} Bahnen. Grenze sie nach Größe, Grundplatten und Bauteilen ein, oder zeig nur die, die du mit deinen Kästen bauen kannst.`,
     filters: 'Filter',
     active: 'aktiv',
     q: 'Titel oder Code',
@@ -889,7 +888,7 @@ const de: Messages = {
     pageOf: (n, total) => `Seite ${n} von ${total}`,
     simComplete: 'Läuft in unserer Simulation bis zum Ende',
     simPartly: 'Läuft in unserer Simulation teilweise',
-    simNot: 'Unsere Simulation kann sie noch nicht verfolgen',
+    simNot: 'Unsere Simulation kann sie nicht verfolgen',
     simStopsAt: (piece) => `Unsere Simulation bleibt am Baustein „${piece}“ stehen`,
     why: 'Warum sie nicht durchläuft',
     whyAny: 'Egal',

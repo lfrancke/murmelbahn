@@ -157,7 +157,7 @@ describe('marbleLines', () => {
     expect(lines[0].outcome).toContain('Splash');
     expect(lines[1].label).toBe('Released by the Splash,');
     expect(lines[1].outcome).toBe(
-      'our simulation loses this marble here: the marble reaches the Turntable, which this site does not model yet.'
+      'our simulation loses this marble here: the marble reaches the Turntable, which is not modelled.'
     );
     expect(lines[1].ok).toBe(false);
   });
@@ -192,12 +192,12 @@ describe('statusText', () => {
       own
     );
     expect(statusText({ ...base, finished: 0, total: 1, endless: true })).toEqual({
-      text: 'In our simulation the marble goes round and round: a battery lift carries it back up.',
+      text: 'In our simulation the marble runs in an endless loop: a battery lift takes it back up.',
       ok: true
     });
   });
 
-  it('counts marbles that set others free as doing their job', async () => {
+  it('counts marbles that release others as not lost', async () => {
     const { statusText } = await import('./route');
     const base = {
       starts: 1,
@@ -209,14 +209,14 @@ describe('statusText', () => {
       resting: 0
     };
     expect(statusText({ ...base, finished: 1, total: 5, triggers: 4 })).toEqual({
-      text: 'In our simulation all 5 marbles do their job: 1 reaches the finish, 4 set other marbles free.',
+      text: 'In our simulation none of the 5 marbles gets lost: 1 reaches the finish, 4 release other marbles.',
       ok: true
     });
     expect(statusText({ ...base, finished: 2, total: 5, triggers: 1 })?.text).toBe(
-      'Of 5 marbles, 2 reach the finish and 1 sets other marbles free in our simulation.'
+      'Of 5 marbles, 2 reach the finish and 1 releases other marbles in our simulation.'
     );
     expect(statusText({ ...base, finished: 1, total: 5, triggers: 4 }, 'de')?.text).toBe(
-      'In unserer Simulation erfüllen alle 5 Kugeln ihren Zweck: 1 erreicht das Ziel, 4 setzen andere Kugeln frei.'
+      'In unserer Simulation geht keine der 5 Kugeln verloren: 1 erreicht das Ziel, 4 lösen andere Kugeln aus.'
     );
   });
 });
