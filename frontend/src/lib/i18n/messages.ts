@@ -377,7 +377,7 @@ const en = {
     suggestion: (n: number) => `Suggestion ${n}`,
     generated: 'Generated course',
     labelNote:
-      'The label is for telling suggestions apart. To come back to this course, keep the link: "Copy link" brings back exactly this course.',
+      'Generated courses have no GraviTrax app code and are not uploaded anywhere. To come back to this one, keep the link: "Copy link" brings back exactly this course.',
     copied: 'Link copied',
     copy: 'Copy link',
     download: 'Download for the GraviTrax app',
@@ -829,7 +829,7 @@ const de: Messages = {
     suggestion: (n) => `Vorschlag ${n}`,
     generated: 'Erzeugte Bahn',
     labelNote:
-      'Die Bezeichnung unterscheidet nur die Vorschläge. Um zu dieser Bahn zurückzukommen, heb den Link auf: „Link kopieren“ bringt genau diese Bahn zurück.',
+      'Erzeugte Bahnen haben keinen Code für die GraviTrax-App und werden nirgends hochgeladen. Um zu dieser Bahn zurückzukommen, heb den Link auf: „Link kopieren“ bringt genau diese Bahn zurück.',
     copied: 'Link kopiert',
     copy: 'Link kopieren',
     download: 'Für die GraviTrax-App herunterladen',

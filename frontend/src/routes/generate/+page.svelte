@@ -42,7 +42,12 @@
   const current = $derived(result?.courses[chosen] ?? null);
   const view = $derived<SceneResponse | null>(
     current
-      ? { code: current.code, title: current.code, scene: current.scene, marbles: current.marbles }
+      ? {
+          code: current.code,
+          title: m.generate.suggestion(chosen + 1),
+          scene: current.scene,
+          marbles: current.marbles
+        }
       : null
   );
   const parts = $derived(
@@ -269,7 +274,7 @@
         <div class="course-head">
           <div>
             <p class="generated">
-              {m.generate.generated} <span class="article-no">{current.code}</span>
+              {m.generate.generated} · {m.generate.suggestion(chosen + 1)}
             </p>
             <p class="meta">{m.generate.labelNote}</p>
           </div>
