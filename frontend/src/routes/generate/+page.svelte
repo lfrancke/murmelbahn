@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { saveBlob } from '$lib/download';
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import CourseView from '$lib/components/CourseView.svelte';
@@ -145,11 +146,7 @@
   function download() {
     if (!current?.app_file) return;
     const bytes = Uint8Array.from(atob(current.app_file), (c) => c.charCodeAt(0));
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
-    a.download = `${current.code}.course`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    saveBlob(new Blob([bytes], { type: 'application/octet-stream' }), `${current.code}.course`);
   }
 </script>
 

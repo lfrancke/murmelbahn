@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { saveBlob } from '$lib/download';
   import {
     bestNextSets,
     checkAll,
@@ -92,11 +93,7 @@
 
   function exportFile() {
     const blob = new Blob([JSON.stringify(inv, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'gravitrax-inventory.json';
-    a.click();
-    URL.revokeObjectURL(a.href);
+    saveBlob(blob, 'gravitrax-inventory.json');
   }
 
   async function importFile(e: Event) {

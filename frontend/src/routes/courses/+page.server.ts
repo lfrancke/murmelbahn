@@ -23,7 +23,7 @@ export const load: PageServerLoad = async ({ fetch, url, locals }) => {
     pieces: piecesInIndex(index)
       .map((p) => ({ slug: p.slug, label: localPieceName(p.label, locals.lang) }))
       .sort((a, b) => a.label.localeCompare(b.label, locals.lang)),
-    largest: Math.max(0, ...index.courses.map((c) => c.pieces)),
+    largest: index.courses.reduce((most, c) => Math.max(most, c.pieces), 0),
     seo: {
       title: m.nav.courses,
       description: m.courses.description
