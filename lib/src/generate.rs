@@ -318,7 +318,11 @@ pub fn is_one_shot(spec: &TileSpec) -> bool {
 
 /// Whether more than one marble arrives at a one-shot piece. A marble that a
 /// piece lets out starts in that piece and does not count as arriving there.
-fn one_shot_reused(board: &Board, cat: &Catalogue, runs: &[Run]) -> bool {
+fn one_shot_reused<'r>(
+    board: &Board,
+    cat: &Catalogue,
+    runs: impl IntoIterator<Item = &'r Run>,
+) -> bool {
     let mut arrivals: BTreeMap<usize, usize> = BTreeMap::new();
     for run in runs {
         let mut seen = HashSet::new();

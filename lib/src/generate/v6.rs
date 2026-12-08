@@ -24,9 +24,9 @@ mod motifs;
 use crate::app::course::Course;
 use crate::app::layer::TileKind;
 use crate::generate::build::{
-    ACTION_TILES, Builder, FINISH_TILES, MORE_PLATE_POSITIONS, Open, PATH_TILES, PLATE_POSITIONS,
-    Plan, PlannedTile, Refusal, V6_ACTION_TILES, V6_PATH_TILES, V6_START_TILES, can_place_v6,
-    into_plan, new_builder, to_course,
+    ACTION_TILES, Builder, MORE_PLATE_POSITIONS, Open, PATH_TILES, PLATE_POSITIONS, Plan,
+    PlannedTile, Refusal, V6_ACTION_TILES, V6_FINISH_TILES, V6_PATH_TILES, V6_START_TILES,
+    can_place_v6, into_plan, new_builder, to_course,
 };
 use crate::generate::catalogue::{Catalogue, Port};
 use crate::generate::flow::{Board, Outcome, Stop, local_side, neighbour, routes, world_side};
@@ -74,7 +74,7 @@ const MIN_START_RISE: i32 = 3;
 const MAX_RAIL_DROP: i32 = 8;
 
 /// Rail extensions tried per open end and step, besides every neighbour.
-const RAIL_OPTIONS: usize = 4;
+const RAIL_OPTIONS: usize = 6;
 
 /// Courses of at least this many tiles may start with several gates open.
 const MULTI_GATE_TILES: usize = 40;
@@ -236,11 +236,25 @@ fn is_action(kind: &TileKind) -> bool {
     ACTION_TILES.contains(kind) || V6_ACTION_TILES.contains(kind)
 }
 
+/// Whether placing `kind` puts a catch in the course with it.
+fn brings_catch(kind: &TileKind) -> bool {
+    matches!(
+        kind,
+        TileKind::Drop
+            | TileKind::Spiral
+            | TileKind::ThreeEntranceFunnel
+            | TileKind::Catapult
+            | TileKind::Trampolin0
+            | TileKind::Trampolin1
+            | TileKind::Trampolin2
+    )
+}
+
 /// Finishes the stock still makes, taking each one's parts in turn: a goal
 /// basin and other pieces can share a part, which counting each finish kind
 /// against the whole stock would count twice.
 fn finishes_left(b: &Builder) -> i32 {
-    let parts: Vec<Vec<Element>> = FINISH_TILES
+    let parts: Vec<Vec<Element>> = V6_FINISH_TILES
         .iter()
         .map(Element::elements_for_tilekind)
         .collect();
@@ -353,19 +367,44 @@ fn roll(b: &Builder, open: &[Open], cat: &Catalogue) -> Option<Vec<Open>> {
     let (_, course) = to_course(&plan, cat);
     let board = Board::from_course(&Course::SkyTrax(course));
     let runs = routes(&board, cat);
+    // A second marble at a one-shot piece fails the final check, so the
+    // branch is dropped as soon as it happens.
+    if super::one_shot_reused(&board, cat, runs.iter().map(|(_, r)| r)) {
+        return None;
+    }
     let at = |o: &Open| {
         let t = &plan.tiles[o.tile];
         (t.cell, t.height)
     };
+    // A marble that flies over a trampoline into the catch behind it leaves
+    // the trampoline standing there for nothing.
+    let touched: HashSet<_> = runs
+        .iter()
+        .flat_map(|(_, r)| r.steps.iter())
+        .map(|s| (board.tiles[s.tile].cell, board.tiles[s.tile].height))
+        .collect();
+    if plan.tiles.iter().any(|t| {
+        matches!(
+            t.kind,
+            TileKind::Trampolin0 | TileKind::Trampolin1 | TileKind::Trampolin2
+        ) && !touched.contains(&(t.cell, t.height))
+    }) {
+        return None;
+    }
     let mut reached: HashSet<((i32, i32), i32)> = HashSet::new();
     let ends: HashSet<_> = open.iter().map(at).collect();
     for (_, run) in &runs {
-        if run.ends_on_purpose() || run.outcome == Outcome::Released {
-            continue;
-        }
         let last = run.steps.last()?;
         let tile = &board.tiles[last.tile];
         let key = (tile.cell, tile.height);
+        // A lift with nothing at the top of its arm yet holds the marble.
+        if run.outcome == Outcome::Rest && run.stop.is_none() && ends.contains(&key) {
+            reached.insert(key);
+            continue;
+        }
+        if run.ends_on_purpose() || run.outcome == Outcome::Released {
+            continue;
+        }
         match run.stop {
             Some(Stop::NothingAttached { .. }) if ends.contains(&key) => {
                 reached.insert(key);
@@ -543,6 +582,10 @@ impl<'a> Search<'a> {
             + KIND_WEIGHT * kinds.len() as f64
             + ACTION_WEIGHT * actions
             + RAIL_WEIGHT * b.rails.len() as f64
+            - CURVE_WEIGHT
+                * (b.tiles.iter().filter(|t| t.kind == TileKind::Curve).count() as f64
+                    - CURVE_SHARE * b.tiles.len() as f64)
+                    .max(0.0)
             - MISSING_REQUIRED_WEIGHT * b.required.len() as f64
             - self.stacker_cost(b, height_sum)
             + MOBILITY_WEIGHT * mobility as f64
@@ -555,7 +598,7 @@ impl<'a> Search<'a> {
 
     /// The node's open ends closed with finishes, if every one takes one.
     fn close(&self, n: &Node) -> Option<Plan> {
-        if !n.b.required.iter().all(|k| FINISH_TILES.contains(k)) {
+        if !n.b.required.iter().all(|k| V6_FINISH_TILES.contains(k)) {
             return None;
         }
         let mut b = n.b.clone();
@@ -576,7 +619,7 @@ impl<'a> Search<'a> {
                 let Some(reach) = b.reach(&o, length, drop) else {
                     continue;
                 };
-                let mut finishes = b.available(&FINISH_TILES);
+                let mut finishes = b.available(&V6_FINISH_TILES);
                 finishes.sort_by_key(|k| !b.required.contains(k));
                 for kind in finishes {
                     match b.put_on(&o, &reach, &kind) {
@@ -647,7 +690,7 @@ impl<'a> Search<'a> {
         let mut rest = n.open.clone();
         rest.remove(at);
         let closing = b0.tiles.len() >= self.settings.target_tiles
-            && b0.required.iter().all(|k| FINISH_TILES.contains(k));
+            && b0.required.iter().all(|k| V6_FINISH_TILES.contains(k));
         // All direct neighbours, but only a few rails: rails take the cells
         // they cross, and a course of mostly rails runs out of room early.
         let mut options = reach_options(&b0, &open);
@@ -656,7 +699,7 @@ impl<'a> Search<'a> {
             options.into_iter().partition(|(l, _)| *l == 0);
         options.extend(rails.into_iter().take(RAIL_OPTIONS));
         let mut kinds = if closing {
-            b0.available(&FINISH_TILES)
+            b0.available(&V6_FINISH_TILES)
         } else {
             let mut k = b0.available(&PATH_TILES);
             k.extend(b0.available(&V6_PATH_TILES));
@@ -666,12 +709,15 @@ impl<'a> Search<'a> {
             // end going until the course is long enough, but a cramped
             // branch can always close instead of dying.
             if b0.tiles.len() >= 10.min(self.settings.target_tiles) || n.open.len() > 1 {
-                k.extend(b0.available(&FINISH_TILES));
+                k.extend(b0.available(&V6_FINISH_TILES));
             }
             k
         };
         b0.rng.shuffle(&mut kinds);
-        kinds.sort_by_key(|k| !b0.required.contains(k));
+        let wanted = |b: &Builder, k: &TileKind| {
+            b.required.contains(k) || (b.required.contains(&TileKind::Catch) && brings_catch(k))
+        };
+        kinds.sort_by_key(|k| !wanted(&b0, k));
         let mut pairs: Vec<((usize, i32), TileKind)> = Vec::new();
         for o in &options {
             for k in &kinds {
@@ -685,7 +731,7 @@ impl<'a> Search<'a> {
             .into_iter()
             .map(|p| {
                 let flat_late = (p.0).1 == 0 && b0.rng.below(2) == 0;
-                ((!b0.required.contains(&p.1), flat_late), p)
+                ((!wanted(&b0, &p.1), flat_late), p)
             })
             .collect();
         keyed.sort_by_key(|(k, _)| *k);
@@ -918,7 +964,12 @@ const JOINABLE_WEIGHT: f64 = 10.0;
 const EARLY_WEIGHT: f64 = 8.0;
 const KIND_WEIGHT: f64 = 3.0;
 const ACTION_WEIGHT: f64 = 6.0;
-const RAIL_WEIGHT: f64 = 2.0;
+const RAIL_WEIGHT: f64 = 4.0;
+/// Curves past this share of the tiles cost [`CURVE_WEIGHT`] each: saved
+/// courses of 60 tiles and more are 46% curves, a search left alone fills
+/// two thirds of a course with them.
+const CURVE_SHARE: f64 = 0.5;
+const CURVE_WEIGHT: f64 = 4.0;
 const MISSING_REQUIRED_WEIGHT: f64 = 300.0;
 /// Per way on from the open ends, at most four each.
 const MOBILITY_WEIGHT: f64 = 1.5;
@@ -1627,6 +1678,116 @@ mod tests {
         }
     }
 
+    /// Lifts, bridges, mixers, the turntable, tilted trampolines, dropdown
+    /// switches, funnels, slopes and the finish arena each make it into a
+    /// course that passes the final check when required.
+    #[test]
+    fn every_mechanism_of_the_bigger_boxes_can_be_required() {
+        let stock = stock_of(&[
+            ("starter_xxl", 1),
+            ("pro_starter_giant", 1),
+            ("action_flip", 1),
+            ("ext_bridges", 1),
+            ("action_trampoline", 1),
+            ("power_starter_xxl", 1),
+            ("starter_energy", 1),
+            ("ext_lifter", 1),
+            ("advent_2025_slopes", 1),
+        ]);
+        let mut failed = Vec::new();
+        for kind in [
+            TileKind::Flip,
+            TileKind::Bridge,
+            TileKind::MixerOffsetExits,
+            TileKind::MixerSameExits,
+            TileKind::Turntable,
+            TileKind::Trampolin1,
+            TileKind::Trampolin2,
+            TileKind::DropdownSwitchLeft,
+            TileKind::DropdownSwitchRight,
+            TileKind::LiftSmall,
+            TileKind::LiftLarge,
+            TileKind::ThreeEntranceFunnel,
+            TileKind::K2In1Slope,
+            TileKind::K3In1Slope,
+            TileKind::KCurveSlope1,
+            TileKind::KCurveSlope2,
+            TileKind::K120DoubleCurveSlope,
+            TileKind::KCrossingSlope,
+            TileKind::KBoomerangSlope,
+            TileKind::FlexibleTwoInOneA,
+            TileKind::FlexibleTwoInOneB,
+            TileKind::FinishArena,
+            TileKind::Catch,
+        ] {
+            // A flip needs its feeder under a terrace and itself outside it,
+            // which not every seed's layout offers.
+            let seeds: &[u64] = if kind == TileKind::Flip {
+                &[4, 10, 11]
+            } else {
+                &[7]
+            };
+            let mut last = None;
+            let found = seeds.iter().find_map(|seed| {
+                generate(
+                    &stock,
+                    std::slice::from_ref(&kind),
+                    *seed,
+                    Settings::for_target(25),
+                    None,
+                )
+                .map_err(|e| last = Some(e))
+                .ok()
+            });
+            match found.ok_or_else(|| last.expect("tried a seed")) {
+                Ok(g) => {
+                    let best = &g.courses[0];
+                    // A marble rolls through the piece, so it does its job
+                    // rather than standing at a dead end.
+                    let cells: HashSet<_> = best
+                        .plan
+                        .tiles
+                        .iter()
+                        .filter(|t| t.kind == kind)
+                        .map(|t| t.cell)
+                        .collect();
+                    assert!(
+                        best.marbles
+                            .iter()
+                            .flatten()
+                            .any(|s| cells.contains(&s.cell)),
+                        "no marble passes the {kind:?}"
+                    );
+                    assert_within_stock(best, &stock);
+                }
+                Err(e) => failed.push(format!("{kind:?}: {e}")),
+            }
+        }
+        assert!(failed.is_empty(), "{failed:#?}");
+    }
+
+    /// Three one-shot pieces that each need room around them fit into one
+    /// course together.
+    #[test]
+    fn volcano_trampoline_and_catapult_fit_together() {
+        let stock = stock_of(&[
+            ("starter_xxl", 1),
+            ("action_volcano", 1),
+            ("action_trampoline", 1),
+            ("action_catapult", 1),
+        ]);
+        let required = [TileKind::Volcano, TileKind::Trampolin0, TileKind::Catapult];
+        // Two goal basins for the volcano's three marbles leave few layouts:
+        // about one seed in three finds one.
+        let found = [6, 7, 8].into_iter().find_map(|seed| {
+            generate(&stock, &required, seed, Settings::for_target(30), None).ok()
+        });
+        let g = found.expect("a course with all three");
+        for kind in &required {
+            assert!(g.courses[0].plan.tiles.iter().any(|t| &t.kind == kind));
+        }
+    }
+
     /// The point of v6: a starter XXL fills most of its pieces into one
     /// course, where v5 stops at about 18 tiles.
     #[test]
@@ -1774,6 +1935,22 @@ mod tests {
             ("action_catapult", TileKind::Catapult),
             ("action_zipline", TileKind::ZiplineStart),
             ("action_trampoline", TileKind::Trampolin0),
+            ("action_trampoline", TileKind::Trampolin1),
+            ("action_trampoline", TileKind::Trampolin2),
+            ("action_flip", TileKind::Flip),
+            ("ext_bridges", TileKind::Bridge),
+            ("pro_action_mixer", TileKind::MixerOffsetExits),
+            ("pro_action_mixer", TileKind::MixerSameExits),
+            ("pro_action_mixer", TileKind::ThreeEntranceFunnel),
+            ("pro_action_turntable", TileKind::Turntable),
+            ("power_action_switchtrigger", TileKind::DropdownSwitchLeft),
+            ("power_action_switchtrigger", TileKind::DropdownSwitchRight),
+            ("ext_lifter", TileKind::LiftSmall),
+            ("ext_lifter", TileKind::LiftLarge),
+            ("advent_2025_slopes", TileKind::K2In1Slope),
+            ("advent_2025_slopes", TileKind::KCurveSlope1),
+            ("starter_energy", TileKind::FlexibleTwoInOneB),
+            ("power_action_starterfinish", TileKind::FinishArena),
         ] {
             let stock = stock_of(&[("starter_xxl", 1), (set, 1)]);
             let used = (0..30)
@@ -1784,6 +1961,21 @@ mod tests {
                 .count();
             eprintln!("{kind:?}: {used}/30");
         }
+        let stock = stock_of(&[("starter_xxl", 1), ("action_trampoline", 1)]);
+        let longest = (0..30)
+            .filter_map(|seed| generate(&stock, &[], seed, Settings::for_target(70), None).ok())
+            .map(|g| {
+                g.courses[0]
+                    .plan
+                    .tiles
+                    .iter()
+                    .filter(|t| t.kind == TileKind::Trampolin0)
+                    .count()
+            })
+            .max()
+            .unwrap_or(0);
+        eprintln!("most flat trampolines in one course: {longest}");
+        {}
     }
 
     #[test]
