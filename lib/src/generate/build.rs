@@ -16,6 +16,7 @@ use crate::app::layer::{
 use crate::app::pillar::PillarConstructionData;
 use crate::app::placement::{SIDE_OFFSETS, StraightRailLength};
 use crate::app::rail::{RailConstructionData, RailConstructionExitIdentifier, RailKind};
+use crate::app::scene::SMALL_STACKER_HEIGHT;
 use crate::app::skytrax;
 use crate::generate::catalogue::{Catalogue, Port, TileSpec};
 use crate::generate::flow::{Cell, local_side, world_side};
@@ -126,14 +127,54 @@ pub(crate) const ACTION_TILES: [TileKind; 4] = [
 ];
 
 /// Pieces only generator v6 lays between start and finish, besides
-/// [`PATH_TILES`]: straight pieces a marble rolls through.
-pub(crate) const V6_PATH_TILES: [TileKind; 2] = [TileKind::Hammer, TileKind::Loop];
+/// [`PATH_TILES`]: pieces a marble rolls through with both ends at groove
+/// height. A jumper entered at local 3 launches the first marble up to 2.8
+/// into the next piece, which the flow check accepts or refuses.
+pub(crate) const V6_PATH_TILES: [TileKind; 6] = [
+    TileKind::Hammer,
+    TileKind::Loop,
+    TileKind::Jumper,
+    TileKind::RibbonCurve,
+    TileKind::Trigger,
+    TileKind::FinishTrigger,
+];
+
+/// Starts generator v6 may use, besides [`START_TILES`]. A spinner lets one
+/// marble out of every gate with something attached, like a starter.
+pub(crate) const V6_START_TILES: [TileKind; 3] =
+    [TileKind::Starter, TileKind::DomeStarter, TileKind::Spinner];
 
 /// Action pieces only generator v6 places, besides [`ACTION_TILES`]: the
 /// lever and the elevator lift the marble, the funnel (`Spiral`) drops it
-/// through a clear layer into a catch like a drop.
-pub(crate) const V6_ACTION_TILES: [TileKind; 3] =
-    [TileKind::Lever, TileKind::Elevator, TileKind::Spiral];
+/// through a clear layer into a catch like a drop, the volcano lets three
+/// marbles out, the transfer hands the marble on a little lower, and the
+/// screws, the tip tube and the queue take it in above groove height.
+pub(crate) const V6_ACTION_TILES: [TileKind; 13] = [
+    TileKind::Lever,
+    TileKind::Elevator,
+    TileKind::Spiral,
+    TileKind::Volcano,
+    TileKind::Transfer,
+    TileKind::Catapult,
+    TileKind::ZiplineStart,
+    TileKind::Trampolin0,
+    TileKind::ScrewSmall,
+    TileKind::ScrewMedium,
+    TileKind::ScrewLarge,
+    TileKind::TipTube,
+    TileKind::Queue,
+];
+
+/// Height of a piece's groove above its underside, where most exits sit.
+const GROOVE: f32 = 0.27;
+
+/// Small stackers above a transfer the piece feeding it stands: its entry
+/// sits 3.87 above the transfer's underside.
+const TRANSFER_FEED: i32 = 10;
+
+/// Small stackers above a transfer the piece it hands the marble to stands.
+/// The flow model takes the marble over from 3 below to 8 above.
+const TRANSFER_OUT: i32 = 7;
 
 /// Small stackers the elevator lifts a marble: it leaves 5.31 above its
 /// underside, the groove of a neighbour 14 small stackers higher.
@@ -163,13 +204,22 @@ pub fn can_place(kind: &TileKind) -> bool {
 
 /// Whether generator v6 knows where to put `kind`, so it can be required.
 pub fn can_place_v6(kind: &TileKind) -> bool {
-    can_place(kind) || V6_PATH_TILES.contains(kind) || V6_ACTION_TILES.contains(kind)
+    can_place(kind)
+        || V6_PATH_TILES.contains(kind)
+        || V6_ACTION_TILES.contains(kind)
+        || V6_START_TILES.contains(kind)
 }
 
 /// Every kind generator v6 can place, so callers can offer them as required.
 pub fn placeable_kinds_v6() -> Vec<TileKind> {
     let mut kinds = placeable_kinds();
     kinds.extend(V6_PATH_TILES.iter().chain(V6_ACTION_TILES.iter()).cloned());
+    kinds.extend(
+        V6_START_TILES
+            .iter()
+            .filter(|k| !START_TILES.contains(k))
+            .cloned(),
+    );
     kinds
 }
 
@@ -923,6 +973,15 @@ impl Builder<'_> {
         if matches!(kind, TileKind::Drop | TileKind::Spiral) {
             return self.place_drop(cell, kind, entry, height, through_rail);
         }
+        if matches!(kind, TileKind::Catapult | TileKind::ZiplineStart) {
+            return self.place_pair(cell, kind, entry, height, from_height, through_rail);
+        }
+        if *kind == TileKind::Trampolin0 {
+            if through_rail || height != from_height {
+                return None;
+            }
+            return self.place_trampoline(cell, entry, from_height);
+        }
         let (rotation, height, outs, adjacent_only): (i32, i32, Vec<(u8, i32)>, bool) = match kind {
             // In through local side 0 at groove height, out through side 3
             // after the lift.
@@ -987,8 +1046,68 @@ impl Builder<'_> {
                     false,
                 )
             }
+            // A rolling marble in through local side 0 stays and lets the
+            // three waiting marbles out of 1, 3 and 5.
+            TileKind::Volcano => {
+                let rotation = (0..6).find(|r| local_side(entry, *r) == 0)?;
+                (
+                    rotation,
+                    height,
+                    [1, 3, 5]
+                        .iter()
+                        .map(|s| (world_side(*s, rotation), height))
+                        .collect(),
+                    false,
+                )
+            }
+            // In high through local side 0, handed out of side 3 a little
+            // lower than it came in.
+            TileKind::Transfer => {
+                if through_rail {
+                    return None;
+                }
+                let rotation = (0..6).find(|r| local_side(entry, *r) == 0)?;
+                let height = from_height - TRANSFER_FEED;
+                (
+                    rotation,
+                    height,
+                    vec![(world_side(3, rotation), height + TRANSFER_OUT)],
+                    true,
+                )
+            }
+            // In through the highest exit from a neighbour that much higher,
+            // out at groove height.
+            TileKind::ScrewSmall
+            | TileKind::ScrewMedium
+            | TileKind::ScrewLarge
+            | TileKind::TipTube
+            | TileKind::Queue => {
+                if through_rail {
+                    return None;
+                }
+                let spec = self.cat.get(kind)?;
+                let top = spec
+                    .exits
+                    .iter()
+                    .max_by(|a, b| a.height.total_cmp(&b.height))?;
+                let feed = ((top.height - GROOVE) / SMALL_STACKER_HEIGHT).round() as i32;
+                let Port::Side(out) = spec.next(Port::Side(top.side), 0).first()?.to else {
+                    return None;
+                };
+                let rotation = (0..6).find(|r| local_side(entry, *r) == top.side)?;
+                let height = from_height - feed;
+                (
+                    rotation,
+                    height,
+                    vec![(world_side(out, rotation), height)],
+                    false,
+                )
+            }
             _ => return None,
         };
+        if height < 0 {
+            return None;
+        }
         let stack = height - self.surface_at(cell, height);
         if stack < 0 {
             return None;
@@ -1022,6 +1141,171 @@ impl Builder<'_> {
                 })
                 .collect(),
         )
+    }
+
+    /// Places a piece that sends the marble on through the air together with
+    /// the piece that takes it there: a catapult throws it onto a catch three
+    /// cells on, as saved courses build it, and a zipline's weight runs four
+    /// cells along the rope to the end piece, which lets its waiting marble
+    /// out away from the start. The marble rolls in through local side 0
+    /// from a piece at least one small stacker higher, so it enters with
+    /// some speed.
+    fn place_pair(
+        &mut self,
+        cell: Cell,
+        kind: &TileKind,
+        entry: u8,
+        height: i32,
+        from_height: i32,
+        through_rail: bool,
+    ) -> Option<Vec<Open>> {
+        if through_rail || from_height <= height {
+            return None;
+        }
+        let (partner, cells) = match kind {
+            TileKind::Catapult => (TileKind::Catch, 3),
+            _ => (TileKind::ZiplineEnd, 4),
+        };
+        if !self
+            .available(std::slice::from_ref(&partner))
+            .contains(&partner)
+        {
+            return None;
+        }
+        let rotation = (0..6).find(|r| local_side(entry, *r) == 0)?;
+        let away = world_side(3, rotation);
+        let mut far = cell;
+        for _ in 0..cells {
+            far = crate::generate::flow::neighbour(far, away);
+        }
+        let mut heights: Vec<i32> = if *kind == TileKind::Catapult {
+            vec![height - 2, height - 4, height, height - 6]
+        } else {
+            vec![height, height - 2, height - 4]
+        };
+        heights.retain(|h| *h >= self.surface_at(far, *h) && self.free_at(far, *h));
+        let far_height = *heights.first()?;
+        let mut rotations: Vec<i32> = (0..6).collect();
+        self.rng.shuffle(&mut rotations);
+        let far_rotation = if partner == TileKind::ZiplineEnd {
+            rotations.into_iter().find(|r| world_side(0, *r) == away)?
+        } else {
+            rotations.into_iter().find(|r| {
+                let out = world_side(0, *r);
+                out != (away + 3) % 6 && self.free(crate::generate::flow::neighbour(far, out))
+            })?
+        };
+        let stack = height - self.surface_at(cell, height);
+        let far_stack = far_height - self.surface_at(far, far_height);
+        if stack < 0 || far_stack < 0 {
+            return None;
+        }
+        let tower = self.tower_for(stack);
+        if !self.take_tile(kind, stack, tower.as_ref()) {
+            return None;
+        }
+        let far_tower = self.tower_for(far_stack);
+        if !self.take_tile(&partner, far_stack, far_tower.as_ref()) {
+            return None;
+        }
+        for (c, k, r, h, t) in [
+            (cell, kind.clone(), rotation, height, tower),
+            (far, partner.clone(), far_rotation, far_height, far_tower),
+        ] {
+            let layer = self.layer_at(c, h);
+            self.occupy(c, h);
+            self.tiles.push(PlannedTile {
+                cell: c,
+                kind: k.clone(),
+                rotation: r,
+                height: h,
+                tower: t,
+                layer,
+            });
+            self.placed(&k);
+        }
+        let tile = self.tiles.len() - 1;
+        self.entered_tile = tile - 1;
+        Some(vec![Open {
+            tile,
+            cell: far,
+            side: world_side(0, far_rotation),
+            height: far_height,
+            level_run: 0,
+            adjacent_only: false,
+        }])
+    }
+
+    /// Places a flat trampoline at `cell`, a few small stackers below the
+    /// open end the marble rolls off, and a catch in the next cell on that
+    /// the bounce carries the marble into. The marble arrives through world
+    /// side `entry`.
+    fn place_trampoline(&mut self, cell: Cell, entry: u8, from_height: i32) -> Option<Vec<Open>> {
+        let kind = TileKind::Trampolin0;
+        if !self
+            .available(std::slice::from_ref(&TileKind::Catch))
+            .contains(&TileKind::Catch)
+        {
+            return None;
+        }
+        let on = (entry + 3) % 6;
+        let next = crate::generate::flow::neighbour(cell, on);
+        let height = [6, 4, 8]
+            .into_iter()
+            .map(|d| from_height - d)
+            .find(|h| *h >= self.surface_at(cell, *h) && self.free_at(cell, *h))?;
+        let catch_height = [2, 0, 4]
+            .into_iter()
+            .map(|d| height - d)
+            .find(|h| *h >= self.surface_at(next, *h) && self.free_at(next, *h))?;
+        let mut rotations: Vec<i32> = (0..6).collect();
+        self.rng.shuffle(&mut rotations);
+        let catch_rotation = rotations.into_iter().find(|r| {
+            let out = world_side(0, *r);
+            out != entry && self.free(crate::generate::flow::neighbour(next, out))
+        })?;
+        let stack = height - self.surface_at(cell, height);
+        let catch_stack = catch_height - self.surface_at(next, catch_height);
+        let tower = self.tower_for(stack);
+        if !self.take_tile(&kind, stack, tower.as_ref()) {
+            return None;
+        }
+        let catch_tower = self.tower_for(catch_stack);
+        if !self.take_tile(&TileKind::Catch, catch_stack, catch_tower.as_ref()) {
+            return None;
+        }
+        for (c, k, r, h, t) in [
+            (cell, kind.clone(), 0, height, tower),
+            (
+                next,
+                TileKind::Catch,
+                catch_rotation,
+                catch_height,
+                catch_tower,
+            ),
+        ] {
+            let layer = self.layer_at(c, h);
+            self.occupy(c, h);
+            self.tiles.push(PlannedTile {
+                cell: c,
+                kind: k.clone(),
+                rotation: r,
+                height: h,
+                tower: t,
+                layer,
+            });
+            self.placed(&k);
+        }
+        let tile = self.tiles.len() - 1;
+        self.entered_tile = tile - 1;
+        Some(vec![Open {
+            tile,
+            cell: next,
+            side: world_side(0, catch_rotation),
+            height: catch_height,
+            level_run: 0,
+            adjacent_only: false,
+        }])
     }
 
     /// Places a drop straight on a clear layer at `cell` and a catch on the

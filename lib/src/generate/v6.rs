@@ -25,7 +25,7 @@ use crate::app::course::Course;
 use crate::app::layer::TileKind;
 use crate::generate::build::{
     ACTION_TILES, Builder, FINISH_TILES, MORE_PLATE_POSITIONS, Open, PATH_TILES, PLATE_POSITIONS,
-    Plan, PlannedTile, Refusal, START_TILES, V6_ACTION_TILES, V6_PATH_TILES, can_place_v6,
+    Plan, PlannedTile, Refusal, V6_ACTION_TILES, V6_PATH_TILES, V6_START_TILES, can_place_v6,
     into_plan, new_builder, to_course,
 };
 use crate::generate::catalogue::{Catalogue, Port};
@@ -377,7 +377,9 @@ fn roll(b: &Builder, open: &[Open], cat: &Catalogue) -> Option<Vec<Open>> {
     // marble arrives there, but the gate stays open.
     Some(
         open.iter()
-            .filter(|o| reached.contains(&at(o)) || START_TILES.contains(&plan.tiles[o.tile].kind))
+            .filter(|o| {
+                reached.contains(&at(o)) || V6_START_TILES.contains(&plan.tiles[o.tile].kind)
+            })
             .cloned()
             .collect(),
     )
@@ -1129,7 +1131,12 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
         rise
     };
     let height = b.surface(cell) + rise;
-    let mut starters = b.available(&START_TILES);
+    let mut starters = b.available(&V6_START_TILES);
+    // Courses from a spinner come out about a quarter shorter, so it starts
+    // one only when required or when the stock has no other start.
+    if starters.len() > 1 && !b.required.contains(&TileKind::Spinner) {
+        starters.retain(|k| *k != TileKind::Spinner);
+    }
     starters.sort_by_key(|k| !b.required.contains(k));
     let starter = starters.first()?.clone();
     let spec = cat.get(&starter)?;
@@ -1570,6 +1577,56 @@ mod tests {
         }
     }
 
+    /// Track pieces, starts, screws and release pieces the search places
+    /// besides the classic set each make it into a course that passes the
+    /// final check when required.
+    #[test]
+    fn every_further_piece_can_be_required() {
+        let stock = stock_of(&[
+            ("starter_xxl", 1),
+            ("action_jumper", 1),
+            ("starter_race", 1),
+            ("power_starter_xxl", 1),
+            ("action_spinner", 1),
+            ("action_volcano", 1),
+            ("action_transfer", 1),
+            ("action_spiral", 1),
+            ("action_tiptube", 1),
+            ("action_catapult", 1),
+            ("action_zipline", 1),
+            ("action_trampoline", 1),
+        ]);
+        for kind in [
+            TileKind::Jumper,
+            TileKind::RibbonCurve,
+            TileKind::Trigger,
+            TileKind::FinishTrigger,
+            TileKind::Spinner,
+            TileKind::Volcano,
+            TileKind::Transfer,
+            TileKind::ScrewSmall,
+            TileKind::ScrewMedium,
+            TileKind::ScrewLarge,
+            TileKind::TipTube,
+            TileKind::Queue,
+            TileKind::Catapult,
+            TileKind::ZiplineStart,
+            TileKind::Trampolin0,
+        ] {
+            let g = generate(
+                &stock,
+                std::slice::from_ref(&kind),
+                7,
+                Settings::for_target(25),
+                None,
+            )
+            .unwrap_or_else(|e| panic!("a course with a {kind:?}: {e}"));
+            let best = &g.courses[0];
+            assert!(best.plan.tiles.iter().any(|t| t.kind == kind), "{kind:?}");
+            assert_within_stock(best, &stock);
+        }
+    }
+
     /// The point of v6: a starter XXL fills most of its pieces into one
     /// course, where v5 stops at about 18 tiles.
     #[test]
@@ -1695,6 +1752,38 @@ mod tests {
             .max()
             .unwrap_or(0);
         assert!(gates >= 2, "every starter used one gate");
+    }
+
+    /// How often each of these pieces turns up in a course nobody asked for
+    /// it in. A measurement, not a check: run it with `--ignored`.
+    #[test]
+    #[ignore]
+    fn probe_unrequested_use() {
+        for (set, kind) in [
+            ("action_jumper", TileKind::Jumper),
+            ("starter_race", TileKind::RibbonCurve),
+            ("power_starter_xxl", TileKind::Trigger),
+            ("power_starter_xxl", TileKind::FinishTrigger),
+            ("action_volcano", TileKind::Volcano),
+            ("action_transfer", TileKind::Transfer),
+            ("action_spiral", TileKind::ScrewMedium),
+            ("action_spiral", TileKind::ScrewSmall),
+            ("action_spiral", TileKind::ScrewLarge),
+            ("action_tiptube", TileKind::TipTube),
+            ("power_action_lever", TileKind::Queue),
+            ("action_catapult", TileKind::Catapult),
+            ("action_zipline", TileKind::ZiplineStart),
+            ("action_trampoline", TileKind::Trampolin0),
+        ] {
+            let stock = stock_of(&[("starter_xxl", 1), (set, 1)]);
+            let used = (0..30)
+                .filter(|seed| {
+                    generate(&stock, &[], *seed, Settings::for_target(70), None)
+                        .is_ok_and(|g| g.courses[0].plan.tiles.iter().any(|t| t.kind == kind))
+                })
+                .count();
+            eprintln!("{kind:?}: {used}/30");
+        }
     }
 
     #[test]
