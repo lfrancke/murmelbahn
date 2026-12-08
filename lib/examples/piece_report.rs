@@ -54,6 +54,7 @@ const CONFIRMED: &[&str] = &[
     "Lever",
     "Volcano",
     "Turntable",
+    "Cross",
 ];
 
 /// Mechanics known to be missing although the kind has paths.
