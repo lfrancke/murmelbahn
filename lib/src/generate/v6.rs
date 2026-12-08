@@ -1693,6 +1693,7 @@ mod tests {
             ("starter_energy", 1),
             ("ext_lifter", 1),
             ("advent_2025_slopes", 1),
+            ("action_colorswap", 1),
         ]);
         let mut failed = Vec::new();
         for kind in [
@@ -1719,6 +1720,8 @@ mod tests {
             TileKind::FlexibleTwoInOneB,
             TileKind::FinishArena,
             TileKind::Catch,
+            TileKind::ColorSwapEmpty,
+            TileKind::ColorSwapPreloaded,
         ] {
             // A flip needs its feeder under a terrace and itself outside it,
             // which not every seed's layout offers.

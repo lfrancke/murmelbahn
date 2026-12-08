@@ -130,7 +130,7 @@ pub(crate) const ACTION_TILES: [TileKind; 4] = [
 /// [`PATH_TILES`]: pieces a marble rolls through with both ends at groove
 /// height. A jumper entered at local 3 launches the first marble up to 2.8
 /// into the next piece, which the flow check accepts or refuses.
-pub(crate) const V6_PATH_TILES: [TileKind; 8] = [
+pub(crate) const V6_PATH_TILES: [TileKind; 10] = [
     TileKind::Hammer,
     TileKind::Loop,
     TileKind::Jumper,
@@ -139,6 +139,8 @@ pub(crate) const V6_PATH_TILES: [TileKind; 8] = [
     TileKind::FinishTrigger,
     TileKind::FlexibleTwoInOneA,
     TileKind::FlexibleTwoInOneB,
+    TileKind::ColorSwapEmpty,
+    TileKind::ColorSwapPreloaded,
 ];
 
 /// Finishes generator v6 may close an open end with. The finish arena takes
