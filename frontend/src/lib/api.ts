@@ -40,10 +40,26 @@ export class RateLimitedError extends Error {
   }
 }
 
+/** The backend is overloaded or did not answer in time. */
+export class BusyError extends Error {
+  constructor(public retryAfter: number) {
+    super(`backend busy, retry in ${retryAfter} s`);
+  }
+}
+
 async function getJson<T>(path: string, fetcher: typeof fetch): Promise<T | null> {
-  const res = await fetcher(`${BASE}${path}`);
+  let res: Response;
+  try {
+    res = await fetcher(`${BASE}${path}`);
+  } catch (e) {
+    if (e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
+      throw new BusyError(10);
+    }
+    throw e;
+  }
   if (res.status === 404) return null;
   if (res.status === 429) throw new RateLimitedError(Number(res.headers.get('retry-after')) || 10);
+  if (res.status === 503) throw new BusyError(Number(res.headers.get('retry-after')) || 10);
   if (!res.ok) throw new Error(`API ${path} returned ${res.status}`);
   return (await res.json()) as T;
 }

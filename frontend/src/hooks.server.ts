@@ -5,6 +5,12 @@ import { withClientAddress } from '$lib/forward';
 
 const BASE = env.INTERNAL_API ?? 'http://localhost:8080';
 
+/**
+ * Longest wait for the backend. Without it a stalled backend holds every Node
+ * connection until the proxy's connection limit blocks static pages as well.
+ */
+const BACKEND_TIMEOUT_MS = 8000;
+
 const SECURITY_HEADERS: Record<string, string> = {
   'strict-transport-security': 'max-age=31536000',
   'x-content-type-options': 'nosniff',
@@ -33,8 +39,20 @@ function clientAddress(event: RequestEvent): string {
   }
 }
 
-export const handle: Handle = async (input) =>
-  compressed(input.event.request, secured(await route(input)));
+export const handle: Handle = async (input) => {
+  const started = performance.now();
+  const response = compressed(input.event.request, secured(await route(input)));
+  logRequest(input.event, response.status, performance.now() - started);
+  return response;
+};
+
+/** One line per request, so crawlers and slow pages show up in the logs. */
+function logRequest(event: RequestEvent, status: number, ms: number) {
+  const agent = (event.request.headers.get('user-agent') ?? '-').slice(0, 120);
+  console.log(
+    `${status} ${Math.round(ms)}ms ${event.request.method} ${event.url.pathname} ua="${agent}"`
+  );
+}
 
 /**
  * adapter-node serves prebuilt files compressed but not rendered pages, and a
@@ -78,7 +96,21 @@ const route: Handle = async ({ event, resolve }) => {
     };
     const ifNoneMatch = event.request.headers.get('if-none-match');
     if (ifNoneMatch) headers['if-none-match'] = ifNoneMatch;
-    const upstream = await fetch(target, { method, headers, body });
+    let upstream: Response;
+    try {
+      upstream = await fetch(target, {
+        method,
+        headers,
+        body,
+        // The generator may search for up to 6 s after waiting for its slot.
+        signal: AbortSignal.timeout(path.startsWith('/api/generate') ? 20000 : BACKEND_TIMEOUT_MS)
+      });
+    } catch {
+      return new Response('The server is busy, please try again in a moment', {
+        status: 503,
+        headers: { 'retry-after': '10', 'content-type': 'text/plain; charset=utf-8' }
+      });
+    }
     const out = new Headers({
       'content-type': upstream.headers.get('content-type') ?? 'application/octet-stream'
     });
@@ -116,4 +148,6 @@ const route: Handle = async ({ event, resolve }) => {
 // Page loads call the backend directly, past `handle`, so without this every
 // visitor would share the backend's "unknown" rate-limit bucket.
 export const handleFetch: HandleFetch = ({ event, request, fetch }) =>
-  fetch(withClientAddress(request, BASE, clientAddress(event)));
+  fetch(withClientAddress(request, BASE, clientAddress(event)), {
+    signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS)
+  });

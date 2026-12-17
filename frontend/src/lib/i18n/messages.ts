@@ -73,6 +73,8 @@ const en = {
     notFound: (code: string) => `Course ${code} could not be found.`,
     tooManyLookups: (seconds: number) =>
       `You looked up many new course codes in a short time. Please try again in ${seconds} seconds.`,
+    busy: (seconds: number) =>
+      `The server is busy right now. Please try again in ${seconds} seconds.`,
     generatedLabel: (code: string) =>
       `${code} is the label of a generated course, not a course code from the GraviTrax app. Generated courses come back through the link you copied on the generator page.`,
     description: (title: string, code: string) =>
@@ -547,6 +549,8 @@ const de: Messages = {
     notFound: (code) => `Die Bahn ${code} wurde nicht gefunden.`,
     tooManyLookups: (seconds) =>
       `Du hast in kurzer Zeit viele neue Bahn-Codes nachgeschlagen. Bitte versuch es in ${seconds} Sekunden noch einmal.`,
+    busy: (seconds) =>
+      `Der Server ist gerade ausgelastet. Bitte versuch es in ${seconds} Sekunden noch einmal.`,
     generatedLabel: (code) =>
       `${code} ist die Bezeichnung einer erzeugten Bahn, kein Bahn-Code aus der GraviTrax-App. Erzeugte Bahnen holst du über den Link zurück, den du auf der Generator-Seite kopiert hast.`,
     description: (title, code) =>

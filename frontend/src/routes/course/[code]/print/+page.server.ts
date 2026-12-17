@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { fetchSavedCourse, fetchBom, fetchScene, RateLimitedError } from '$lib/api';
+import { fetchSavedCourse, fetchBom, fetchScene, RateLimitedError, BusyError } from '$lib/api';
 import { bomSections } from '$lib/bom';
 import { t } from '$lib/i18n/messages';
 
@@ -16,6 +16,7 @@ export const load: PageServerLoad = async ({ params, fetch, locals }) => {
     ]);
   } catch (e) {
     if (e instanceof RateLimitedError) throw error(429, m.course.tooManyLookups(e.retryAfter));
+    if (e instanceof BusyError) throw error(503, m.course.busy(e.retryAfter));
     throw e;
   }
   if (!saved || !bom) throw error(404, m.course.notFound(code));
