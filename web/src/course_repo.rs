@@ -31,17 +31,105 @@ pub enum Error {
     RateLimited { retry_after: u64 },
     #[snafu(display("Downloading the course failed recently, retry in {retry_after} s"))]
     DownloadUnavailable { retry_after: u64 },
+    #[snafu(display("The database is busy, retry in {retry_after} s"))]
+    DatabaseBusy { retry_after: u64 },
 }
+
+/// Seconds a client is asked to wait when no database connection is free.
+pub const BUSY_RETRY_AFTER: u64 = 5;
+
+/// Turns a stalled database into [`Error::DatabaseBusy`], so callers answer
+/// 503 instead of a generic error.
+fn database(source: sqlx::Error) -> Error {
+    match source {
+        sqlx::Error::PoolTimedOut | sqlx::Error::Io(_) | sqlx::Error::PoolClosed => {
+            counter!("murmelbahn.db.busy").increment(1);
+            Error::DatabaseBusy {
+                retry_after: BUSY_RETRY_AFTER,
+            }
+        }
+        source => Error::Database { source },
+    }
+}
+
+/// Course files read recently, bounded by their total size, so the parallel
+/// requests of one course page and repeat visits do not each query the
+/// database. Courses never change once stored, so nothing goes stale.
+pub struct ByteCache {
+    capacity: usize,
+    size: usize,
+    tick: u64,
+    entries: HashMap<String, (Arc<Vec<u8>>, u64)>,
+}
+
+impl ByteCache {
+    pub fn new(capacity: usize) -> ByteCache {
+        ByteCache {
+            capacity,
+            size: 0,
+            tick: 0,
+            entries: HashMap::new(),
+        }
+    }
+
+    pub fn get(&mut self, code: &str) -> Option<Arc<Vec<u8>>> {
+        self.tick += 1;
+        let tick = self.tick;
+        self.entries.get_mut(code).map(|(bytes, used)| {
+            *used = tick;
+            bytes.clone()
+        })
+    }
+
+    /// Stores `bytes`, evicting the least recently used files until the
+    /// total fits. A file larger than the whole cache is not stored.
+    pub fn insert(&mut self, code: &str, bytes: Arc<Vec<u8>>) {
+        if bytes.len() > self.capacity || self.entries.contains_key(code) {
+            return;
+        }
+        while self.size + bytes.len() > self.capacity {
+            let Some(oldest) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, (_, used))| *used)
+                .map(|(k, _)| k.clone())
+            else {
+                break;
+            };
+            if let Some((evicted, _)) = self.entries.remove(&oldest) {
+                self.size -= evicted.len();
+            }
+        }
+        self.tick += 1;
+        self.size += bytes.len();
+        self.entries.insert(code.to_string(), (bytes, self.tick));
+    }
+
+    pub fn size(&self) -> usize {
+        self.size
+    }
+}
+
+/// Upper bound of [`ByteCache`]. A stored course is 10 to 300 KB, so this
+/// holds several hundred, a small share of the machine's 256 MB.
+const MEMORY_CACHE_BYTES: usize = 32 * 1024 * 1024;
+
+/// Courses fetched per query while the parts index loads, so neither the
+/// process nor one connection holds every course at once.
+const INDEX_BATCH: usize = 100;
 
 pub struct CourseRepo {
     db: Pool<Postgres>,
     /// When the next request to the Ravensburger API may start.
     next_download: std::sync::Mutex<Instant>,
-    /// One lock per code being downloaded, so parallel requests for the same
-    /// code wait for the first one's result instead of downloading again,
-    /// while other codes go ahead.
+    /// One lock per code being fetched, so parallel requests for the same
+    /// code wait for the first one's result instead of querying or
+    /// downloading again, while other codes go ahead.
     in_flight: std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     guard: DownloadGuard,
+    memory: std::sync::Mutex<ByteCache>,
+    /// Course reads from the database, for tests and metrics.
+    db_reads: std::sync::atomic::AtomicUsize,
 }
 
 /// Longest course code looked up in the database at all.
@@ -57,7 +145,28 @@ impl CourseRepo {
             next_download: std::sync::Mutex::new(Instant::now()),
             in_flight: std::sync::Mutex::new(HashMap::new()),
             guard: DownloadGuard::default(),
+            memory: std::sync::Mutex::new(ByteCache::new(MEMORY_CACHE_BYTES)),
+            db_reads: std::sync::atomic::AtomicUsize::new(0),
         }
+    }
+
+    fn remembered(&self, code: &CourseCode) -> Option<Vec<u8>> {
+        let bytes = self
+            .memory
+            .lock()
+            .expect("memory cache lock is not poisoned")
+            .get(code.as_str())?;
+        counter!("murmelbahn.course.memory.hit").increment(1);
+        Some(bytes.as_ref().clone())
+    }
+
+    fn remember(&self, code: &CourseCode, bytes: &[u8]) {
+        let mut memory = self
+            .memory
+            .lock()
+            .expect("memory cache lock is not poisoned");
+        memory.insert(code.as_str(), Arc::new(bytes.to_vec()));
+        metrics::gauge!("murmelbahn.course.memory.bytes").set(memory.size() as f64);
     }
 
     /// This gets the bytes for a course from the database or tries to download it from the
@@ -76,17 +185,9 @@ impl CourseRepo {
         if course_code.len() > MAX_CODE_LEN {
             return Ok(None);
         }
-        info!("Request for course: {}", course_code);
-
-        if let Some(course) = self.course_from_db(course_code).await? {
-            debug!("Serving {} from cache", course_code);
-            counter!("murmelbahn.course.cache.hit").increment(1);
+        debug!("Request for course: {}", course_code);
+        if let Some(course) = self.remembered(course_code) {
             return Ok(Some(course));
-        }
-        // Only codes that can be share codes are worth asking Ravensburger
-        // about, and labels of generated courses never are.
-        if !course_code.is_plausible() || course_code.is_generated_label() {
-            return Ok(None);
         }
 
         // A course page asks for the same code several times at once. The
@@ -99,7 +200,7 @@ impl CourseRepo {
             .or_default()
             .clone();
         let _held = lock.lock().await;
-        let result = self.download_once(course_code, client).await;
+        let result = self.fetch_once(course_code, client).await;
         self.in_flight
             .lock()
             .expect("in-flight lock is not poisoned")
@@ -107,13 +208,23 @@ impl CourseRepo {
         result
     }
 
-    async fn download_once(
+    async fn fetch_once(
         &self,
         course_code: &CourseCode,
         client: &str,
     ) -> Result<Option<Vec<u8>>, Error> {
-        if let Some(course) = self.course_from_db(course_code).await? {
+        if let Some(course) = self.remembered(course_code) {
             return Ok(Some(course));
+        }
+        if let Some(course) = self.course_from_db(course_code).await? {
+            counter!("murmelbahn.course.cache.hit").increment(1);
+            self.remember(course_code, &course);
+            return Ok(Some(course));
+        }
+        // Only codes that can be share codes are worth asking Ravensburger
+        // about, and labels of generated courses never are.
+        if !course_code.is_plausible() || course_code.is_generated_label() {
+            return Ok(None);
         }
         let now = Instant::now();
         if self.guard.is_known_miss(course_code.as_str(), now) {
@@ -136,6 +247,10 @@ impl CourseRepo {
                     .remember_miss(course_code.as_str(), Instant::now());
                 Ok(None)
             }
+            Ok(Some(course)) => {
+                self.remember(course_code, &course);
+                Ok(Some(course))
+            }
             Err(Error::Download { .. }) => {
                 self.guard
                     .remember_failure(course_code.as_str(), Instant::now());
@@ -151,13 +266,15 @@ impl CourseRepo {
     pub async fn course_from_db(&self, course_code: &CourseCode) -> Result<Option<Vec<u8>>, Error> {
         // Check if we already have it in the database
         debug!("Trying to retrieve course {} from DB", course_code);
+        self.db_reads
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 
         Ok(
             sqlx::query_as("SELECT serialized_bytes FROM courses WHERE code = $1")
                 .bind(course_code.as_str())
                 .fetch_optional(&self.db)
                 .await
-                .context(DatabaseSnafu)?
+                .map_err(database)?
                 .map(|x: (Vec<u8>,)| x.0),
         )
     }
@@ -203,30 +320,58 @@ impl CourseRepo {
             .bind(&course)
             .execute(&self.db)
             .await
-            .context(DatabaseSnafu)?;
+            .map_err(database)?;
         Ok(Some(course))
     }
 
-    /// Reads every stored course into a parts index.
-    pub async fn load_index(&self) -> Result<LoadedIndex, Error> {
-        let rows: Vec<(String, Vec<u8>, Option<String>)> = sqlx::query_as(
-            "SELECT code, serialized_bytes, to_char(created_at, 'YYYY-MM-DD') \
-             FROM courses ORDER BY created_at",
+    /// Adds the stored courses `loaded` has not seen yet, in batches of
+    /// [`INDEX_BATCH`], and returns how many it looked at. Courses are never
+    /// changed once stored, so a seen code is not read again.
+    pub async fn extend_index(&self, loaded: &mut LoadedIndex) -> Result<usize, Error> {
+        let seen: Vec<String> = loaded.seen.iter().cloned().collect();
+        let codes: Vec<(String,)> = sqlx::query_as(
+            "SELECT code FROM courses WHERE code <> ALL($1) ORDER BY created_at, code",
         )
+        .bind(&seen)
         .fetch_all(&self.db)
         .await
-        .context(DatabaseSnafu)?;
-        let loaded = tokio::task::spawn_blocking(move || {
-            let mut loaded = LoadedIndex::default();
-            for (code, bytes, added) in rows {
-                loaded.add(&code, &bytes, added);
-            }
-            loaded
-        })
-        .await
-        .context(IndexTaskSnafu)?;
-        info!("Parts index holds {} courses", loaded.index.len());
-        Ok(loaded)
+        .map_err(database)?;
+        let codes: Vec<String> = codes.into_iter().map(|(c,)| c).collect();
+        for batch in codes.chunks(INDEX_BATCH) {
+            let mut rows: Vec<(String, Vec<u8>, Option<String>)> = sqlx::query_as(
+                "SELECT code, serialized_bytes, to_char(created_at, 'YYYY-MM-DD') \
+                 FROM courses WHERE code = ANY($1)",
+            )
+            .bind(batch)
+            .fetch_all(&self.db)
+            .await
+            .map_err(database)?;
+            // Keep the stored order, which the query above does not promise.
+            let position: HashMap<&str, usize> = batch
+                .iter()
+                .enumerate()
+                .map(|(i, c)| (c.as_str(), i))
+                .collect();
+            rows.sort_by_key(|(code, _, _)| position.get(code.as_str()).copied());
+            let mut taken = std::mem::take(loaded);
+            taken = tokio::task::spawn_blocking(move || {
+                for (code, bytes, added) in rows {
+                    taken.add(&code, &bytes, added);
+                }
+                taken
+            })
+            .await
+            .context(IndexTaskSnafu)?;
+            *loaded = taken;
+        }
+        if !codes.is_empty() {
+            info!(
+                "Parts index holds {} courses, {} new",
+                loaded.index.len(),
+                codes.len()
+            );
+        }
+        Ok(codes.len())
     }
 }
 
@@ -321,6 +466,9 @@ impl CourseFacts {
 pub struct LoadedIndex {
     pub index: CourseIndex,
     pub facts: HashMap<String, CourseFacts>,
+    /// Every code offered to [`LoadedIndex::add`], kept or not, so a refresh
+    /// reads only courses stored since.
+    pub seen: std::collections::HashSet<String>,
 }
 
 impl LoadedIndex {
@@ -329,6 +477,7 @@ impl LoadedIndex {
     /// A course that cannot be read, or that makes the flow model panic, is
     /// left out instead of failing the whole index.
     pub fn add(&mut self, code: &str, bytes: &[u8], added: Option<String>) {
+        self.seen.insert(code.to_string());
         let course = match SavedCourse::from_bytes(bytes) {
             Ok(course) => course,
             Err(e) => {
@@ -348,5 +497,81 @@ impl LoadedIndex {
         if self.index.add(code, course) {
             self.facts.insert(code.to_string(), facts);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bytes(n: usize) -> Arc<Vec<u8>> {
+        Arc::new(vec![0; n])
+    }
+
+    #[test]
+    fn a_cached_course_is_found_again() {
+        let mut cache = ByteCache::new(100);
+        cache.insert("A", bytes(10));
+        assert_eq!(cache.get("A").map(|b| b.len()), Some(10));
+        assert!(cache.get("B").is_none());
+    }
+
+    #[test]
+    fn the_least_recently_used_course_goes_first() {
+        let mut cache = ByteCache::new(100);
+        cache.insert("A", bytes(40));
+        cache.insert("B", bytes(40));
+        cache.get("A");
+        cache.insert("C", bytes(40));
+        assert!(cache.get("A").is_some());
+        assert!(cache.get("B").is_none());
+        assert!(cache.get("C").is_some());
+        assert_eq!(cache.size(), 80);
+    }
+
+    #[test]
+    fn a_course_larger_than_the_cache_is_not_kept() {
+        let mut cache = ByteCache::new(100);
+        cache.insert("A", bytes(60));
+        cache.insert("B", bytes(101));
+        assert!(cache.get("B").is_none());
+        assert!(cache.get("A").is_some());
+        assert!(cache.size() <= 100);
+    }
+
+    /// Needs a database with at least one stored course, so it runs only
+    /// when `TEST_DATABASE_URL` names one.
+    #[tokio::test]
+    async fn parallel_requests_for_one_course_read_the_database_once() {
+        let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
+            eprintln!("TEST_DATABASE_URL not set, skipping");
+            return;
+        };
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .connect(&url)
+            .await
+            .expect("test database");
+        let (code,): (String,) = sqlx::query_as("SELECT code FROM courses LIMIT 1")
+            .fetch_one(&db)
+            .await
+            .expect("a stored course");
+        let repo = Arc::new(CourseRepo::new(db));
+        let code = CourseCode::new(code);
+        let tasks: Vec<_> = (0..3)
+            .map(|_| {
+                let (repo, code) = (repo.clone(), code.clone());
+                tokio::spawn(async move { repo.get_course_bytes(&code, "test").await })
+            })
+            .collect();
+        for task in tasks {
+            assert!(task.await.unwrap().unwrap().is_some());
+        }
+        assert!(
+            repo.get_course_bytes(&code, "test")
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(repo.db_reads.load(std::sync::atomic::Ordering::Relaxed), 1);
     }
 }

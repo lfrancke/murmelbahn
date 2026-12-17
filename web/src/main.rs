@@ -27,6 +27,8 @@ pub struct AppState {
     sets_repo: SetRepo,
     /// Parts lists of all stored courses, loaded on first use.
     course_index: tokio::sync::RwLock<Option<api::index::ServedIndex>>,
+    /// The courses behind `course_index`, extended with newly stored ones.
+    index_source: tokio::sync::Mutex<course_repo::LoadedIndex>,
     generate_limits: api::generate::GenerateLimits,
 }
 
@@ -41,12 +43,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Database setup
     let db_url = std::env::var("DATABASE_URL").expect("Missing DATABASE_URL env var");
+    // A short acquire timeout makes a stalled database answer 503 within
+    // seconds. Waiting longer only queues requests until the proxy's
+    // connection limit stops everything, static pages included. Connecting
+    // lazily lets the process start while the database is down.
     let db = PgPoolOptions::new()
-        .max_connections(5)
-        .connect(&db_url)
-        .await?;
-
-    info!("Connected with DB");
+        .max_connections(8)
+        .acquire_timeout(std::time::Duration::from_secs(3))
+        .connect_lazy(&db_url)?;
 
     let course_repo = CourseRepo::new(db);
     let mut sets_repo = SetRepo::new();
@@ -56,6 +60,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         course_repo,
         sets_repo,
         course_index: tokio::sync::RwLock::new(None),
+        index_source: tokio::sync::Mutex::new(course_repo::LoadedIndex::default()),
         generate_limits: api::generate::GenerateLimits::default(),
     });
     // Load the parts index now, so the first visitor does not wait for it,

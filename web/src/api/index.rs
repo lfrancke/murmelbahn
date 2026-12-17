@@ -102,32 +102,23 @@ pub async fn ensure_index(state: &Arc<AppState>) -> bool {
     if recently_failed(Instant::now()) {
         return false;
     }
-    let mut guard = state.course_index.write().await;
-    if guard.is_some() {
-        return true;
-    }
-    if recently_failed(Instant::now()) {
-        return false;
-    }
-    match state.course_repo.load_index().await {
-        Ok(index) => {
-            *guard = Some(ServedIndex::new(&index));
-            true
-        }
+    refresh_index(state).await;
+    state.course_index.read().await.is_some()
+}
+
+/// Adds courses stored since the last load to the parts index. Readers keep
+/// getting the previous index while this runs, and only the swap at the end
+/// takes the write lock.
+pub async fn refresh_index(state: &Arc<AppState>) {
+    let mut loaded = state.index_source.lock().await;
+    let first = state.course_index.read().await.is_none();
+    match state.course_repo.extend_index(&mut loaded).await {
+        Ok(0) if !first => {}
+        Ok(_) => *state.course_index.write().await = Some(ServedIndex::new(&loaded)),
         Err(e) => {
             warn!("Could not load the parts index: {e}");
             *LAST_FAILURE.lock().expect("failure lock is not poisoned") = Some(Instant::now());
-            false
         }
-    }
-}
-
-/// Reloads the parts index from the database, so courses stored since the
-/// last load appear.
-pub async fn refresh_index(state: &Arc<AppState>) {
-    match state.course_repo.load_index().await {
-        Ok(index) => *state.course_index.write().await = Some(ServedIndex::new(&index)),
-        Err(e) => warn!("Could not refresh the parts index: {e}"),
     }
 }
 

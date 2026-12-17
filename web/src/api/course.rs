@@ -77,6 +77,17 @@ impl IntoResponse for Error {
             )
                 .into_response();
         }
+        if let Error::CourseRepo {
+            source: crate::course_repo::Error::DatabaseBusy { retry_after },
+        } = &self
+        {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                [(header::RETRY_AFTER, retry_after.to_string())],
+                "The database is busy, please try again in a moment",
+            )
+                .into_response();
+        }
         if let Error::DeserializationFailed {
             course_code,
             source,
