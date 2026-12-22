@@ -325,6 +325,16 @@
           {@const sim = simulationLabel(c, lang)}
           {@const missing = short(c)}
           <li class="card">
+            <a class="thumb" href={`/course/${c.code}`} tabindex="-1" aria-hidden="true">
+              <img
+                src={`/course/${c.code}/preview.png?size=card`}
+                alt=""
+                width="480"
+                height="300"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
             {#if c.title}<span class="code article-no">{c.code}</span>{/if}
             <a class="title" href={`/course/${c.code}`}>{c.title || c.code}</a>
             <p class="meta">{metaLine(c)}</p>
@@ -335,7 +345,12 @@
                 <span class="mark short">{m.courses.short(missing)}</span>
               {/if}
               {#if sim}
-                <span class="mark" class:ok={sim.ok} class:plain={!sim.ok && !c.finishing}>
+                <span
+                  class="mark"
+                  class:ok={sim.result === 'all'}
+                  class:some={sim.result === 'some'}
+                  class:plain={sim.result === 'none'}
+                >
                   {sim.text}
                 </span>
               {/if}
@@ -483,6 +498,17 @@
     gap: 0.2rem;
     align-content: start;
   }
+  .thumb {
+    display: block;
+    margin-bottom: 0.5rem;
+    background: #22272b;
+  }
+  .thumb img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 8 / 5;
+  }
   .card .code {
     font-size: 0.82rem;
     color: var(--color-ink-soft);
@@ -520,6 +546,7 @@
     font-weight: 600;
   }
   .mark.ok::before,
+  .mark.some::before,
   .mark.short::before {
     content: '';
     display: inline-block;
@@ -528,6 +555,9 @@
     margin-right: 0.35rem;
     border-radius: 50%;
     background: var(--color-accent);
+  }
+  .mark.some::before {
+    background: #f0b33c;
   }
   .mark.short {
     color: var(--color-ink);

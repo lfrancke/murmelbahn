@@ -1,12 +1,16 @@
-import { error } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { fetchSavedCourse, fetchBom, fetchScene, RateLimitedError, BusyError } from '$lib/api';
 import { bomSections } from '$lib/bom';
 import { t } from '$lib/i18n/messages';
+import { isGeneratedLabel } from '$lib/redirect';
 
 export const load: PageServerLoad = async ({ params, fetch, locals }) => {
-  const code = params.code.toUpperCase();
+  const code = params.code.trim().toUpperCase();
+  // One address per course, so links and search engines agree on it.
+  if (code !== params.code) throw redirect(301, `/course/${encodeURIComponent(code)}`);
   const m = t(locals.lang).course;
+  if (isGeneratedLabel(code)) throw error(404, m.generatedLabel(code));
   let saved, bom, scene;
   try {
     [saved, bom, scene] = await Promise.all([
@@ -35,10 +39,14 @@ export const load: PageServerLoad = async ({ params, fetch, locals }) => {
   return {
     code,
     title,
-    version: saved.header.version,
+    version: m.editions[saved.header.version] ?? saved.header.version,
     created,
     sections,
     scene,
-    seo: { title, description: m.description(title, code) }
+    seo: {
+      title,
+      description: m.description(title, code),
+      image: `/course/${encodeURIComponent(code)}/preview.png?lang=${locals.lang}`
+    }
   };
 };

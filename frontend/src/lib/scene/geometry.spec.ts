@@ -176,16 +176,17 @@ describe('statusText', () => {
       triggers: 0,
       resting: 0
     };
-    expect(statusText({ ...base, finished: 2, total: 4 })?.text).toBe(
-      '2 of 4 marbles reach the finish in our simulation.'
-    );
+    expect(statusText({ ...base, finished: 2, total: 4 })).toEqual({
+      text: '2 of 4 marbles reach the finish in our simulation, 2 get lost.',
+      result: 'some'
+    });
     expect(statusText({ ...base, finished: 1, total: 1 })?.text).toBe(
       'The marble reaches the finish in our simulation.'
     );
     const lost = statusText({ ...base, finished: 0, total: 1, reason: 'A rail ends here.' });
     expect(lost).toEqual({
       text: 'Our simulation loses the marble before the finish: a rail ends here.',
-      ok: false
+      result: 'none'
     });
     const own = 'This course has no finish.';
     expect(statusText({ ...base, starts: 0, finished: 0, total: 0, courseReason: own })?.text).toBe(
@@ -193,7 +194,7 @@ describe('statusText', () => {
     );
     expect(statusText({ ...base, finished: 0, total: 1, endless: true })).toEqual({
       text: 'In our simulation the marble runs in an endless loop: a battery lift takes it back up.',
-      ok: true
+      result: 'all'
     });
   });
 
@@ -209,14 +210,14 @@ describe('statusText', () => {
       resting: 0
     };
     expect(statusText({ ...base, finished: 1, total: 5, triggers: 4 })).toEqual({
-      text: 'In our simulation none of the 5 marbles gets lost: 1 reaches the finish, 4 release other marbles.',
-      ok: true
+      text: 'In our simulation none of the 5 marbles gets lost, 1 reaches the finish.',
+      result: 'all'
     });
     expect(statusText({ ...base, finished: 2, total: 5, triggers: 1 })?.text).toBe(
-      'Of 5 marbles, 2 reach the finish and 1 releases other marbles in our simulation.'
+      '2 of 5 marbles reach the finish in our simulation, 2 get lost.'
     );
     expect(statusText({ ...base, finished: 1, total: 5, triggers: 4 }, 'de')?.text).toBe(
-      'In unserer Simulation geht keine der 5 Kugeln verloren: 1 erreicht das Ziel, 4 lösen andere Kugeln aus.'
+      'In unserer Simulation geht keine der 5 Kugeln verloren, 1 erreicht das Ziel.'
     );
   });
 });

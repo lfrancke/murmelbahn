@@ -68,12 +68,16 @@ await server.init({ env: process.env });
 
 const rendered = [];
 
-/** Renders a route to a file whose relative asset paths resolve under build/client. */
-async function render(route, name, headers = {}) {
-  const res = await server.respond(new Request(`http://localhost${route}`, { headers }), {
+/** The server's answer for a route. */
+const respond = (route, headers = {}) =>
+  server.respond(new Request(`http://localhost${route}`, { headers }), {
     getClientAddress: () => '127.0.0.1'
   });
-  if (res.status !== 200) throw new Error(`${route} rendered with status ${res.status}`);
+
+/** Renders a route to a file whose relative asset paths resolve under build/client. */
+async function render(route, name, headers = {}, status = 200) {
+  const res = await respond(route, headers);
+  if (res.status !== status) throw new Error(`${route} rendered with status ${res.status}`);
   const depth = route.split('?')[0].split('/').filter(Boolean).length;
   // The page asks for assets relative to its own path, so it is placed at the
   // same depth below build/client.
@@ -307,6 +311,42 @@ console.log('print instructions');
   check('print: every step gets a picture', steps > 0 && images === steps, `${images}/${steps}`);
   check('print: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await page.close();
+}
+
+console.log('errors and addresses');
+{
+  const file = await render('/nothing/here', 'notfound', {}, 404);
+  const { page } = await open(file);
+  check('404: own title', (await page.title()).startsWith('Page not found'), await page.title());
+  check('404: navigation', (await page.$('nav a[href="/courses"]')) !== null);
+  check('404: course lookup', (await page.$('form[action="/lookup"] input[name=code]')) !== null);
+  check(
+    '404: not indexed',
+    (await page.$eval('meta[name=robots]', (e) => e.content)) === 'noindex'
+  );
+  await page.close();
+
+  const label = await respond('/course/MBABCDEFGH1');
+  check(
+    'generated label: explained on a full page',
+    label.status === 404 && /label of a generated course/.test(await label.text())
+  );
+  const lower = await respond('/course/testfinish');
+  check(
+    'lowercase code: moves to the one address',
+    lower.status === 301 && lower.headers.get('location') === '/course/TESTFINISH',
+    `${lower.status} ${lower.headers.get('location')}`
+  );
+  const map = await (await respond('/sitemap.xml')).text();
+  check('sitemap: courses and pieces', /\/course\//.test(map) && /\/pieces\//.test(map));
+  const course = await (await respond('/course/TESTFINISH')).text();
+  check(
+    'course: link preview picture',
+    /property="og:image" content="[^"]+\/course\/TESTFINISH\/preview\.png/.test(course)
+  );
+  const ids = [...course.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  const twice = ids.filter((id, n) => ids.indexOf(id) !== n);
+  check('course: no id twice', twice.length === 0, twice.join(', '));
 }
 
 console.log('what can I build');

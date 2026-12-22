@@ -37,6 +37,8 @@
     /** Light pieces on white, for printing. */
     light?: boolean;
   } = $props();
+  // A page can show several plans, one per build step.
+  const titleId = $props.id();
   const scene = $derived(data.scene);
   const colours = $derived(light ? LIGHT_COLOURS : COLOURS);
 
@@ -148,8 +150,8 @@
 </script>
 
 <figure class="plan" class:light>
-  <svg {viewBox} role="img" aria-labelledby="plan-title">
-    <title id="plan-title">{m.plan.title}</title>
+  <svg {viewBox} role="img" aria-labelledby={titleId}>
+    <title id={titleId}>{m.plan.title}</title>
     <desc>{m.plan.desc(tiles.length, plates.length, scene.rails.length)}</desc>
     {#each plates as p, i (i)}
       {#each p.cells as [x, z], j (j)}

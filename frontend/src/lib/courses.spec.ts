@@ -72,6 +72,27 @@ describe('simulation label', () => {
   });
 });
 
+describe('a course in the list and on its page', () => {
+  it('gets the same verdict', async () => {
+    const { statusText } = await import('./scene/route');
+    const counts = { marbles: 3, finishing: 1, done: 2, complete: true };
+    const onPage = statusText({
+      starts: 1,
+      finished: 1,
+      total: 3,
+      triggers: 1,
+      resting: 0,
+      restsIn: null,
+      endless: false,
+      reason: null,
+      rollable: true,
+      courseReason: null
+    });
+    expect(simulationLabel(course(counts))).toEqual(onPage);
+    expect(onPage?.result).toBe('some');
+  });
+});
+
 describe('countOf', () => {
   it('takes what a number input binds', () => {
     expect(countOf(100)).toBe(100);

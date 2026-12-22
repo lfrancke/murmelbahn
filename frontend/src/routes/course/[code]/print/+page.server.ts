@@ -1,11 +1,13 @@
-import { error } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { fetchSavedCourse, fetchBom, fetchScene, RateLimitedError, BusyError } from '$lib/api';
 import { bomSections } from '$lib/bom';
 import { t } from '$lib/i18n/messages';
 
 export const load: PageServerLoad = async ({ params, fetch, locals }) => {
-  const code = params.code.toUpperCase();
+  const code = params.code.trim().toUpperCase();
+  // One address per course, so links and search engines agree on it.
+  if (code !== params.code) throw redirect(301, `/course/${encodeURIComponent(code)}/print`);
   const m = t(locals.lang);
   let saved, bom, scene;
   try {
@@ -26,7 +28,7 @@ export const load: PageServerLoad = async ({ params, fetch, locals }) => {
   return {
     code,
     title,
-    version: saved.header.version,
+    version: t(locals.lang).course.editions[saved.header.version] ?? saved.header.version,
     created: ts > 0 ? new Date(ts).toISOString().slice(0, 10) : null,
     sections: bomSections(bom, locals.lang),
     scene,

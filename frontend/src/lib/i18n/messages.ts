@@ -13,6 +13,7 @@ const en = {
   },
   nav: {
     primary: 'Primary',
+    skip: 'Skip to content',
     courses: 'Courses',
     build: 'What can I build?',
     generate: 'Generate',
@@ -53,9 +54,25 @@ const en = {
     path4Title: 'Find a piece',
     path4Text: 'Pick a piece, say a Scoop or a Cannon, and see every course that uses it.'
   },
+  error: {
+    notFound: 'Page not found',
+    failed: 'That did not work',
+    notFoundText: 'There is nothing at this address.',
+    failedText: 'Something went wrong on our side. Please try again in a moment.',
+    another: 'Look up another course',
+    browse: 'Browse all courses',
+    home: 'To the start page'
+  },
   course: {
     code: 'Course code',
-    edition: 'Made with',
+    edition: 'App version',
+    editions: {
+      ZiplineAdded2019: '2019',
+      Pro2020: '2020 (PRO)',
+      Power2022: '2022 (POWER)',
+      LightStones2023: '2023',
+      SkyTrax: 'SkyTrax'
+    } as Record<string, string>,
     pieces: 'Pieces',
     saved: 'Saved',
     openApp: 'Open in the GraviTrax app',
@@ -65,6 +82,8 @@ const en = {
     buildTitle: 'Build it step by step',
     plan: 'Plan',
     noParts: 'No pieces were counted for this course.',
+    unknownPiece: 'Unknown piece',
+    picture: (title: string) => `Picture of the course ${title}`,
     download: 'Download',
     csv: 'CSV for GraviSheet',
     json: 'JSON',
@@ -159,12 +178,12 @@ const en = {
     endless:
       'In our simulation the marble runs in an endless loop: a battery lift takes it back up.',
     oneFinishes: 'The marble reaches the finish in our simulation.',
-    someFinish: (n: number, total: number) =>
-      `${n} of ${total} marbles reach the finish in our simulation.`,
-    allDoTheirJob: (total: number, finished: number, triggers: number) =>
-      `In our simulation none of the ${total} marbles gets lost: ${finished} ${plural(finished, 'reaches', 'reach')} the finish, ${triggers} ${plural(triggers, 'releases', 'release')} other marbles.`,
-    someFinishSomeRelease: (finished: number, triggers: number, total: number) =>
-      `Of ${total} marbles, ${finished} ${plural(finished, 'reaches', 'reach')} the finish and ${triggers} ${plural(triggers, 'releases', 'release')} other marbles in our simulation.`,
+    allFinish: (total: number) => `All ${total} marbles reach the finish in our simulation.`,
+    noneLost: (total: number, finished: number) =>
+      `In our simulation none of the ${total} marbles gets lost, ${finished} ${plural(finished, 'reaches', 'reach')} the finish.`,
+    someFinish: (n: number, total: number, lost: number | null) =>
+      `${n} of ${total} marbles ${plural(n, 'reaches', 'reach')} the finish in our simulation${lost ? `, ${lost} ${plural(lost, 'gets', 'get')} lost` : ''}.`,
+    endsElsewhere: 'In our simulation the marble gets to where the course ends.',
     restsIn: (piece: string) =>
       `In our simulation the marble rolls to the ${piece} and stops there.`,
     lost: (reason: string) => `Our simulation loses the marble before the finish: ${reason}`,
@@ -315,7 +334,7 @@ const en = {
   build: {
     kicker: 'My boxes',
     title: 'What can I build?',
-    lead: 'Count the boxes you own. Every saved course you can build shows up on the right, and so do the ones a few pieces short. Your list stays in this browser.',
+    lead: 'Count the boxes you own. Every saved course you can build shows up here, and so do the ones a few pieces short. Your list stays in this browser.',
     boxes: 'Boxes',
     summary: (boxes: number, pieces: number) =>
       `${boxes} ${plural(boxes, 'box', 'boxes')}, ${pieces} pieces`,
@@ -340,7 +359,7 @@ const en = {
     courses: 'Courses',
     indexError: 'The course list could not be loaded. Try again in a minute.',
     loading: 'Loading the saved courses…',
-    toCheck: 'saved courses to check. Add your first box on the left.',
+    toCheck: 'saved courses to check. Add your first box.',
     canBuild: (total: number) => `of ${total} saved courses you can build right now`,
     lists: 'Course lists',
     buildable: 'Buildable',
@@ -350,6 +369,8 @@ const en = {
       'None yet. Check the courses a few pieces short, or the box that would add the most courses.',
     uses: (n: number, sub: string, m: number, part: string) =>
       `Uses ${n}× ${sub} in place of ${m}× ${part}`,
+    onlyRunning: 'Only courses where a marble gets to the end in our simulation',
+    noneRunning: 'None of them gets a marble to the end in our simulation.',
     noneShort: (n: number) => `No course is up to ${n} pieces short.`,
     missing: 'Missing:',
     noNextBox: 'No single extra box makes another saved course buildable.',
@@ -425,7 +446,7 @@ const en = {
     plates: 'At most base plates',
     piece: 'Uses the piece',
     anyPiece: 'Any piece',
-    complete: 'Only courses that run to the end in our simulation',
+    complete: 'Only courses where a marble gets to the end in our simulation',
     power: 'Power pieces',
     skytrax: 'SkyTrax pieces',
     any: 'Any',
@@ -454,8 +475,6 @@ const en = {
     more: 'Show more',
     pages: 'Pages',
     pageOf: (n: number, total: number) => `Page ${n} of ${total}`,
-    simComplete: 'Runs to the end in our simulation',
-    simPartly: 'Partly runs in our simulation',
     simNot: 'Our simulation cannot follow it',
     simStopsAt: (piece: string) => `Our simulation stops at the ${piece}`,
     why: 'Why it does not run',
@@ -487,6 +506,7 @@ const de: Messages = {
   },
   nav: {
     primary: 'Hauptmenü',
+    skip: 'Zum Inhalt springen',
     courses: 'Bahnen',
     build: 'Was kann ich bauen?',
     generate: 'Erzeugen',
@@ -528,9 +548,25 @@ const de: Messages = {
     path4Title: 'Ein Teil suchen',
     path4Text: 'Wähle ein Teil und sieh jede gespeicherte Bahn, die es benutzt.'
   },
+  error: {
+    notFound: 'Seite nicht gefunden',
+    failed: 'Das hat nicht geklappt',
+    notFoundText: 'Unter dieser Adresse gibt es nichts.',
+    failedText: 'Bei uns ist etwas schiefgegangen. Bitte versuch es gleich noch einmal.',
+    another: 'Eine andere Bahn nachschlagen',
+    browse: 'Alle Bahnen ansehen',
+    home: 'Zur Startseite'
+  },
   course: {
     code: 'Bahn-Code',
-    edition: 'Gebaut mit',
+    edition: 'App-Version',
+    editions: {
+      ZiplineAdded2019: '2019',
+      Pro2020: '2020 (PRO)',
+      Power2022: '2022 (POWER)',
+      LightStones2023: '2023',
+      SkyTrax: 'SkyTrax'
+    },
     pieces: 'Teile',
     saved: 'Gespeichert',
     openApp: 'In der GraviTrax-App öffnen',
@@ -540,6 +576,8 @@ const de: Messages = {
     buildTitle: 'Schritt für Schritt bauen',
     plan: 'Draufsicht',
     noParts: 'Für diese Bahn wurden keine Teile gezählt.',
+    unknownPiece: 'Unbekanntes Bauteil',
+    picture: (title) => `Bild der Bahn ${title}`,
     download: 'Herunterladen',
     csv: 'CSV für GraviSheet',
     json: 'JSON',
@@ -635,11 +673,12 @@ const de: Messages = {
     endless:
       'In unserer Simulation läuft die Kugel endlos im Kreis: ein Batterie-Lift bringt sie immer wieder nach oben.',
     oneFinishes: 'In unserer Simulation erreicht die Kugel das Ziel.',
-    someFinish: (n, total) => `In unserer Simulation erreichen ${n} von ${total} Kugeln das Ziel.`,
-    allDoTheirJob: (total, finished, triggers) =>
-      `In unserer Simulation geht keine der ${total} Kugeln verloren: ${finished} ${finished === 1 ? 'erreicht' : 'erreichen'} das Ziel, ${triggers} ${triggers === 1 ? 'löst' : 'lösen'} andere Kugeln aus.`,
-    someFinishSomeRelease: (finished, triggers, total) =>
-      `Von ${total} Kugeln ${finished === 1 ? 'erreicht' : 'erreichen'} in unserer Simulation ${finished} das Ziel und ${triggers} ${triggers === 1 ? 'löst' : 'lösen'} andere Kugeln aus.`,
+    allFinish: (total) => `Alle ${total} Kugeln erreichen in unserer Simulation das Ziel.`,
+    noneLost: (total, finished) =>
+      `In unserer Simulation geht keine der ${total} Kugeln verloren, ${finished} ${plural(finished, 'erreicht', 'erreichen')} das Ziel.`,
+    someFinish: (n, total, lost) =>
+      `${n} von ${total} Kugeln ${plural(n, 'erreicht', 'erreichen')} in unserer Simulation das Ziel${lost ? `, ${lost} ${plural(lost, 'geht', 'gehen')} verloren` : ''}.`,
+    endsElsewhere: 'In unserer Simulation kommt die Kugel dorthin, wo die Bahn endet.',
     restsIn: (piece) =>
       `In unserer Simulation rollt die Kugel bis in den Baustein „${piece}“ und bleibt dort liegen.`,
     lost: (reason) => `Unsere Simulation verliert die Kugel vor dem Ziel: ${reason}`,
@@ -813,7 +852,7 @@ const de: Messages = {
     indexError:
       'Die Liste der Bahnen konnte nicht geladen werden. Versuch es in einer Minute noch einmal.',
     loading: 'Die gespeicherten Bahnen werden geladen…',
-    toCheck: 'gespeicherte Bahnen zum Prüfen. Füg links deinen ersten Kasten hinzu.',
+    toCheck: 'gespeicherte Bahnen zum Prüfen. Füg deinen ersten Kasten hinzu.',
     canBuild: (total) => `von ${total} gespeicherten Bahnen kannst du jetzt bauen`,
     lists: 'Listen der Bahnen',
     buildable: 'Baubar',
@@ -822,6 +861,8 @@ const de: Messages = {
     nothingYet:
       'Noch keine. Sieh dir die Bahnen an, bei denen wenige Teile fehlen, oder welcher Kasten am meisten bringt.',
     uses: (n, sub, m, part) => `Nimmt ${n}× ${sub} statt ${m}× ${part}`,
+    onlyRunning: 'Nur Bahnen, in denen in unserer Simulation eine Kugel bis zum Ende kommt',
+    noneRunning: 'In keiner davon kommt in unserer Simulation eine Kugel bis zum Ende.',
     noneShort: (n) => `Bei keiner Bahn fehlen höchstens ${n} Teile.`,
     missing: 'Es fehlen:',
     noNextBox: 'Kein einzelner weiterer Kasten macht eine weitere Bahn baubar.',
@@ -897,7 +938,7 @@ const de: Messages = {
     plates: 'Höchstens Grundplatten',
     piece: 'Mit dem Bauteil',
     anyPiece: 'Beliebiges Bauteil',
-    complete: 'Nur Bahnen, die in unserer Simulation bis zum Ende laufen',
+    complete: 'Nur Bahnen, in denen in unserer Simulation eine Kugel bis zum Ende kommt',
     power: 'Power-Teile',
     skytrax: 'SkyTrax-Teile',
     any: 'Egal',
@@ -926,8 +967,6 @@ const de: Messages = {
     more: 'Mehr zeigen',
     pages: 'Seiten',
     pageOf: (n, total) => `Seite ${n} von ${total}`,
-    simComplete: 'Läuft in unserer Simulation bis zum Ende',
-    simPartly: 'Läuft in unserer Simulation teilweise',
     simNot: 'Unsere Simulation kann sie nicht verfolgen',
     simStopsAt: (piece) => `Unsere Simulation bleibt am Baustein „${piece}“ stehen`,
     why: 'Warum sie nicht durchläuft',

@@ -407,6 +407,15 @@
     :global(body) {
       background: #fff !important;
     }
+    /* A page-high flex column adds an empty sheet after the last step. */
+    :global(body) {
+      display: block !important;
+      min-height: 0 !important;
+    }
+    .print-step:last-of-type ul,
+    .print-step:last-of-type ol {
+      margin-bottom: 0;
+    }
     .step-top {
       grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     }

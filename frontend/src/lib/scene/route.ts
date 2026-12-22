@@ -10,7 +10,7 @@ export interface RouteSummary {
   total: number;
   /** Marbles whose job is to set others free (Cannon, Splash, Zipline). */
   triggers: number;
-  /** Marbles that come to rest on purpose. */
+  /** Marbles that stay where the course ends, at rest or in an endless loop. */
   resting: number;
   /** Marbles that start at a start piece. */
   starts: number;
@@ -105,7 +105,9 @@ export function routeSummary(data: SceneResponse, lang: Lang = 'en'): RouteSumma
     finished,
     total: marbles.length,
     triggers: marbles.filter((m) => m.run.outcome === 'Released').length,
-    resting: marbles.filter((m) => m.run.outcome === 'Rest' && !m.run.stop).length,
+    resting: marbles.filter(
+      (m) => (m.run.outcome === 'Rest' || m.run.outcome === 'Looped') && !m.run.stop
+    ).length,
     starts,
     restsIn: finished === 0 ? lastKind(resting) : null,
     endless,
@@ -122,6 +124,38 @@ export function routeSummary(data: SceneResponse, lang: Lang = 'en'): RouteSumma
   };
 }
 
+/** How a course does as a whole: every marble, some of them, or none. */
+export type Result = 'all' | 'some' | 'none';
+
+/** Counts of a course's marbles, from the scene or from the course list. */
+export interface MarbleCounts {
+  total: number;
+  finished: number;
+  /** Marbles that finish, set others free, or stay where the course ends. */
+  done?: number;
+  /** At least one marble gets to where the course ends. */
+  complete: boolean;
+}
+
+/**
+ * The verdict on a course, worded the same wherever it shows. Null when no
+ * marble gets to the end, which needs a reason instead.
+ */
+export function courseResult(
+  c: MarbleCounts,
+  lang: Lang = 'en'
+): { text: string; result: Result } | null {
+  const m = t(lang).route;
+  if (!c.complete && c.finished === 0) return null;
+  const lost = c.done === undefined ? null : c.total - c.done;
+  const result: Result = lost === 0 || c.finished === c.total ? 'all' : 'some';
+  if (c.finished === 0) return { text: m.endsElsewhere, result };
+  if (c.finished === c.total)
+    return { text: c.total === 1 ? m.oneFinishes : m.allFinish(c.total), result };
+  if (lost === 0) return { text: m.noneLost(c.total, c.finished), result };
+  return { text: m.someFinish(c.finished, c.total, lost), result };
+}
+
 /**
  * The line under the 3D view. It speaks of the simulation, because the model
  * can lose a marble on a course that works on the table.
@@ -129,24 +163,23 @@ export function routeSummary(data: SceneResponse, lang: Lang = 'en'): RouteSumma
 export function statusText(
   r: RouteSummary,
   lang: Lang = 'en'
-): { text: string; ok: boolean } | null {
+): { text: string; result: Result } | null {
   const m = t(lang).route;
   if (r.finished === 0 && !r.restsIn && !r.endless && r.courseReason)
-    return { text: r.courseReason, ok: false };
-  if (r.starts === 0) return { text: m.noStart, ok: false };
-  if (r.finished > 0) {
-    if (r.total === 1) return { text: m.oneFinishes, ok: true };
-    if (r.triggers === 0) return { text: m.someFinish(r.finished, r.total), ok: true };
-    // A marble that sets others free has done its job, like one at the finish.
-    const text =
-      r.finished + r.triggers + r.resting === r.total
-        ? m.allDoTheirJob(r.total, r.finished, r.triggers)
-        : m.someFinishSomeRelease(r.finished, r.triggers, r.total);
-    return { text, ok: true };
-  }
-  if (r.restsIn) return { text: m.restsIn(pieceLabel(r.restsIn, lang)), ok: true };
-  if (r.endless) return { text: m.endless, ok: true };
-  if (r.reason) return { text: m.lost(lowerFirst(r.reason, lang)), ok: false };
+    return { text: r.courseReason, result: 'none' };
+  if (r.starts === 0) return { text: m.noStart, result: 'none' };
+  const counts = {
+    total: r.total,
+    finished: r.finished,
+    done: r.finished + r.triggers + r.resting,
+    complete: !!r.restsIn || r.endless
+  };
+  const verdict = courseResult(counts, lang);
+  if (verdict && r.finished > 0) return verdict;
+  if (verdict && r.restsIn)
+    return { text: m.restsIn(pieceLabel(r.restsIn, lang)), result: verdict.result };
+  if (r.endless) return { text: m.endless, result: 'all' };
+  if (r.reason) return { text: m.lost(lowerFirst(r.reason, lang)), result: 'none' };
   return null;
 }
 

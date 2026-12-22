@@ -9,11 +9,23 @@
   import { t } from '$lib/i18n/messages';
   const m = $derived(t(page.data.lang));
 
-  const pageSeo = $derived(page.data.seo as { title?: string; description?: string } | undefined);
+  const pageSeo = $derived(
+    page.data.seo as { title?: string; description?: string; image?: string } | undefined
+  );
   const origin = $derived((page.data.origin as string | undefined) ?? '');
   const path = $derived((page.data.path as string | undefined) ?? '/');
 
-  const title = $derived(buildPageTitle(pageSeo?.title ?? m.site.defaultTitle));
+  const failed = $derived(page.error !== null);
+  const title = $derived(
+    buildPageTitle(
+      failed
+        ? page.status === 404
+          ? m.error.notFound
+          : m.error.failed
+        : (pageSeo?.title ?? m.site.defaultTitle)
+    )
+  );
+  const image = $derived(`${origin}${pageSeo?.image ?? '/preview.png'}`);
   const description = $derived(pageSeo?.description ?? m.site.defaultDescription);
   const canonical = $derived(origin ? `${origin}${path}` : path);
 </script>
@@ -30,10 +42,18 @@
   <meta property="og:url" content={canonical} />
   <meta property="og:locale" content={m.site.locale} />
 
-  <meta name="twitter:card" content="summary" />
+  <meta property="og:image" content={image} />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content={image} />
   <meta name="twitter:title" content={title} />
   <meta name="twitter:description" content={description} />
 
   <!-- Generous robots directives, the hub is intentionally public. -->
-  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <meta
+    name="robots"
+    content={failed ? 'noindex' : 'index, follow, max-image-preview:large, max-snippet:-1'}
+  />
 </svelte:head>

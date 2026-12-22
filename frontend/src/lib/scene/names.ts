@@ -1,5 +1,6 @@
 import names from '$lib/piece-names.json';
 import namesDe from '$lib/piece-names.de.json';
+import { t } from '$lib/i18n/messages';
 import type { Lang } from '$lib/i18n/lang';
 
 const NAMES: Record<string, string> = names;
@@ -53,6 +54,7 @@ function spaced(kind: string): string {
  * (the names GraviSheet uses), falling back to the spelled-out kind.
  */
 export function pieceLabel(kind: string, lang: Lang = 'en'): string {
+  if (kind.startsWith('Unknown')) return t(lang).course.unknownPiece;
   if (lang === 'de' && NAMES_DE[kind]) return NAMES_DE[kind];
   return NAMES[kind] ?? PART_NAMES[kind] ?? spaced(kind);
 }

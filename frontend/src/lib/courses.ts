@@ -3,7 +3,7 @@ import type { Lang } from '$lib/i18n/lang';
 import type { IndexedCourse } from '$lib/inventory';
 import { pieceSlug } from '$lib/pieces';
 import { pieceLabel } from '$lib/scene/names';
-import { courseReason } from '$lib/scene/route';
+import { courseReason, courseResult, type Result } from '$lib/scene/route';
 
 /** Filters of the course list, as kept in the address. */
 export interface CourseFilter {
@@ -116,17 +116,26 @@ export function filterCourses(courses: IndexedCourse[], f: CourseFilter): Indexe
   }
 }
 
-/** One line on how a course does in the simulation. */
+/** One line on how a course does in the simulation, as on its own page. */
 export function simulationLabel(
   c: IndexedCourse,
   lang: Lang = 'en'
-): { text: string; ok: boolean } | null {
+): { text: string; result: Result } | null {
   const m = t(lang).courses;
   if (c.marbles === undefined) return null;
-  if (c.complete) return { text: m.simComplete, ok: true };
-  if ((c.finishing ?? 0) > 0) return { text: m.simPartly, ok: false };
+  const verdict = courseResult(
+    {
+      total: c.marbles,
+      finished: c.finishing ?? 0,
+      done: c.done,
+      complete: c.complete === true
+    },
+    lang
+  );
+  if (verdict) return verdict;
   const own = courseReason(c.verdict, lang);
-  if (own) return { text: own, ok: false };
-  if (c.verdict?.kind) return { text: m.simStopsAt(pieceLabel(c.verdict.kind, lang)), ok: false };
-  return { text: m.simNot, ok: false };
+  if (own) return { text: own, result: 'none' };
+  if (c.verdict?.kind)
+    return { text: m.simStopsAt(pieceLabel(c.verdict.kind, lang)), result: 'none' };
+  return { text: m.simNot, result: 'none' };
 }

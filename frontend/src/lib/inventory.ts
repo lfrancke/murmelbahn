@@ -24,6 +24,8 @@ export interface IndexedCourse {
   title: string;
   pieces: number;
   parts: Parts;
+  /** Pieces this site has no part for, which no box can supply. */
+  unknown?: number;
   /** Facts for the course list; absent in older index versions. */
   format?: string;
   /** Day the course was stored, `YYYY-MM-DD`. */
@@ -36,6 +38,8 @@ export interface IndexedCourse {
   marbles?: number;
   /** Marbles that reach a finish in the simulation. */
   finishing?: number;
+  /** Marbles that finish, set others free, or stay where the course ends. */
+  done?: number;
   /** A marble reaches a finish or comes to rest where the course ends. */
   complete?: boolean;
   power?: boolean;
@@ -139,6 +143,9 @@ const SUBSTITUTES: Record<string, [string, number][]> = {
   LightStackerSmall: [['StackerSmall', 1]]
 };
 
+/** Stands for the pieces of a course that this site does not know. */
+export const UNKNOWN_PART = 'Unknown';
+
 export function checkCourse(have: Parts, course: IndexedCourse): CourseCheck {
   const spare: Parts = { ...have };
   const short: Parts = {};
@@ -160,6 +167,7 @@ export function checkCourse(have: Parts, course: IndexedCourse): CourseCheck {
     }
     short[part] = open;
   }
+  if (course.unknown) short[UNKNOWN_PART] = course.unknown;
   const missing = Object.entries(short)
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1]);

@@ -152,7 +152,8 @@
     {#if !hero}
       {#if status}
         <p class="route-status">
-          <span class="dot" class:ok={status.ok}></span>{status.text}
+          <span class="dot" class:ok={status.result === 'all'} class:some={status.result === 'some'}
+          ></span>{status.text}
         </p>
       {/if}
     {/if}
@@ -394,6 +395,9 @@
   }
   .dot.ok {
     background: #7fcf6a;
+  }
+  .dot.some {
+    background: #f0b33c;
   }
   .notice {
     position: absolute;

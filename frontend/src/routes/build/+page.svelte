@@ -11,8 +11,10 @@
     saveInventory,
     totalParts,
     type CourseIndex,
+    type IndexedCourse,
     type Inventory
   } from '$lib/inventory';
+  import { simulationLabel } from '$lib/courses';
   import { groupSets } from '$lib/sets';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
@@ -31,6 +33,7 @@
   let filter = $state('');
   let tab = $state<'buildable' | 'almost' | 'next'>('buildable');
   let importError = $state('');
+  let onlyRunning = $state(false);
 
   const contents = $derived(Object.fromEntries(data.sets.map((s) => [s.id, s.content])));
   const names = $derived(Object.fromEntries(data.sets.map((s) => [s.id, s.name])));
@@ -38,6 +41,12 @@
   const ownedPieces = $derived(Object.values(have).reduce((a, b) => a + b, 0));
   const ownedBoxes = $derived(Object.values(inv.sets).reduce((a, b) => a + b, 0));
   const result = $derived(index ? checkAll(have, index, MAX_MISSING) : null);
+  /** The buildable or almost buildable courses on show. */
+  const listed = $derived.by(() => {
+    if (!result || tab === 'next') return [];
+    const all = tab === 'buildable' ? result.buildable : result.almost;
+    return onlyRunning ? all.filter((c) => c.course.complete) : all;
+  });
   const next = $derived(index && ownedBoxes > 0 ? bestNextSets(inv, contents, index, 6) : []);
   const allParts = $derived(
     [...new Set(data.sets.flatMap((s) => Object.keys(s.content)))].sort((a, b) =>
@@ -107,6 +116,16 @@
     }
   }
 </script>
+
+{#snippet outcome(course: IndexedCourse)}
+  {@const sim = simulationLabel(course, lang)}
+  {#if sim}
+    <span class="sim">
+      <span class="dot" class:ok={sim.result === 'all'} class:some={sim.result === 'some'}></span>
+      {sim.text}
+    </span>
+  {/if}
+{/snippet}
 
 <header class="intro">
   <h1 class="page-title">{m.build.title}</h1>
@@ -228,15 +247,25 @@
         >
       </div>
 
+      {#if tab !== 'next' && (tab === 'buildable' ? result.buildable : result.almost).length > 0}
+        <label class="running">
+          <input type="checkbox" bind:checked={onlyRunning} />
+          {m.build.onlyRunning}
+        </label>
+        {#if listed.length === 0}
+          <p class="notice">{m.build.noneRunning}</p>
+        {/if}
+      {/if}
       {#if tab === 'buildable'}
         {#if result.buildable.length === 0}
           <p class="notice">{m.build.nothingYet}</p>
         {:else}
           <ul class="courses">
-            {#each result.buildable.slice(0, 200) as c (c.course.code)}
+            {#each listed.slice(0, 200) as c (c.course.code)}
               <li>
                 <a href={`/course/${c.course.code}`}>{c.course.title || c.course.code}</a>
                 <small>{c.course.code} · {m.common.pieces(c.course.pieces)}</small>
+                {@render outcome(c.course)}
                 {#if c.swaps.length}
                   <span class="swap-note">
                     {c.swaps
@@ -261,10 +290,11 @@
           <p class="notice">{m.build.noneShort(MAX_MISSING)}</p>
         {:else}
           <ul class="courses">
-            {#each result.almost.slice(0, 200) as c (c.course.code)}
+            {#each listed.slice(0, 200) as c (c.course.code)}
               <li>
                 <a href={`/course/${c.course.code}`}>{c.course.title || c.course.code}</a>
                 <small>{c.course.code} · {m.common.pieces(c.course.pieces)}</small>
+                {@render outcome(c.course)}
                 <span class="missing">
                   {m.build.missing}
                   {c.missing.map(([p, n]) => `${n}× ${label(p)}`).join(', ')}
@@ -292,6 +322,38 @@
 </div>
 
 <style>
+  .running {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    font-size: 0.95rem;
+  }
+  .running input {
+    flex: none;
+    width: 1.15rem;
+    height: 1.15rem;
+    accent-color: var(--color-accent-strong);
+  }
+  .sim {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--color-ink-soft);
+  }
+  .dot {
+    display: inline-block;
+    width: 0.55rem;
+    height: 0.55rem;
+    margin-right: 0.35rem;
+    border-radius: 50%;
+    background: var(--color-line);
+  }
+  .dot.some {
+    background: #f0b33c;
+  }
+  .dot.ok {
+    background: #3f9a55;
+  }
   .layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);

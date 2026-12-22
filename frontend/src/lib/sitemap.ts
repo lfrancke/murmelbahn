@@ -1,0 +1,33 @@
+import type { CourseIndex } from '$lib/inventory';
+import { piecesInIndex } from '$lib/pieces';
+
+const escape = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/**
+ * All pages worth finding. A course without a title that no marble gets
+ * through is most likely somebody's test, so it is left out. The format allows
+ * 50,000 addresses per file.
+ */
+export function sitemap(origin: string, paths: string[], index: CourseIndex | null): string {
+  const entries = paths.map((p) => ({ path: p, day: null as string | null }));
+  if (index) {
+    for (const p of piecesInIndex(index)) entries.push({ path: `/pieces/${p.slug}`, day: null });
+    for (const c of index.courses) {
+      if (!c.title && !c.complete) continue;
+      entries.push({ path: `/course/${encodeURIComponent(c.code)}`, day: c.added ?? null });
+    }
+  }
+  const body = entries
+    .slice(0, 50000)
+    .map(({ path, day }) => {
+      const mod = day ? `<lastmod>${escape(day)}</lastmod>` : '';
+      return `  <url><loc>${escape(origin + path)}</loc>${mod}</url>`;
+    })
+    .join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${body}
+</urlset>
+`;
+}
