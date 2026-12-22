@@ -42,19 +42,32 @@ impl TryFrom<AppBillOfMaterials> for BillOfMaterials {
     type Error = Error;
 
     fn try_from(bom: AppBillOfMaterials) -> Result<Self, Error> {
+        for layer_kind in bom.layers.keys() {
+            Element::try_from(layer_kind).context(UnknownLayerKindSnafu {
+                layer_kind: layer_kind.clone(),
+            })?;
+        }
+        for rail_kind in bom.rails.keys() {
+            Element::try_from(rail_kind).context(UnknownRailKindSnafu {
+                rail_kind: rail_kind.clone(),
+            })?;
+        }
+        Ok(BillOfMaterials {
+            elements: BillOfMaterials::known_parts(&bom),
+        })
+    }
+}
+
+impl BillOfMaterials {
+    /// The parts a course takes from the boxes, leaving out layer and rail
+    /// kinds that have no known part.
+    pub fn known_parts(bom: &AppBillOfMaterials) -> HashMap<Element, i32> {
         let mut elements: HashMap<Element, i32> = HashMap::new();
 
-        // Convert all layers to elements
-        // This can, in theory, fail if we don't keep the LayerKind enum in sync with the Element enum
         for (layer_kind, layer_count) in bom.layers.iter() {
-            let entry = elements
-                .entry(
-                    Element::try_from(layer_kind).context(UnknownLayerKindSnafu {
-                        layer_kind: layer_kind.clone(),
-                    })?,
-                )
-                .or_insert(0);
-            *entry += layer_count;
+            if let Ok(element) = Element::try_from(layer_kind) {
+                *elements.entry(element).or_insert(0) += layer_count;
+            }
         }
 
         for (wall_kind, wall_count) in bom.walls.iter() {
@@ -63,12 +76,9 @@ impl TryFrom<AppBillOfMaterials> for BillOfMaterials {
         }
 
         for (rail_kind, rail_count) in bom.rails.iter() {
-            let entry = elements
-                .entry(Element::try_from(rail_kind).context(UnknownRailKindSnafu {
-                    rail_kind: rail_kind.clone(),
-                })?)
-                .or_insert(0);
-            *entry += rail_count;
+            if let Ok(element) = Element::try_from(rail_kind) {
+                *elements.entry(element).or_insert(0) += rail_count;
+            }
         }
 
         // Straight rails are counted by length in the app bill of materials
@@ -101,11 +111,9 @@ impl TryFrom<AppBillOfMaterials> for BillOfMaterials {
             }
         }
 
-        Ok(BillOfMaterials { elements })
+        elements
     }
-}
 
-impl BillOfMaterials {
     /// This sums up all elements from an inventory
     pub fn from_inventory(
         inventory: &Inventory,
