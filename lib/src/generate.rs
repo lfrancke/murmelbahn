@@ -12,6 +12,7 @@
 
 pub mod build;
 pub mod catalogue;
+pub mod demo;
 pub mod flow;
 mod search;
 pub mod verdict;

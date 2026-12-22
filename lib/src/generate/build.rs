@@ -53,7 +53,7 @@ pub(crate) const MORE_PLATE_POSITIONS: [Cell; 10] = [
 
 /// The 27 full slots of a base plate, by slot index, as offsets from the
 /// plate's position.
-const PLATE_SLOTS: [Cell; 27] = [
+pub(crate) const PLATE_SLOTS: [Cell; 27] = [
     (0, 0),
     (0, -1),
     (0, -2),

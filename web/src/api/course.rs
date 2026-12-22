@@ -269,7 +269,7 @@ pub async fn course_scene(
         .into_response())
 }
 
-fn scene_etag(body: &[u8]) -> String {
+pub(super) fn scene_etag(body: &[u8]) -> String {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut hasher = DefaultHasher::new();
     body.hash(&mut hasher);

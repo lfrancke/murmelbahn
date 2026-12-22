@@ -116,6 +116,28 @@ pub struct SceneRail {
     pub ends: [SceneRailEnd; 2],
 }
 
+impl SceneRail {
+    /// A rail between two exits, each given as cell, world side and height
+    /// in world units.
+    pub fn between(
+        kind: RailKind,
+        length: Option<StraightRailLength>,
+        a: ([i32; 2], i32, f32),
+        b: ([i32; 2], i32, f32),
+    ) -> SceneRail {
+        let end = |(cell, side, y): ([i32; 2], i32, f32)| SceneRailEnd {
+            cell,
+            side,
+            point: Some(exit_point(cell, side, y)),
+        };
+        SceneRail {
+            kind,
+            length,
+            ends: [end(a), end(b)],
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct SceneRailEnd {
     pub cell: [i32; 2],
@@ -206,6 +228,37 @@ impl Scene {
         if !course_stores_exit_heights(course) {
             scene.place_unstored_exits();
         }
+        scene.fill_piece_data();
+        scene
+    }
+
+    /// A scene from pieces placed by hand, with exits, grooves, bridges and
+    /// ropes filled in as for a course.
+    pub fn from_pieces(
+        layers: Vec<SceneLayer>,
+        tiles: Vec<PlacedTile>,
+        rails: Vec<SceneRail>,
+    ) -> Scene {
+        let mut scene = Scene {
+            version: SCENE_VERSION,
+            layers,
+            tiles,
+            pillars: Vec::new(),
+            walls: Vec::new(),
+            rails,
+            connectors: Vec::new(),
+            exits: BTreeMap::new(),
+            grooves: BTreeMap::new(),
+            spans: Vec::new(),
+            ropes: Vec::new(),
+        };
+        scene.fill_piece_data();
+        scene
+    }
+
+    /// Looks up what the catalogue knows about the scene's pieces.
+    fn fill_piece_data(&mut self) {
+        let scene = self;
         let catalogue = Catalogue::shared();
         for tile in &scene.tiles {
             let name = format!("{:?}", tile.kind);
@@ -222,7 +275,6 @@ impl Scene {
         }
         scene.spans = spans(&scene.tiles, catalogue);
         scene.ropes = ropes(&scene.tiles, catalogue);
-        scene
     }
 
     /// Puts rail ends of formats without stored exit heights on the lowest

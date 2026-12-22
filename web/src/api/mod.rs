@@ -1,6 +1,7 @@
 mod course;
 pub mod generate;
 pub mod index;
+mod piece;
 mod preview;
 mod set;
 
@@ -45,4 +46,5 @@ pub fn router(state: Arc<AppState>) -> Router {
         .with_state(state)
         .nest("/course", course_routes)
         .nest("/set", set_routes)
+        .route("/piece/{kind}/demo", get(piece::piece_demo))
 }
