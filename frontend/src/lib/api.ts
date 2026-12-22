@@ -76,6 +76,11 @@ export function fetchScene(code: string, fetcher: typeof fetch) {
   return getJson<SceneResponse>(`/api/course/${encodeURIComponent(code)}/scene`, fetcher);
 }
 
+/** A small layout that shows what a piece does, or null for a piece without one. */
+export function fetchDemo(kind: string, fetcher: typeof fetch) {
+  return getJson<SceneResponse>(`/api/piece/${encodeURIComponent(kind)}/demo`, fetcher);
+}
+
 export function fetchBom(code: string, fetcher: typeof fetch) {
   return getJson<Bom>(`/api/course/${encodeURIComponent(code)}/bom`, fetcher);
 }

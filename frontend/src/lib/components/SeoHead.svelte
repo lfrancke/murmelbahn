@@ -11,7 +11,9 @@
   const m = $derived(t(page.data.lang));
 
   const pageSeo = $derived(
-    page.data.seo as { title?: string; description?: string; image?: string } | undefined
+    page.data.seo as
+      | { title?: string; description?: string; image?: string; imageSize?: [number, number] }
+      | undefined
   );
   const origin = $derived((page.data.origin as string | undefined) ?? '');
   const path = $derived((page.data.path as string | undefined) ?? '/');
@@ -52,8 +54,8 @@
   <meta property="og:locale:alternate" content={page.data.lang === 'de' ? 'en' : 'de'} />
 
   <meta property="og:image" content={image} />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
+  <meta property="og:image:width" content={String(pageSeo?.imageSize?.[0] ?? 1200)} />
+  <meta property="og:image:height" content={String(pageSeo?.imageSize?.[1] ?? 630)} />
 
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content={image} />

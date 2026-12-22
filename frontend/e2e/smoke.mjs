@@ -41,6 +41,7 @@ function apiAnswer(path) {
     }
     return null;
   }
+  if (path === '/api/piece/Cascade/demo') return fixture('scoop.demo.json');
   if (path.startsWith('/api/courses/index')) return fixture('index.json');
   if (path.startsWith('/api/set/list')) return JSON.stringify(sets);
   if (path.startsWith('/api/generate/placeable')) return fixture('placeable.json');
@@ -133,6 +134,12 @@ async function open(file, { width = 1440, height = 900, inventory = false, query
   await page.setRequestInterception(true);
   page.on('request', (req) => {
     const url = new URL(req.url());
+    const picture = url.protocol === 'file:' && url.pathname.match(/^\/pieces\/(\w+)\.webp$/);
+    if (picture) {
+      const body = readFileSync(join(FE, 'static', 'pieces', `${picture[1]}.webp`));
+      req.respond({ status: 200, contentType: 'image/webp', body });
+      return;
+    }
     if (url.protocol === 'file:' && url.pathname.startsWith('/api/')) {
       const body = apiAnswer(url.pathname);
       req.respond(
@@ -490,6 +497,42 @@ console.log('generate');
   const selected = await text(page, '[role=tab][aria-selected=true]');
   check('generate: link opens its suggestion', selected === `Suggestion ${count}`, selected);
   await page.close();
+}
+
+console.log('Pieces');
+{
+  const moved = await respond('/pieces/lift-height-tube');
+  check(
+    'pieces: a part leads to its piece',
+    moved.status === 301 && moved.headers.get('location') === '/pieces/lift',
+    `${moved.status} ${moved.headers.get('location')}`
+  );
+  check('pieces: unknown piece is 404', (await respond('/pieces/nonsense')).status === 404);
+  const scoop = await render('/pieces/scoop', 'piece');
+  await bothWidths('piece', scoop, { inventory: true }, async (page) => {
+    await new Promise((r) => setTimeout(r, 1200));
+    const lead = await text(page, '.page-lead');
+    check('piece: says what it does', lead.includes('lift without batteries'), lead);
+    check('piece: demo is drawn', await drawn(page, '.course-view.demo canvas'));
+    check('piece: one 3D view', (await page.$$('canvas')).length === 1);
+    const boxes = await page.$$eval('.boxes a', (els) => els.map((e) => e.getAttribute('href')));
+    check(
+      'piece: links its boxes',
+      boxes.some((h) => h.startsWith('/sets#set-')),
+      boxes.join()
+    );
+    const own = await text(page, '.owned');
+    check(
+      'piece: says how many the visitor has',
+      own.includes('your boxes') || own.includes('You have'),
+      own
+    );
+  });
+  await bothWidths('pieces', await render('/pieces', 'pieces'), {}, async (page) => {
+    await page.type('.search input', 'spiral base');
+    const names = await page.$$eval('.piece .name', (els) => els.map((e) => e.textContent.trim()));
+    check('pieces: search finds a part by its name', names.join() === 'Spiral', names.join());
+  });
 }
 
 console.log('Touch');

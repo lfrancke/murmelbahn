@@ -1,0 +1,73 @@
+{
+  "code": "Cascade",
+  "title": "",
+  "scene": {
+    "version": 11,
+    "layers": [{ "id": 0, "kind": "BaseLayerPiece", "cell": [-2, 3], "lower": -1, "upper": 0 }],
+    "tiles": [
+      {
+        "kind": "Cascade",
+        "cell": [0, 0],
+        "level": 0,
+        "stackers": 0,
+        "rotation": 4,
+        "retainer": null,
+        "holder": 0
+      },
+      {
+        "kind": "Starter",
+        "cell": [1, 0],
+        "level": 0,
+        "stackers": 0,
+        "rotation": 1,
+        "retainer": null,
+        "holder": 0
+      },
+      {
+        "kind": "GoalBasin",
+        "cell": [-1, 0],
+        "level": 9,
+        "stackers": 9,
+        "rotation": 4,
+        "retainer": null,
+        "holder": 0
+      }
+    ],
+    "pillars": [],
+    "walls": [],
+    "rails": [],
+    "connectors": [],
+    "exits": {
+      "Cascade": [{ "side": 0, "height": 0.27, "railable": true, "skytrax_rails": false }],
+      "GoalBasin": [
+        { "side": 0, "height": 0.27, "railable": true, "skytrax_rails": false },
+        { "side": 2, "height": 0.27, "railable": true, "skytrax_rails": false },
+        { "side": 4, "height": 0.27, "railable": true, "skytrax_rails": false }
+      ],
+      "Starter": [
+        { "side": 0, "height": 0.27, "railable": true, "skytrax_rails": false },
+        { "side": 2, "height": 0.27, "railable": true, "skytrax_rails": false },
+        { "side": 4, "height": 0.27, "railable": true, "skytrax_rails": false }
+      ]
+    },
+    "grooves": { "Cascade": [[0, 3]], "GoalBasin": [], "Starter": [] },
+    "spans": [],
+    "ropes": []
+  },
+  "marbles": [
+    {
+      "start": 1,
+      "run": {
+        "outcome": "Finished",
+        "steps": [
+          { "tile": 1, "entered": null, "left": 5, "time": 0.0 },
+          { "tile": 0, "entered": 2, "left": 5, "time": 0.09 },
+          { "tile": 2, "entered": 2, "left": null, "time": 0.17 }
+        ],
+        "stop": null,
+        "released_by": null,
+        "sequence": 0
+      }
+    }
+  ]
+}

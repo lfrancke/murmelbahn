@@ -81,19 +81,38 @@ describe('sets', () => {
 });
 
 describe('pieces', () => {
-  it('finds courses by piece name, most of it first', async () => {
-    const { coursesWithPiece, piecesInIndex, pieceSlug } = await import('./pieces');
-    const index: CourseIndex = {
-      version: 1,
-      courses: [
-        { code: 'A', title: 'One', pieces: 10, parts: { Cascade: 1, Curve: 5 } },
-        { code: 'B', title: 'Two', pieces: 20, parts: { Cascade: 3 } },
-        { code: 'C', title: 'Three', pieces: 5, parts: { Curve: 2 } }
-      ]
-    };
-    const slug = pieceSlug('Scoop');
-    expect(coursesWithPiece(index, slug).courses.map((c) => c.code)).toEqual(['B', 'A']);
-    expect(piecesInIndex(index).find((p) => p.slug === slug)?.courses).toBe(2);
-    expect(coursesWithPiece(index, 'nothing').label).toBeNull();
+  it('leads every name of a piece to one page', async () => {
+    const { pieceAt, piecePath } = await import('./pieces');
+    expect(piecePath('Scoop')).toBe('/pieces/scoop');
+    for (const name of ['Switch Insert', 'Switch (left)', 'Switch (right)'])
+      expect(piecePath(name)).toBe('/pieces/switch');
+    expect(piecePath('Lift Height Tube')).toBe('/pieces/lift');
+    expect(piecePath('Mixer Base')).toBe(piecePath('Mixer'));
+    expect(piecePath('Marble Red')).toBeNull();
+    expect(pieceAt('nothing')).toBeNull();
+  });
+
+  it('puts courses that run and can be built in an evening first', async () => {
+    const { coursesWithPart } = await import('./pieces');
+    const course = (code: string, pieces: number, n: number, complete: boolean) => ({
+      code,
+      title: '',
+      pieces,
+      parts: { Cascade: n },
+      complete
+    });
+    const list = [
+      course('BIG', 900, 9, true),
+      course('LOST', 60, 5, false),
+      course('ONE', 60, 1, true),
+      course('TWO', 90, 2, true),
+      course('NONE', 50, 0, true)
+    ];
+    expect(coursesWithPart(list, 'Cascade').map((c) => c.code)).toEqual([
+      'TWO',
+      'ONE',
+      'BIG',
+      'LOST'
+    ]);
   });
 });

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { pieceSlug } from '$lib/pieces';
+  import { piecePath } from '$lib/pieces';
+  import { localPath } from '$lib/i18n/links';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
-  import { localPath } from '$lib/i18n/links';
   import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
   const m = $derived(t(page.data.lang));
@@ -19,7 +19,7 @@
   <ol class="bars">
     {#each data.popular as p (p.label)}
       <li>
-        <a class="bar-label" href={localPath(`/pieces/${pieceSlug(p.label)}`, page.data.lang)}>
+        <a class="bar-label" href={localPath(piecePath(p.label) ?? '/pieces', page.data.lang)}>
           {localPieceName(p.label, page.data.lang)}
         </a>
         <span class="bar" style:width={`${(p.courses / top) * 100}%`}></span>

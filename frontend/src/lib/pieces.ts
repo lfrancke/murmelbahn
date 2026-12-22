@@ -1,5 +1,7 @@
-import type { CourseIndex } from '$lib/inventory';
-import { pieceLabel } from '$lib/scene/names';
+import type { CourseIndex, IndexedCourse } from '$lib/inventory';
+import { PIECES, type PieceInfo } from '$lib/piece-info';
+import { localPieceName, pieceLabel } from '$lib/scene/names';
+import type { Lang } from '$lib/i18n/lang';
 
 /**
  * Address of a piece page. Pieces are addressed by product name, so
@@ -13,8 +15,54 @@ export function pieceSlug(label: string): string {
     .replace(/^-|-$/g, '');
 }
 
-export function pieceHref(kindOrPart: string): string {
-  return `/pieces/${pieceSlug(pieceLabel(kindOrPart))}`;
+/** Names that lead to a piece's page besides those of its parts and kinds. */
+const ALSO: Record<string, string> = {
+  'zipline-end': 'zipline',
+  'skytrax-connector': 'connector'
+};
+
+/** Address part of a piece's own page. */
+export function infoSlug(info: PieceInfo): string {
+  return pieceSlug(info.title?.[0] ?? pieceLabel(info.parts[0]));
+}
+
+const BY_SLUG = new Map<string, PieceInfo>();
+for (const info of PIECES) BY_SLUG.set(infoSlug(info), info);
+for (const info of PIECES) {
+  const names = [...info.parts, ...info.variants.map((v) => v.kind)].map((k) => pieceLabel(k));
+  for (const name of names) if (!BY_SLUG.has(pieceSlug(name))) BY_SLUG.set(pieceSlug(name), info);
+}
+for (const [slug, own] of Object.entries(ALSO)) {
+  const info = BY_SLUG.get(own);
+  if (info) BY_SLUG.set(slug, info);
+}
+
+/** The piece a name in an address means, whatever variant or part it names. */
+export function pieceAt(slug: string): PieceInfo | null {
+  return BY_SLUG.get(slug) ?? null;
+}
+
+/** Path of the page about a piece, given a product name. Null without one, as for marbles. */
+export function piecePath(label: string): string | null {
+  const info = pieceAt(pieceSlug(label));
+  return info ? `/pieces/${infoSlug(info)}` : null;
+}
+
+/** Name of a piece's page. German only where the name is confirmed. */
+export function pieceTitle(info: PieceInfo, lang: Lang): string {
+  if (info.title) return info.title[lang === 'de' ? 1 : 0];
+  const label = pieceLabel(info.parts[0]);
+  const local = localPieceName(label, lang);
+  if (local !== label || info.variants.length !== 1) return local;
+  // The tile often has a German name where its part has none.
+  const kind = pieceLabel(info.variants[0].kind);
+  const localKind = localPieceName(kind, lang);
+  return localKind !== kind ? localKind : local;
+}
+
+/** The name `/courses?piece=` filters by. */
+export function filterSlug(info: PieceInfo): string {
+  return pieceSlug(pieceLabel(info.parts[0]));
 }
 
 export interface PieceSummary {
@@ -42,21 +90,22 @@ export function piecesInIndex(index: CourseIndex): PieceSummary[] {
   return [...by.values()].sort((a, b) => b.courses - a.courses || a.label.localeCompare(b.label));
 }
 
-/** Courses using the piece at `slug`, most of it first, then the bigger course. */
-export function coursesWithPiece(index: CourseIndex, slug: string) {
-  let label: string | null = null;
-  const courses = index.courses
-    .map((c) => {
-      let count = 0;
-      for (const [part, n] of Object.entries(c.parts)) {
-        if (n > 0 && pieceSlug(pieceLabel(part)) === slug) {
-          count += n;
-          label ??= pieceLabel(part);
-        }
-      }
-      return { code: c.code, title: c.title, pieces: c.pieces, count };
-    })
-    .filter((c) => c.count > 0)
-    .sort((a, b) => b.count - a.count || b.pieces - a.pieces);
-  return { label, courses };
+/** Size most people can build in an evening, for sorting. */
+const HANDY: [number, number] = [40, 180];
+
+/**
+ * Courses using a part: those where marbles get to the end first, then those
+ * of a size one can build, then the ones using the most of it.
+ */
+export function coursesWithPart(courses: IndexedCourse[], part: string): IndexedCourse[] {
+  const handy = (c: IndexedCourse) => c.pieces >= HANDY[0] && c.pieces <= HANDY[1];
+  return courses
+    .filter((c) => (c.parts[part] ?? 0) > 0)
+    .sort(
+      (a, b) =>
+        Number(!!b.complete) - Number(!!a.complete) ||
+        Number(handy(b)) - Number(handy(a)) ||
+        b.parts[part] - a.parts[part] ||
+        a.pieces - b.pieces
+    );
 }

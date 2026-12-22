@@ -1,13 +1,23 @@
 <script lang="ts">
-  import { pieceSlug } from '$lib/pieces';
+  import { onMount } from 'svelte';
+  import { piecePath } from '$lib/pieces';
+  import { localPath } from '$lib/i18n/links';
   import { groupSets } from '$lib/sets';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
-  import { localPath } from '$lib/i18n/links';
   import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
   const m = $derived(t(page.data.lang));
   const groups = $derived(groupSets(data.sets));
+
+  // A piece page links to a box here, which should then be open.
+  onMount(() => {
+    const target = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
+    if (target instanceof HTMLDetailsElement) {
+      target.open = true;
+      target.scrollIntoView({ block: 'start' });
+    }
+  });
 </script>
 
 <header>
@@ -26,7 +36,7 @@
   <section class="family-section" id={g.category.toLowerCase().replaceAll(' ', '-')}>
     <h2>{m.sets.categories[g.category] ?? g.category}</h2>
     {#each g.sets as set (set.id)}
-      <details class="set">
+      <details class="set" id={`set-${set.id}`}>
         <summary>
           <span class="name">{set.name}</span>
           <span class="n">{m.common.pieces(set.pieces.reduce((n, p) => n + p.count, 0))}</span>
@@ -38,9 +48,13 @@
               {#each set.pieces as piece (piece.label)}
                 <tr>
                   <td>
-                    <a href={localPath(`/pieces/${pieceSlug(piece.label)}`, page.data.lang)}>
+                    {#if piecePath(piece.label)}
+                      <a href={localPath(piecePath(piece.label) ?? '', page.data.lang)}>
+                        {localPieceName(piece.label, page.data.lang)}
+                      </a>
+                    {:else}
                       {localPieceName(piece.label, page.data.lang)}
-                    </a>
+                    {/if}
                   </td>
                   <td>{piece.count}</td>
                 </tr>

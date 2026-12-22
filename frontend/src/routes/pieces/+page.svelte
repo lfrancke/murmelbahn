@@ -2,17 +2,19 @@
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
   import { localPath } from '$lib/i18n/links';
-  import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
-  const m = $derived(t(page.data.lang));
+  const lang = $derived(page.data.lang);
+  const m = $derived(t(lang));
   let filter = $state('');
-  const name = (label: string) => localPieceName(label, page.data.lang);
-  const shown = $derived(
-    data.pieces.filter((p) => {
-      const q = filter.trim().toLowerCase();
-      return p.label.toLowerCase().includes(q) || name(p.label).toLowerCase().includes(q);
-    })
-  );
+  const shown = $derived.by(() => {
+    const q = filter.trim().toLowerCase();
+    return data.groups
+      .map((g) => ({
+        ...g,
+        pieces: g.pieces.filter((p) => p.name.toLowerCase().includes(q) || p.words.includes(q))
+      }))
+      .filter((g) => g.pieces.length > 0);
+  });
 </script>
 
 <header class="head">
@@ -24,18 +26,35 @@
   </label>
 </header>
 
-<ul class="register">
-  {#each shown as p (p.slug)}
-    <li>
-      <a class="piece" href={localPath(`/pieces/${p.slug}`, page.data.lang)}>
-        <span class="name">{name(p.label)}</span>
-        <span class="n">{m.common.courses(p.courses)}</span>
-      </a>
-    </li>
-  {:else}
-    <li class="empty">{m.pieces.none(filter)}</li>
-  {/each}
-</ul>
+{#each shown as g (g.group)}
+  <section class="group">
+    <h2>{m.pieces.groups[g.group]}</h2>
+    <ul class="register">
+      {#each g.pieces as p (p.slug)}
+        <li>
+          <a class="piece" href={localPath(`/pieces/${p.slug}`, lang)}>
+            {#if p.kind}
+              <img
+                src={`/pieces/${p.kind}.webp`}
+                alt=""
+                width="480"
+                height="360"
+                loading="lazy"
+                decoding="async"
+              />
+            {:else}
+              <span class="blank"></span>
+            {/if}
+            <span class="name">{p.name}</span>
+            {#if p.courses}<span class="n">{m.common.courses(p.courses)}</span>{/if}
+          </a>
+        </li>
+      {/each}
+    </ul>
+  </section>
+{:else}
+  <p class="empty">{m.pieces.none(filter)}</p>
+{/each}
 
 <style>
   .search input {
@@ -55,48 +74,58 @@
     outline: none;
     border-bottom-color: var(--color-accent);
   }
+  .group {
+    margin-top: clamp(2rem, 4vw, 3rem);
+    padding-top: 0.7rem;
+    border-top: 2px solid var(--color-rule);
+  }
+  h2 {
+    margin: 0;
+    font-size: 1.6rem;
+  }
   .register {
     list-style: none;
-    padding: 0.4rem 0 0;
-    margin: 2rem 0 0;
-    border-top: 2px solid var(--color-rule);
-    columns: 17rem;
-    column-gap: 2.5rem;
-  }
-  .register li {
-    break-inside: avoid;
+    margin: 1rem 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    gap: 1.5rem 1rem;
   }
   .piece {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    min-height: 44px;
-    padding: 0.55rem 0;
-    border-bottom: 1px solid var(--color-line);
+    display: grid;
+    gap: 0.1rem;
     color: var(--color-ink);
     text-decoration: none;
   }
-  .piece .name {
-    font-weight: 600;
+  .piece img,
+  .blank {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    margin-bottom: 0.35rem;
+    border-radius: 2px;
+    background: var(--color-table);
   }
-  .piece::after {
-    content: '';
-    order: 1;
-    flex: 1;
-    border-bottom: 1px dotted #a8a9a4;
-    transform: translateY(-0.25em);
+  .blank {
+    background: transparent;
+    border: 1px solid var(--color-line);
   }
-  .piece .n {
-    order: 2;
-    color: var(--color-ink-soft);
-    font-size: 0.9rem;
-    white-space: nowrap;
+  .name {
+    font-weight: 650;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
   }
   .piece:hover .name {
     text-decoration: underline;
     text-decoration-thickness: 2px;
   }
+  .n {
+    color: var(--color-ink-soft);
+    font-size: 0.9rem;
+  }
   .empty {
+    margin-top: 2rem;
     color: var(--color-ink-soft);
   }
 </style>

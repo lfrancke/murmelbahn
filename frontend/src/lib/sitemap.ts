@@ -1,6 +1,7 @@
 import type { CourseIndex } from '$lib/inventory';
 import { localPath } from '$lib/i18n/links';
-import { piecesInIndex } from '$lib/pieces';
+import { PIECES } from '$lib/piece-info';
+import { infoSlug } from '$lib/pieces';
 
 const escape = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -12,8 +13,8 @@ const escape = (s: string) =>
  */
 export function sitemap(origin: string, paths: string[], index: CourseIndex | null): string {
   const entries = paths.map((p) => ({ path: p, day: null as string | null }));
+  for (const p of PIECES) entries.push({ path: `/pieces/${infoSlug(p)}`, day: null });
   if (index) {
-    for (const p of piecesInIndex(index)) entries.push({ path: `/pieces/${p.slug}`, day: null });
     for (const c of index.courses) {
       if (!c.title && !c.complete) continue;
       entries.push({ path: `/course/${encodeURIComponent(c.code)}`, day: c.added ?? null });

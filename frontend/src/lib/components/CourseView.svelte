@@ -11,7 +11,16 @@
   import { t } from '$lib/i18n/messages';
   import type { Lang } from '$lib/i18n/lang';
 
-  let { data, hero = false }: { data: SceneResponse; hero?: boolean } = $props();
+  let {
+    data,
+    hero = false,
+    demo = false
+  }: {
+    data: SceneResponse;
+    hero?: boolean;
+    /** Shows one piece at work: rings the first tile and leaves out the marble list. */
+    demo?: boolean;
+  } = $props();
 
   let host: HTMLDivElement;
   let view = $state<CourseView | null>(null);
@@ -73,6 +82,8 @@
       created = render.createCourseView(host, data, {
         autoplay: !reduced,
         transparent: hero,
+        // A demo of a rail has no tile to ring.
+        mark: demo && data.scene.tiles[0]?.kind === data.code ? 0 : undefined,
         debug: debug && !hero && !perfOnly,
         onStats: debug && !hero ? (s) => (stats = s) : undefined,
         onPlayingChange: (p) => (playing = p),
@@ -93,7 +104,7 @@
   }
 </script>
 
-<figure class="course-view" class:featured={hero}>
+<figure class="course-view" class:featured={hero} class:demo>
   <div
     class="stage"
     bind:this={host}
@@ -156,7 +167,7 @@
     <p class="notice">{m.view.noWebgl}</p>
   {/if}
   <div class="bar">
-    {#if !hero}
+    {#if !hero && !demo}
       {#if status}
         <p class="route-status">
           <span class="dot" class:ok={status.result === 'all'} class:some={status.result === 'some'}
@@ -201,7 +212,7 @@
   </div>
 </figure>
 
-{#if !hero && groups.length > 0}
+{#if !hero && !demo && groups.length > 0}
   <section class="marbles" aria-labelledby="marbles-title">
     <h3 id="marbles-title">{m.view.marbles}</h3>
     {#each groups as group (group.title)}
@@ -308,6 +319,9 @@
     min-height: 320px;
     touch-action: pan-y;
     cursor: grab;
+  }
+  .demo .stage {
+    height: min(56vh, 460px);
   }
   .stage:active {
     cursor: grabbing;

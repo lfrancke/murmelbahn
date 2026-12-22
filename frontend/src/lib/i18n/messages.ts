@@ -320,20 +320,44 @@ const en = {
     yourBoxes: 'Your boxes'
   },
   pieces: {
-    title: 'Find courses by piece',
+    title: 'Pieces',
     lead: (n: number) =>
-      `Pick a piece to see every saved course that uses it, out of ${n} courses.`,
+      `What every GraviTrax piece does, which boxes it comes in and which of the ${n} saved courses use it.`,
     find: 'Find a piece',
     placeholder: 'Find a piece, for example Scoop',
     none: (q: string) => `No piece matches “${q}”.`,
-    usedIn: (n: number) =>
-      `Used in ${n} ${plural(n, 'saved course', 'saved courses')}, the ones using the most of it first.`,
-    inTotal: (n: number) => `${n} pieces in total`,
     unavailable: 'The piece list is not available right now.',
+    notFound: 'We do not know this piece.',
+    description:
+      'What every GraviTrax piece does, which boxes it comes in and which courses use it.',
+    pieceDescription: (name: string) =>
+      `The GraviTrax piece ${name}: which boxes it comes in and which saved courses use it.`,
+    groups: {
+      ends: 'Start and finish',
+      track: 'Track',
+      action: 'Action',
+      power: 'POWER',
+      skytrax: 'SkyTrax',
+      rails: 'Rails',
+      height: 'Height',
+      plates: 'Plates and layers',
+      other: 'Other'
+    } as Record<string, string>,
+    picture: (name: string) => `Drawing of the ${name}`,
+    variants: 'Versions',
+    demo: 'What it does',
+    demoNote: 'As in our simulation.',
+    demoRing: 'The piece has the white ring.',
+    unknown: 'Our simulation does not know this piece, so there is nothing to play here.',
+    boxes: 'Boxes it comes in',
+    noBox: 'None of the boxes we know has it.',
+    allBoxes: (n: number) => `Show all ${n} boxes`,
+    have: (n: number) => (n > 0 ? `You have ${n} of these.` : 'None of your boxes has this one.'),
+    courses: 'Courses that use it',
     noCourse: 'No saved course uses this piece.',
-    description: 'Every GraviTrax piece the saved courses use, and which courses use it.',
-    pieceDescription: (name: string) => `Every saved GraviTrax course that uses the ${name}.`,
-    pageTitle: (name: string) => `Courses with the ${name}`
+    buildable: 'You can build it',
+    times: (n: number) => `${n}×`,
+    allCourses: (n: number) => `Show all ${n} courses`
   },
   stats: {
     title: 'Pieces and sizes of the saved courses',
@@ -840,21 +864,45 @@ const de: Messages = {
     yourBoxes: 'Deine Kästen'
   },
   pieces: {
-    title: 'Bahnen nach Bauteil finden',
+    title: 'Bauteile',
     lead: (n) =>
-      `Wähl ein Bauteil und sieh alle gespeicherten Bahnen, die es verwenden, von ${n} Bahnen.`,
+      `Was jedes GraviTrax-Bauteil macht, in welchen Kästen es steckt und welche der ${n} gespeicherten Bahnen es verwenden.`,
     find: 'Bauteil suchen',
     placeholder: 'Bauteil suchen, zum Beispiel Kaskade',
     none: (q) => `Kein Bauteil passt zu „${q}“.`,
-    usedIn: (n) =>
-      `In ${n} ${plural(n, 'gespeicherter Bahn', 'gespeicherten Bahnen')} verwendet, die mit den meisten zuerst.`,
-    inTotal: (n) => `${n} Teile insgesamt`,
     unavailable: 'Die Liste der Bauteile ist gerade nicht verfügbar.',
-    noCourse: 'Keine gespeicherte Bahn verwendet dieses Bauteil.',
+    notFound: 'Dieses Bauteil kennen wir nicht.',
     description:
-      'Alle GraviTrax-Bauteile in den gespeicherten Bahnen, und welche Bahnen sie nutzen.',
-    pieceDescription: (name) => `Alle gespeicherten GraviTrax-Bahnen mit dem Baustein „${name}“.`,
-    pageTitle: (name) => `Bahnen mit dem Baustein „${name}“`
+      'Was jedes GraviTrax-Bauteil macht, in welchen Kästen es steckt und welche Bahnen es verwenden.',
+    pieceDescription: (name) =>
+      `Das GraviTrax-Bauteil „${name}“: in welchen Kästen es steckt und welche gespeicherten Bahnen es verwenden.`,
+    groups: {
+      ends: 'Start und Ziel',
+      track: 'Strecke',
+      action: 'Action',
+      power: 'POWER',
+      skytrax: 'SkyTrax',
+      rails: 'Schienen',
+      height: 'Höhe',
+      plates: 'Platten und Ebenen',
+      other: 'Sonstiges'
+    },
+    picture: (name) => `Zeichnung: ${name}`,
+    variants: 'Varianten',
+    demo: 'Was es macht',
+    demoNote: 'So läuft es in unserer Simulation.',
+    demoRing: 'Das Bauteil hat den weißen Ring.',
+    unknown:
+      'Dieses Bauteil kennt unsere Simulation nicht, deshalb gibt es hier nichts abzuspielen.',
+    boxes: 'In diesen Kästen steckt es',
+    noBox: 'In keinem Kasten, den wir kennen.',
+    allBoxes: (n) => `Alle ${n} Kästen zeigen`,
+    have: (n) => (n > 0 ? `Davon hast du ${n}.` : 'In deinen Kästen ist keins davon.'),
+    courses: 'Bahnen, die es verwenden',
+    noCourse: 'Keine gespeicherte Bahn verwendet dieses Bauteil.',
+    buildable: 'Kannst du bauen',
+    times: (n) => `${n}×`,
+    allCourses: (n) => `Alle ${n} Bahnen zeigen`
   },
   stats: {
     title: 'Bauteile und Größen der gespeicherten Bahnen',

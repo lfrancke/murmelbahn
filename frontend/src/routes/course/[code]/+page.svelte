@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { pieceSlug } from '$lib/pieces';
+  import { piecePath } from '$lib/pieces';
+  import { localPath } from '$lib/i18n/links';
   import { jsonLdScript } from '$lib/jsonld';
   import { page } from '$app/state';
   import CourseView from '$lib/components/CourseView.svelte';
@@ -8,7 +9,6 @@
   import BuildSteps from '$lib/components/BuildSteps.svelte';
   import CanIBuild from '$lib/components/CanIBuild.svelte';
   import { t } from '$lib/i18n/messages';
-  import { localPath } from '$lib/i18n/links';
   import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
   const m = $derived(t(page.data.lang));
@@ -106,7 +106,7 @@
               {#each section.rows as row (row.label)}
                 <li>
                   <span class="n">{row.count}</span>
-                  <a href={localPath(`/pieces/${pieceSlug(row.label)}`, page.data.lang)}>
+                  <a href={localPath(piecePath(row.label) ?? '/pieces', page.data.lang)}>
                     {localPieceName(row.label, page.data.lang)}
                   </a>
                 </li>
