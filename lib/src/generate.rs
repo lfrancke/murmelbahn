@@ -4,8 +4,9 @@
 //! [`generate`] and [`generate_with`] are the only ways to get a generated
 //! course. Both write every candidate in the app's save format, read it back,
 //! and keep it only if the parts it needs are in stock, every required piece
-//! is in it, no rail runs through a piece or another rail, and every marble
-//! reaches a finish with the speed model. Checks added later belong in
+//! is in it, no rail runs through a piece or another rail, every marble
+//! reaches a finish with the speed model and with worse ones, and none rolls
+//! far without losing height. Checks added later belong in
 //! [`verify`], so no caller can skip them. The same stock, required pieces
 //! and seed always give the same courses.
 
@@ -24,7 +25,7 @@ use crate::app::scene::{CELL_RADIUS, SMALL_STACKER_HEIGHT, Scene};
 use crate::app::write::skytrax_course_bytes;
 use crate::generate::build::{Plan, can_place, to_course};
 use crate::generate::catalogue::{Catalogue, TileSpec};
-use crate::generate::flow::{Board, Cell, Outcome, Run, Stop, routes};
+use crate::generate::flow::{Board, Cell, Outcome, PlacedTile, Run, Stop, routes};
 use crate::physical::{BillOfMaterials, Element};
 use serde::Serialize;
 use snafu::Snafu;
@@ -73,6 +74,51 @@ pub enum Rejection {
     MarbleDoesNotFinish,
     /// More than one marble reaches a piece that works only once per run.
     OneShotReused,
+    /// A marble passes more than [`MAX_LEVEL_PIECES`] pieces on one level.
+    TooFlat,
+    /// A marble gets stuck or lost once the pieces run a little worse.
+    NoMargin,
+}
+
+/// Most pieces a marble may pass in a row without losing height, level rails
+/// counted as pieces. Saved courses rarely go past ten tiles on one level. A
+/// guess until a table test shows where a marble stops.
+pub const MAX_LEVEL_PIECES: u32 = 8;
+
+/// The longest stretch of pieces on one level a marble passes, level rails
+/// counted as pieces.
+pub(crate) fn level_pieces(board: &Board, run: &Run) -> u32 {
+    let mut longest = 0;
+    let mut level = 0;
+    let mut previous: Option<&PlacedTile> = None;
+    for step in &run.steps {
+        let tile = &board.tiles[step.tile];
+        level = match previous {
+            Some(p) if p.height == tile.height => {
+                level + 1 + u32::from(cells_apart(p.cell, tile.cell) > 1)
+            }
+            _ => 1,
+        };
+        longest = longest.max(level);
+        previous = Some(tile);
+    }
+    longest
+}
+
+fn cells_apart(a: Cell, b: Cell) -> i32 {
+    let (dq, dr) = (a.0 - b.0, a.1 - b.1);
+    (dq.abs() + dr.abs() + (dq + dr).abs()) / 2
+}
+
+/// Whether every marble finishes or sets others free, one at least finishes,
+/// and no one-shot piece is needed twice.
+fn every_marble_arrives(board: &Board, cat: &Catalogue) -> bool {
+    let runs = routes(board, cat);
+    runs.iter().any(|(_, r)| r.outcome == Outcome::Finished)
+        && runs
+            .iter()
+            .all(|(_, r)| matches!(r.outcome, Outcome::Finished | Outcome::Released))
+        && !one_shot_reused(board, cat, runs.iter().map(|(_, r)| r))
 }
 
 /// What one search produced.
@@ -181,6 +227,18 @@ pub(crate) fn verify(
             .iter()
             .all(|r| r.outcome == Outcome::Finished || r.outcome == Outcome::Released)
     {
+        if runs
+            .iter()
+            .any(|r| level_pieces(&board, r) > MAX_LEVEL_PIECES)
+        {
+            return Err(Rejection::TooFlat);
+        }
+        if Catalogue::worse()
+            .iter()
+            .any(|worse| !every_marble_arrives(&board, worse))
+        {
+            return Err(Rejection::NoMargin);
+        }
         let marbles = runs
             .iter()
             .map(|r| {
@@ -344,7 +402,7 @@ pub(crate) fn collides(scene: &Scene) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generate::flow::{PlacedTile, Step};
+    use crate::generate::flow::Step;
 
     fn run(steps: &[(usize, Option<u8>)], released_by: Option<usize>) -> Run {
         Run {
@@ -381,6 +439,43 @@ mod tests {
             ],
             ..Board::default()
         }
+    }
+
+    /// A starter and `count` crossings in a straight line, all on one level,
+    /// into a finish.
+    fn level_line(count: i32) -> Board {
+        let tile = |kind, n: i32, rotation| PlacedTile {
+            cell: (0, -n),
+            kind,
+            rotation,
+            height: 0,
+        };
+        let mut tiles = vec![tile(TileKind::Starter, 0, 0)];
+        tiles.extend((1..=count).map(|n| tile(TileKind::Cross, n, 0)));
+        tiles.push(tile(TileKind::GoalBasin, count + 1, 3));
+        Board {
+            tiles,
+            ..Board::default()
+        }
+    }
+
+    #[test]
+    fn a_long_level_line_arrives_only_with_the_apps_pieces() {
+        let board = level_line(15);
+        assert!(every_marble_arrives(&board, Catalogue::shared()));
+        assert!(
+            Catalogue::worse()
+                .iter()
+                .any(|cat| !every_marble_arrives(&board, cat))
+        );
+        let (_, run) = &routes(&board, Catalogue::shared())[0];
+        assert_eq!(level_pieces(&board, run), 17);
+        let short = level_line(4);
+        assert!(
+            Catalogue::worse()
+                .iter()
+                .all(|cat| every_marble_arrives(&short, cat))
+        );
     }
 
     #[test]

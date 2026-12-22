@@ -3,6 +3,7 @@
 //! layout to a course the app can store.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use serde::Serialize;
 
@@ -386,7 +387,11 @@ pub(crate) struct Open {
     pub cell: Cell,
     pub side: u8,
     pub height: i32,
+    /// Pieces the marble passed since it last lost height, the tile it leaves
+    /// and level rails included.
     pub level_run: u32,
+    /// Tiles from the start to here, the start not counted.
+    pub depth: u32,
     /// The marble leaves at a height no tile exit describes (a cascade's
     /// lift), so only a direct neighbour can take it, not a rail.
     pub adjacent_only: bool,
@@ -418,7 +423,9 @@ pub(crate) struct Builder<'a> {
     pub rng: Rng,
     pub stock: HashMap<Element, i32>,
     pub used: HashMap<Element, i32>,
-    pub board: HashMap<Cell, (usize, usize)>,
+    /// Cells of the plates. Shared, since a search copies the builder for
+    /// every piece it tries and the plates never change.
+    pub board: Rc<HashMap<Cell, (usize, usize)>>,
     pub taken: HashSet<Cell>,
     pub tiles: Vec<PlannedTile>,
     pub rails: Vec<PlannedRail>,
@@ -1128,6 +1135,7 @@ impl Builder<'_> {
                     side,
                     height,
                     level_run: 0,
+                    depth: 0,
                     adjacent_only,
                 })
                 .collect(),
@@ -1223,6 +1231,7 @@ impl Builder<'_> {
             side: world_side(0, far_rotation),
             height: far_height,
             level_run: 0,
+            depth: 0,
             adjacent_only: false,
         }])
     }
@@ -1274,6 +1283,7 @@ impl Builder<'_> {
             side: out,
             height,
             level_run: 0,
+            depth: 0,
             adjacent_only: true,
         }])
     }
@@ -1389,6 +1399,7 @@ impl Builder<'_> {
             side: world_side(0, catch_rotation),
             height: catch_height,
             level_run: 0,
+            depth: 0,
             adjacent_only: false,
         }])
     }
@@ -1472,6 +1483,7 @@ impl Builder<'_> {
             side: world_side(0, catch_rotation),
             height: catch_height,
             level_run: 0,
+            depth: 0,
             adjacent_only: false,
         }])
     }
@@ -1590,6 +1602,7 @@ impl Builder<'_> {
         {
             return Err(Refusal::NoRail);
         }
+        let level_run = open.level_run + 1 + u32::from(rail.is_some());
         let rail_back = |b: &mut Self| {
             if let Some(rail) = rail {
                 b.give_back(&rail_element(rail), 1);
@@ -1621,7 +1634,15 @@ impl Builder<'_> {
                 self.place_action(target, kind, entry, height, open.height, rail.is_some())
             };
             return match placed {
-                Some(opens) => {
+                Some(mut opens) => {
+                    for o in &mut opens {
+                        o.level_run = if o.height == open.height {
+                            level_run
+                        } else {
+                            1
+                        };
+                        o.depth = open.depth + 1;
+                    }
                     let to = self.entered_tile;
                     lay_rail(self, to);
                     Ok(opens)
@@ -1636,7 +1657,6 @@ impl Builder<'_> {
             Some(sides) => {
                 let tile = self.tiles.len() - 1;
                 lay_rail(self, tile);
-                let level_run = if drop == 0 { open.level_run + 1 } else { 0 };
                 Ok(sides
                     .into_iter()
                     .map(|side| Open {
@@ -1644,7 +1664,8 @@ impl Builder<'_> {
                         cell: target,
                         side,
                         height,
-                        level_run,
+                        level_run: if drop == 0 { level_run } else { 1 },
+                        depth: open.depth + 1,
                         adjacent_only: false,
                     })
                     .collect())
@@ -1679,7 +1700,7 @@ pub(crate) fn new_builder<'a>(
         rng: Rng::new(seed),
         stock: stock.clone(),
         used: HashMap::new(),
-        board: HashMap::new(),
+        board: Rc::default(),
         taken: HashSet::new(),
         tiles: Vec::new(),
         rails: Vec::new(),
@@ -1699,14 +1720,14 @@ pub(crate) fn new_builder<'a>(
         .copied()
         .unwrap_or(0)
         .clamp(0, positions.len() as i32);
+    let mut board = HashMap::new();
     for (p, pos) in positions.iter().take(plates as usize).enumerate() {
         if !b.take(&Element::BaseLayer, 1) {
             break;
         }
         b.plates.push(*pos);
         for (slot, offset) in PLATE_SLOTS.iter().enumerate() {
-            b.board
-                .insert((pos.0 + offset.0, pos.1 + offset.1), (p, slot));
+            board.insert((pos.0 + offset.0, pos.1 + offset.1), (p, slot));
         }
     }
     if b.plates.is_empty() {
@@ -1715,13 +1736,14 @@ pub(crate) fn new_builder<'a>(
     for (p, pos) in b.plates.clone().iter().enumerate() {
         if b.plates.contains(&(pos.0, pos.1 + 5)) {
             for (i, offset) in HALF_SLOTS.iter().enumerate() {
-                b.board.insert(
+                board.insert(
                     (pos.0 + offset.0, pos.1 + offset.1),
                     (p, PLATE_SLOTS.len() + i),
                 );
             }
         }
     }
+    b.board = Rc::new(board);
     Some(b)
 }
 

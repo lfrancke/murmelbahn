@@ -680,7 +680,7 @@ impl Marble {
         if let Some(boost) = cat.get(&t.kind).and_then(|s| s.boost) {
             energy = energy.max(boost);
         }
-        energy -= physics.tile_friction;
+        energy = energy * physics.tile_keep - physics.tile_friction;
         let facing = board
             .tiles_at(cell)
             .any(|(_, n)| !exit_heights(cat, n, in_side).is_empty());

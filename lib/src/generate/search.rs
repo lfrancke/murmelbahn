@@ -31,7 +31,8 @@ use crate::generate::build::{
 use crate::generate::catalogue::{Catalogue, Port};
 use crate::generate::flow::{Board, Outcome, Stop, local_side, neighbour, routes, world_side};
 use crate::generate::{
-    GenerateError, GeneratedCourse, Generation, Rejection, check_required, verify,
+    GenerateError, GeneratedCourse, Generation, MAX_LEVEL_PIECES, Rejection, check_required,
+    level_pieces, verify,
 };
 use crate::physical::{BillOfMaterials, Element};
 
@@ -56,7 +57,7 @@ impl Settings {
             children: 10,
             // About two seconds for xl on one core here, a little over a second
             // for large; a shared server CPU may take twice that.
-            expansions: 4 * (4_000 + 200 * target_tiles.min(BUDGET_TILES) as u64),
+            expansions: 3 * (4_000 + 200 * target_tiles.min(BUDGET_TILES) as u64),
         }
     }
 }
@@ -69,6 +70,11 @@ const BUDGET_TILES: usize = 170;
 /// Small stackers a course starts at least above its surface. Longer
 /// courses start higher, see [`start`].
 const MIN_START_RISE: i32 = 3;
+
+/// Tiles a course gets per square root of the stock's small stackers at most,
+/// measured on the bench, and the least any stock is trusted with.
+const TILES_BY_HEIGHT: f64 = 5.0;
+const MIN_CARRIED: usize = 15;
 
 /// Longest drop a rail may take, in small stackers.
 const MAX_RAIL_DROP: i32 = 8;
@@ -104,6 +110,8 @@ struct Node<'a> {
     /// How often each motif of [`motifs::MOTIFS`] went in, and the last one.
     motif_uses: Vec<u8>,
     last_motif: Option<usize>,
+    /// Tiles missing on ways that ended in a finish early, see [`stub`].
+    stubs: u32,
     /// Kinds of the last tiles placed, newest last, for the beam's variety
     /// penalty.
     recent: Vec<TileKind>,
@@ -180,6 +188,24 @@ fn joints_for<'j>(open: &Open, ports: &'j [Joint]) -> Vec<(usize, &'j Joint)> {
         .collect()
 }
 
+/// The open end behind `joint`, for a marble that comes from `open`, crosses
+/// the joint's tile and leaves it through world side `side`.
+fn through(joint: &Joint, side: u8, open: &Open) -> Open {
+    Open {
+        tile: joint.tile,
+        cell: joint.cell,
+        side,
+        height: joint.height,
+        level_run: if joint.height == open.height {
+            open.level_run + 1
+        } else {
+            1
+        },
+        depth: open.depth + 1,
+        adjacent_only: false,
+    }
+}
+
 /// Whether a marble leaving `open` can still go anywhere.
 fn alive(b: &Builder, open: &Open, ports: &[Joint]) -> bool {
     !reach_options(b, open).is_empty() || !joints_for(open, ports).is_empty()
@@ -220,6 +246,7 @@ impl<'a> Node<'a> {
             joined,
             motif_uses,
             last_motif: motif.or(self.last_motif),
+            stubs: self.stubs,
             recent,
             score: 0.0,
         }
@@ -230,6 +257,12 @@ impl<'a> Node<'a> {
         let ends: Vec<_> = self.open.iter().map(|o| (o.cell, o.side)).collect();
         format!("{tail:?}{ends:?}")
     }
+}
+
+/// Tiles a way of `depth` tiles is short of what a marble should get to roll
+/// in a course of `target` tiles.
+fn stub(depth: u32, target: usize) -> u32 {
+    (target as u32 / 5).min(12).saturating_sub(depth)
 }
 
 fn is_action(kind: &TileKind) -> bool {
@@ -332,32 +365,48 @@ fn reach_options(b: &Builder, open: &Open) -> Vec<(usize, i32)> {
             }
         }
     }
-    options.retain(|(l, d)| b.reach(open, *l, *d).is_some());
+    options.retain(|(l, d)| {
+        let level = open.level_run + 1 + u32::from(*l > 0);
+        (*d > 0 || level <= MAX_LEVEL_PIECES) && b.reach(open, *l, *d).is_some()
+    });
     options
 }
 
-/// Free cells reachable from the cell in front of `open`, up to `cap`. A
-/// path that walls itself into a small pocket runs out of room long before
+/// Free cells reachable from the cell in front of each open end, up to `cap`.
+/// A path that walls itself into a small pocket runs out of room long before
 /// the course is done.
-fn free_area(b: &Builder, open: &Open, cap: usize) -> usize {
-    let first = neighbour(open.cell, open.side);
-    if !b.roomy(first) {
-        return 0;
-    }
-    let mut seen: HashSet<(i32, i32)> = HashSet::from([first]);
-    let mut queue = std::collections::VecDeque::from([first]);
-    while let Some(c) = queue.pop_front() {
-        if seen.len() >= cap {
-            break;
-        }
-        for side in 0..6 {
-            let next = neighbour(c, side);
-            if b.roomy(next) && seen.insert(next) {
-                queue.push_back(next);
+fn free_areas(b: &Builder, open: &[Open], cap: usize) -> Vec<usize> {
+    // Open ends in front of the same pocket share its count: a cell seen
+    // from an earlier end belongs to that end's pocket.
+    let mut pockets: Vec<HashSet<(i32, i32)>> = Vec::new();
+    open.iter()
+        .map(|o| {
+            let first = neighbour(o.cell, o.side);
+            if let Some(p) = pockets.iter().find(|p| p.contains(&first)) {
+                return p.len().min(cap);
             }
-        }
-    }
-    seen.len().min(cap)
+            if !b.roomy(first) {
+                return 0;
+            }
+            let mut seen: HashSet<(i32, i32)> = HashSet::from([first]);
+            let mut queue = std::collections::VecDeque::from([first]);
+            while let Some(c) = queue.pop_front() {
+                if seen.len() >= cap {
+                    break;
+                }
+                for side in 0..6 {
+                    let next = neighbour(c, side);
+                    if !seen.contains(&next) && b.roomy(next) {
+                        seen.insert(next);
+                        queue.push_back(next);
+                    }
+                }
+            }
+            let area = seen.len().min(cap);
+            pockets.push(seen);
+            area
+        })
+        .collect()
 }
 
 /// Rolls the marbles through the partial course. Returns the open ends a
@@ -372,26 +421,33 @@ fn roll(b: &Builder, open: &[Open], cat: &Catalogue) -> Option<Vec<Open>> {
     if super::one_shot_reused(&board, cat, runs.iter().map(|(_, r)| r)) {
         return None;
     }
+    if runs
+        .iter()
+        .any(|(_, r)| level_pieces(&board, r) > MAX_LEVEL_PIECES)
+    {
+        return None;
+    }
     let at = |o: &Open| {
         let t = &plan.tiles[o.tile];
         (t.cell, t.height)
     };
-    // A marble that flies over a trampoline into the catch behind it leaves
-    // the trampoline standing there for nothing.
+    // Pieces no marble passes stand there for nothing: a trampoline a marble
+    // flies over, or what follows the exit a switch never uses.
     let touched: HashSet<_> = runs
         .iter()
         .flat_map(|(_, r)| r.steps.iter())
         .map(|s| (board.tiles[s.tile].cell, board.tiles[s.tile].height))
         .collect();
-    if plan.tiles.iter().any(|t| {
-        matches!(
-            t.kind,
-            TileKind::Trampolin0 | TileKind::Trampolin1 | TileKind::Trampolin2
-        ) && !touched.contains(&(t.cell, t.height))
-    }) {
+    if plan
+        .tiles
+        .iter()
+        .any(|t| !START_TILES.contains(&t.kind) && !touched.contains(&(t.cell, t.height)))
+    {
         return None;
     }
-    let mut reached: HashSet<((i32, i32), i32)> = HashSet::new();
+    // Open ends a marble arrives at: a tile and the side it leaves by, or any
+    // side for a marble resting in a lift.
+    let mut reached: HashSet<(_, Option<u8>)> = HashSet::new();
     let ends: HashSet<_> = open.iter().map(at).collect();
     for (_, run) in &runs {
         let last = run.steps.last()?;
@@ -399,15 +455,15 @@ fn roll(b: &Builder, open: &[Open], cat: &Catalogue) -> Option<Vec<Open>> {
         let key = (tile.cell, tile.height);
         // A lift with nothing at the top of its arm yet holds the marble.
         if run.outcome == Outcome::Rest && run.stop.is_none() && ends.contains(&key) {
-            reached.insert(key);
+            reached.insert((key, None));
             continue;
         }
         if run.ends_on_purpose() || run.outcome == Outcome::Released {
             continue;
         }
         match run.stop {
-            Some(Stop::NothingAttached { .. }) if ends.contains(&key) => {
-                reached.insert(key);
+            Some(Stop::NothingAttached { side }) if ends.contains(&key) => {
+                reached.insert((key, Some(side)));
             }
             _ => return None,
         }
@@ -416,7 +472,11 @@ fn roll(b: &Builder, open: &[Open], cat: &Catalogue) -> Option<Vec<Open>> {
     // marble arrives there, but the gate stays open.
     Some(
         open.iter()
-            .filter(|o| reached.contains(&at(o)) || START_TILES.contains(&plan.tiles[o.tile].kind))
+            .filter(|o| {
+                reached.contains(&(at(o), None))
+                    || reached.contains(&(at(o), Some(o.side)))
+                    || START_TILES.contains(&plan.tiles[o.tile].kind)
+            })
             .cloned()
             .collect(),
     )
@@ -472,7 +532,15 @@ impl<'a> Search<'a> {
     fn score(&self, n: &Node) -> f64 {
         let b = &n.b;
         let tiles = b.tiles.len() as f64;
-        let kinds: HashSet<_> = b.tiles.iter().map(|t| format!("{:?}", t.kind)).collect();
+        // Kinds in the order the course uses them first, so the float sum below
+        // adds up the same way on every run.
+        let mut counts: Vec<(&TileKind, i32)> = Vec::new();
+        for t in &b.tiles {
+            match counts.iter_mut().find(|(k, _)| *k == &t.kind) {
+                Some((_, n)) => *n += 1,
+                None => counts.push((&t.kind, 1)),
+            }
+        }
         let actions = b.tiles.iter().filter(|t| is_action(&t.kind)).count() as f64;
         // Stackers under the tiles, not their height: a tile on a terrace
         // stands on the layer for free.
@@ -490,29 +558,33 @@ impl<'a> Search<'a> {
             .map(|o| reach_options(b, o).len().min(4))
             .sum();
         let target = self.settings.target_tiles as f64;
-        let cap = (2 * self.settings.target_tiles).clamp(40, 200);
-        let room: usize = n
-            .open
-            .iter()
-            .map(|o| free_area(b, o, cap))
-            .min()
-            .unwrap_or(cap);
-        let room = room.min(2 * (self.settings.target_tiles.saturating_sub(b.tiles.len())) + 10);
+        let cap = (2 * self.settings.target_tiles)
+            .clamp(40, 200)
+            .min(2 * (self.settings.target_tiles.saturating_sub(b.tiles.len())) + 10);
+        let room = free_areas(b, &n.open, cap).into_iter().min().unwrap_or(cap);
         let closed_early = if n.open.is_empty() && tiles < target {
             1000.0
         } else {
             0.0
         };
-        // Height should run out about when the course is long enough, not
-        // in its first stretch: each open end is measured against a straight
-        // descent from the start.
-        let start = b.tiles.first().map_or(0, |t| t.height) as f64;
-        let planned = start * (1.0 - tiles / (0.9 * target)).max(0.0);
+        // What the open ends still have to go down has to last for their
+        // share of the tiles to come, at a small stacker every few pieces.
+        let ahead = (target - tiles).max(0.0) / n.open.len().max(1) as f64;
         let too_low: f64 = n
             .open
             .iter()
-            .map(|o| (planned - o.height as f64).max(0.0))
+            .map(|o| (ahead / PIECES_PER_DROP - o.height as f64).max(0.0))
             .sum();
+        let level: f64 = n
+            .open
+            .iter()
+            .map(|o| (o.level_run as f64 - LEVEL_FREE).max(0.0).powi(2))
+            .sum();
+        let level_rails = b
+            .rails
+            .iter()
+            .filter(|r| b.tiles[r.from_tile].height == b.tiles[r.to_tile].height)
+            .count() as f64;
         // Terraces are there to be used: a course visits each of them, and
         // runs on underneath them as well.
         let terraces: HashSet<usize> = b.tiles.iter().filter_map(|t| t.layer).collect();
@@ -520,16 +592,8 @@ impl<'a> Search<'a> {
         // Special pieces spread over the course instead of all going into
         // its first stretch.
         let progress = (tiles / target).min(1.0);
-        // Ordered, so the float sum below adds up the same way on every run.
-        let mut counts: BTreeMap<String, (&TileKind, i32)> = BTreeMap::new();
-        for t in &b.tiles {
-            counts
-                .entry(format!("{:?}", t.kind))
-                .or_insert((&t.kind, 0))
-                .1 += 1;
-        }
         let early: f64 = counts
-            .values()
+            .iter()
             .filter(|(k, _)| **k != TileKind::Curve)
             .map(|(k, used)| {
                 let left = Element::elements_for_tilekind(k)
@@ -559,6 +623,9 @@ impl<'a> Search<'a> {
         TILE_WEIGHT * tiles.min(target * 1.3) + ROOM_WEIGHT * room as f64
             - closed_early
             - TOO_LOW_WEIGHT * too_low
+            - LEVEL_WEIGHT * level
+            - LEVEL_RAIL_WEIGHT * level_rails
+            - STUB_WEIGHT * n.stubs as f64
             - ROUTE_WEIGHT * behind
             + TERRACE_WEIGHT * terraces.len() as f64
             + STACKED_WEIGHT * stacked
@@ -577,7 +644,7 @@ impl<'a> Search<'a> {
                     .filter(|o| !joints_for(o, &n.ports).is_empty())
                     .count() as f64
             - EARLY_WEIGHT * early
-            + KIND_WEIGHT * kinds.len() as f64
+            + KIND_WEIGHT * counts.len() as f64
             + ACTION_WEIGHT * actions
             + RAIL_WEIGHT * b.rails.len() as f64
             - CURVE_WEIGHT
@@ -678,9 +745,11 @@ impl<'a> Search<'a> {
 
     /// Children of `n`, extending its newest open end.
     fn children(&mut self, n: &Node<'a>) -> Vec<Node<'a>> {
-        // The most cramped open end goes first, before the others wall it in.
-        let Some(at) = (0..n.open.len()).min_by_key(|&i| (free_area(&n.b, &n.open[i], 30), i))
-        else {
+        // The most cramped open end goes first, before the others wall it in,
+        // then the one with the shortest way so far, so all marbles get
+        // something to do.
+        let areas = free_areas(&n.b, &n.open, 30);
+        let Some(at) = (0..n.open.len()).min_by_key(|&i| (areas[i], n.open[i].depth, i)) else {
             return Vec::new();
         };
         let open = n.open[at].clone();
@@ -744,14 +813,7 @@ impl<'a> Search<'a> {
             self.expansions += 1;
             let mut child_open = rest.clone();
             if let Some(side) = joint.out {
-                child_open.push(Open {
-                    tile: joint.tile,
-                    cell: joint.cell,
-                    side,
-                    height: joint.height,
-                    level_run: 0,
-                    adjacent_only: false,
-                });
+                child_open.push(through(joint, side, &open));
             }
             let ports: Vec<Joint> = n
                 .ports
@@ -786,10 +848,10 @@ impl<'a> Search<'a> {
                 break;
             }
             self.expansions += 1;
-            let mut b = b0.clone();
-            let Some(reach) = b.reach(&open, length, drop) else {
+            let Some(reach) = b0.reach(&open, length, drop) else {
                 continue;
             };
+            let mut b = b0.clone();
             b.want_exit = Some(face);
             let placed = b.put_on(&open, &reach, &kind);
             b.want_exit = None;
@@ -811,14 +873,7 @@ impl<'a> Search<'a> {
                 ports.retain(|p| p.tile != j.tile);
                 joined += 1;
                 if let Some(side) = j.out {
-                    child_open.push(Open {
-                        tile: j.tile,
-                        cell: j.cell,
-                        side,
-                        height: j.height,
-                        level_run: 0,
-                        adjacent_only: false,
-                    });
+                    child_open.push(through(&j, side, &o));
                 }
             }
             ports.extend(fresh);
@@ -890,10 +945,10 @@ impl<'a> Search<'a> {
                 break;
             }
             self.expansions += 1;
-            let mut b = b0.clone();
-            let Some(reach) = b.reach(&open, length, drop) else {
+            let Some(reach) = b0.reach(&open, length, drop) else {
                 continue;
             };
+            let mut b = b0.clone();
             let Ok(more) = b.put_on(&open, &reach, &kind) else {
                 continue;
             };
@@ -910,7 +965,11 @@ impl<'a> Search<'a> {
             if child_open.iter().any(|o| !alive(&b, o, &ports)) {
                 continue;
             }
-            out.push(self.scored(n.child(b, child_open, ports, n.joined, None, [kind])));
+            let mut child = n.child(b, child_open, ports, n.joined, None, [kind.clone()]);
+            if FINISH_TILES.contains(&kind) {
+                child.stubs += stub(open.depth + 1, self.settings.target_tiles);
+            }
+            out.push(self.scored(child));
         }
         out
     }
@@ -949,8 +1008,23 @@ impl<'a> Search<'a> {
 // `Search::score`. Tuned on the bench against the corpus, not derived.
 const TILE_WEIGHT: f64 = 10.0;
 const ROOM_WEIGHT: f64 = 0.8;
-/// Per small stacker an open end sits below a straight descent from the start.
+/// Per small stacker an open end lacks to keep going down for its share of
+/// the tiles to come.
 const TOO_LOW_WEIGHT: f64 = 10.0;
+/// Pieces a course aims to pass per small stacker it goes down.
+const PIECES_PER_DROP: f64 = 4.0;
+/// Level pieces in a row that cost nothing; more cost [`LEVEL_WEIGHT`] times
+/// their number squared, per open end.
+const LEVEL_FREE: f64 = 3.0;
+const LEVEL_WEIGHT: f64 = 4.0;
+/// Per rail between two tiles on one level.
+const LEVEL_RAIL_WEIGHT: f64 = 3.0;
+/// Level pieces in a row a finished course may have before it ranks lower, and
+/// the tiles and rails each further one counts for.
+const LEVEL_AIM: u32 = 5;
+const LEVEL_RANK: i64 = 4;
+/// Per tile a way that ended early is short, see [`stub`].
+const STUB_WEIGHT: f64 = 8.0;
 const TERRACE_WEIGHT: f64 = 12.0;
 const JOIN_WEIGHT: f64 = 25.0;
 /// Bonus for a motif's first use and for any use after that, in all.
@@ -1232,7 +1306,8 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
             cell,
             side: world_side(*local, rotation),
             height,
-            level_run: 0,
+            level_run: 1,
+            depth: 0,
             adjacent_only: false,
         })
         .collect();
@@ -1244,6 +1319,7 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
         joined: 0,
         motif_uses: vec![0; motifs::MOTIFS.len()],
         last_motif: None,
+        stubs: 0,
         score: 0.0,
     })
 }
@@ -1273,7 +1349,14 @@ pub fn generate_with(
     check_required(stock, required)?;
     let cat = Catalogue::shared();
     let in_stock = path_tiles_in_stock(&stock.elements);
-    let target_tiles = settings.target_tiles.min((in_stock * 9 / 10).max(4));
+    // Height runs out before tiles do: every way needs a small stacker every
+    // few tiles, under all the tiles before it. Aiming past what the stackers
+    // carry spreads them too thin and gives shorter courses.
+    let carried = TILES_BY_HEIGHT * (height_units(&stock.elements) as f64).sqrt();
+    let target_tiles = settings
+        .target_tiles
+        .min((in_stock * 9 / 10).max(4))
+        .min((carried as usize).max(MIN_CARRIED));
     // A stock too small for the requested size gets about the budget of the
     // size it can build, not of the one asked for. Some headroom stays: the
     // extra rounds are what lets a big stock come close to its tile count.
@@ -1395,11 +1478,28 @@ pub fn generate_with(
             rejected: search.rejected,
         });
     }
-    // Longest first, the plan's score breaking ties.
-    search.found.sort_by_key(|c| {
+    // Longest first, courses that roll far on one level or end some of the
+    // starter's ways early counting as shorter.
+    search.found.sort_by_cached_key(|c| {
+        let size = c.plan.tiles.len().min(settings.target_tiles) + pieces(c).min(target_pieces);
+        let board = Board::from_course(&c.course.course);
+        let runs = routes(&board, cat);
+        let level = runs
+            .iter()
+            .map(|(_, r)| level_pieces(&board, r))
+            .max()
+            .unwrap_or(0);
+        let stubs: u32 = runs
+            .iter()
+            .filter(|(_, r)| r.released_by.is_none())
+            .map(|(_, r)| stub(r.steps.len() as u32, settings.target_tiles))
+            .sum();
         (
-            std::cmp::Reverse(c.plan.tiles.len().min(settings.target_tiles)),
-            std::cmp::Reverse(pieces(c).min(target_pieces)),
+            std::cmp::Reverse(
+                size as i64
+                    - LEVEL_RANK * i64::from(level.saturating_sub(LEVEL_AIM))
+                    - i64::from(stubs),
+            ),
             std::cmp::Reverse(c.plan.score),
         )
     });
@@ -1717,7 +1817,7 @@ mod tests {
             // A flip needs its feeder under a terrace and itself outside it,
             // which not every seed's layout offers.
             let seeds: &[u64] = if kind == TileKind::Flip {
-                &[4, 10, 11]
+                &[1, 9, 20]
             } else {
                 &[7]
             };
@@ -1782,23 +1882,28 @@ mod tests {
         }
     }
 
-    /// A starter XXL fills most of its pieces into one course.
+    /// A starter XXL gives a course of some fifty pieces that keeps going
+    /// down, without rails or tracks that run level for long.
     #[test]
-    fn a_starter_xxl_gives_a_large_course() {
+    fn a_starter_xxl_gives_a_large_course_with_slope() {
         let stock = stock_of(&[("starter_xxl", 1)]);
-        let mut most = 0;
-        for seed in 1..=3 {
+        let mut sizes = Vec::new();
+        let mut levels = Vec::new();
+        for seed in 0..5 {
             let g = generate(&stock, &[], seed, Settings::for_target(70), None).expect("generates");
             let best = &g.courses[0];
-            assert!(
-                pieces(best) >= 60,
-                "seed {seed}: only {} pieces",
-                pieces(best)
-            );
             assert_within_stock(best, &stock);
-            most = most.max(pieces(best));
+            sizes.push(pieces(best));
+            let board = Board::from_course(&best.course.course);
+            for (_, run) in routes(&board, Catalogue::shared()) {
+                levels.push(level_pieces(&board, &run));
+            }
         }
-        assert!(most >= 70, "at most {most} pieces");
+        sizes.sort_unstable();
+        assert!(sizes[2] >= 45, "only {sizes:?} pieces");
+        levels.sort_unstable();
+        assert!(levels[levels.len() - 1] <= MAX_LEVEL_PIECES);
+        assert!(levels[levels.len() / 2] <= LEVEL_AIM, "{levels:?}");
     }
 
     /// Tiles go under terraces as in saved courses: on the plate, far enough
@@ -1970,7 +2075,7 @@ mod tests {
     }
 
     #[test]
-    fn a_big_stock_gives_a_course_of_over_140_pieces() {
+    fn a_big_stock_gives_a_course_of_over_100_pieces() {
         let stock = stock_of(&[("pro_starter_giant", 1), ("starter_xxl", 1)]);
         // Lengths vary between seeds, so one short course says little.
         let lengths: Vec<usize> = (0..4)
@@ -1981,6 +2086,6 @@ mod tests {
                 pieces(&g.courses[0])
             })
             .collect();
-        assert!(lengths.iter().any(|n| *n >= 140), "only {lengths:?} pieces");
+        assert!(lengths.iter().any(|n| *n >= 100), "only {lengths:?} pieces");
     }
 }

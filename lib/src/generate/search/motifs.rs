@@ -252,6 +252,7 @@ mod tests {
                         side: world_side(out, rotation),
                         height,
                         level_run: 0,
+                        depth: 0,
                         adjacent_only: false,
                     };
                     let Some(ends) = lay(&mut b, &open, motif, mirror) else {

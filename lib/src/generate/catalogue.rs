@@ -249,6 +249,9 @@ pub struct Physics {
     pub start: f32,
     /// Lost rolling across one piece.
     pub tile_friction: f32,
+    /// Share kept rolling across one piece, before the friction above. The
+    /// app loses next to nothing; [`Catalogue::worse`] models worse pieces.
+    pub tile_keep: f32,
     /// Lost per world unit of rail.
     pub rail_friction: f32,
     /// Share kept when a marble runs up into a piece and back out.
@@ -275,6 +278,7 @@ impl Physics {
     pub const DEFAULT: Physics = Physics {
         start: 1.2,
         tile_friction: 0.01,
+        tile_keep: 1.0,
         rail_friction: 0.002,
         bounce_keep: 0.8,
         caught: 1.2,
@@ -284,6 +288,12 @@ impl Physics {
         trampoline_keep: 0.96,
     };
 }
+
+/// Share a catapult's throw may be off in [`Catalogue::worse`]. The cells are
+/// so far apart that no landing three cells on survives much more: its window
+/// is a sixth of the way either side, and the way grows with the square of
+/// the speed.
+const THROW_MARGIN: f32 = 0.05;
 
 impl Catalogue {
     pub fn load() -> Catalogue {
@@ -416,6 +426,42 @@ impl Catalogue {
     }
 
     /// The catalogue, parsed once per process.
+    /// Two readings of how a real course may run worse than the app's: pieces
+    /// with ten times the friction, weaker pushes and lifts and short throws,
+    /// and pieces that each cost a marble a fifth of its speed, with long
+    /// throws. A course that finishes under both has some margin.
+    pub fn worse() -> &'static [Catalogue; 2] {
+        static WORSE: std::sync::LazyLock<[Catalogue; 2]> = std::sync::LazyLock::new(|| {
+            // Speeds are kept as climbable heights, so a share of the speed
+            // goes in squared.
+            let squared = |share: f32| share * share;
+            let mut rough = Catalogue::load();
+            let p = &mut rough.physics;
+            p.tile_friction *= 10.0;
+            p.rail_friction *= 10.0;
+            for push in [&mut p.start, &mut p.caught, &mut p.lift, &mut p.release] {
+                *push *= squared(0.9);
+            }
+            for spec in rough.tiles.values_mut() {
+                for push in [&mut spec.shot, &mut spec.boost] {
+                    *push = push.map(|e| e * squared(0.9));
+                }
+            }
+            let mut sluggish = Catalogue::load();
+            sluggish.physics.tile_keep = squared(0.8);
+            for (cat, share) in [
+                (&mut rough, 1.0 - THROW_MARGIN),
+                (&mut sluggish, 1.0 + THROW_MARGIN),
+            ] {
+                for throw in cat.tiles.values_mut().filter_map(|s| s.throw.as_mut()) {
+                    throw.speed *= share;
+                }
+            }
+            [rough, sluggish]
+        });
+        &WORSE
+    }
+
     pub fn shared() -> &'static Catalogue {
         static SHARED: std::sync::LazyLock<Catalogue> = std::sync::LazyLock::new(Catalogue::load);
         &SHARED

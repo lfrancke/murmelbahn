@@ -360,7 +360,7 @@ const en = {
   },
   generate: {
     title: 'A new course from your boxes',
-    lead: 'Pick a size and the pieces you want in it. Every suggestion is checked in our simulation: the parts are in your boxes, no rail runs through a piece, and no marble gets lost.',
+    lead: 'Pick a size and the pieces you want in it. The parts of every suggestion are in your boxes. In our simulation all tracks connect and keep going downhill, and every marble arrives, even when the pieces run a bit worse. Nobody has built it on a real table yet, so expect to adjust a piece here and there.',
     noscript:
       'Generating uses the boxes you counted on What can I build?, which this browser keeps for you. That needs JavaScript.',
     noBoxes: 'You have not counted any boxes yet.',
@@ -368,11 +368,11 @@ const en = {
     thenBack: 'first, then come back.',
     size: 'Size',
     sizes: {
-      small: ['Small', 'about 15 pieces'],
-      medium: ['Medium', 'about 35 pieces'],
-      large: ['Large', 'about 70 pieces'],
-      xl: ['Extra large', 'up to 140 pieces, needs several boxes'],
-      xxl: ['Huge', 'up to 220 pieces, needs a big collection']
+      small: ['Small', 'about 20 track pieces, plus stackers'],
+      medium: ['Medium', 'about 40 track pieces, plus stackers'],
+      large: ['Large', 'up to 75 track pieces, as far as your stackers reach'],
+      xl: ['Extra large', 'about 90 track pieces, needs several boxes'],
+      xxl: ['Huge', 'about 120 track pieces, needs a big collection']
     } as Record<string, [string, string]>,
     mustInclude: 'Must include',
     optional: '(optional)',
@@ -832,7 +832,7 @@ const de: Messages = {
   },
   generate: {
     title: 'Eine neue Bahn aus deinen Kästen',
-    lead: 'Wähl eine Größe und die Teile, die drin sein sollen. Jeder Vorschlag ist in unserer Simulation geprüft: Die Teile sind in deinen Kästen, keine Schiene läuft durch ein Bauteil, und keine Kugel geht verloren.',
+    lead: 'Wähl eine Größe und die Teile, die drin sein sollen. Die Teile für jeden Vorschlag sind in deinen Kästen. In unserer Simulation hängen alle Strecken zusammen und haben Gefälle, und jede Kugel kommt an, auch wenn die Teile etwas schlechter laufen. Auf einem echten Tisch hat das noch niemand gebaut, also rechne damit, hier und da ein Teil zu verschieben.',
     noscript:
       'Zum Erzeugen braucht es die Kästen, die du unter „Was kann ich bauen?“ gezählt hast und die dieser Browser speichert. Dafür ist JavaScript nötig.',
     noBoxes: 'Du hast noch keine Kästen gezählt.',
@@ -840,11 +840,11 @@ const de: Messages = {
     thenBack: 'und komm dann zurück.',
     size: 'Größe',
     sizes: {
-      small: ['Klein', 'etwa 15 Teile'],
-      medium: ['Mittel', 'etwa 35 Teile'],
-      large: ['Groß', 'etwa 70 Teile'],
-      xl: ['Sehr groß', 'bis zu 140 Teile, braucht mehrere Kästen'],
-      xxl: ['Riesig', 'bis zu 220 Teile, braucht eine große Sammlung']
+      small: ['Klein', 'etwa 20 Streckenteile, dazu Höhensteine'],
+      medium: ['Mittel', 'etwa 40 Streckenteile, dazu Höhensteine'],
+      large: ['Groß', 'bis zu 75 Streckenteile, soweit deine Höhensteine reichen'],
+      xl: ['Sehr groß', 'etwa 90 Streckenteile, braucht mehrere Kästen'],
+      xxl: ['Riesig', 'etwa 120 Streckenteile, braucht eine große Sammlung']
     },
     mustInclude: 'Muss enthalten',
     optional: '(optional)',
