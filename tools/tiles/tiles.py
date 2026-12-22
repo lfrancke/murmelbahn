@@ -1,0 +1,665 @@
+"""Builds the 3D models of the pieces. See README.md."""
+
+import json
+import math
+import struct
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Matrix, Vector
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "frontend/src/lib/scene/models"
+DIM = json.loads((ROOT / "tools/tiles/dimensions.json").read_text())
+TILES = json.loads((ROOT / "data/tiles.json").read_text())
+FLOW = json.loads((ROOT / "data/tile_flow.json").read_text())
+CATCHES = json.loads((ROOT / "data/tile_catches.json").read_text())
+
+R = DIM["cellRadius"] * 0.985
+EXIT = DIM["exitDistance"]
+STACKER = DIM["smallStacker"]
+MARBLE = DIM["marbleRadius"]
+TOP = DIM["tileTop"]
+GROOVE = DIM["grooveRadius"]
+FLOOR = 0.27
+# The cell's edge, seen from its centre.
+EDGE = DIM["cellRadius"] * math.sqrt(3) / 2
+
+# What a surface is made of. The site picks the colour, see models.ts.
+BODY, DARK, ACCENT, PALE, STEEL, POST = range(6)
+ROLES = ("body", "dark", "accent", "pale", "steel", "post")
+
+fine = True
+
+
+def pick(high, low):
+    """A value for the detailed model, and one for the light model."""
+    return high if fine else low
+
+
+# --- Meshes ---------------------------------------------------------------
+
+
+def new_object(verts, faces, role, smooth=False):
+    mesh = bpy.data.meshes.new("part")
+    mesh.from_pydata([tuple(v) for v in verts], [], faces)
+    for name in ROLES:
+        mesh.materials.append(MATERIALS[name])
+    for face in mesh.polygons:
+        face.material_index = role
+        face.use_smooth = smooth
+    mesh.update()
+    obj = bpy.data.objects.new("part", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def apply_modifiers(obj):
+    bpy.context.view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+    mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(graph))
+    obj.modifiers.clear()
+    old, obj.data = obj.data, mesh
+    bpy.data.meshes.remove(old)
+
+
+def cut(obj, *cutters):
+    for cutter in cutters:
+        mod = obj.modifiers.new("cut", "BOOLEAN")
+        mod.object, mod.operation, mod.solver = cutter, "DIFFERENCE", "EXACT"
+        apply_modifiers(obj)
+        bpy.data.objects.remove(cutter)
+    return obj
+
+
+def soften(obj, width=0.05, angle=38):
+    """Rounds the edges of the detailed model."""
+    if fine:
+        mod = obj.modifiers.new("bevel", "BEVEL")
+        mod.width, mod.segments = width, 1
+        mod.limit_method, mod.angle_limit = "ANGLE", math.radians(angle)
+        apply_modifiers(obj)
+    for face in obj.data.polygons:
+        face.use_smooth = True
+    obj.data.set_sharp_from_angle(angle=math.radians(50 if fine else 30))
+    if fine:
+        obj.modifiers.new("normals", "WEIGHTED_NORMAL").keep_sharp = True
+        apply_modifiers(obj)
+    return obj
+
+
+def side(i):
+    """Direction of local side `i`, with y pointing away from side 3."""
+    a = math.radians(90 - 60 * i)
+    return Vector((math.cos(a), math.sin(a), 0))
+
+
+def prism(radius, low, high, role, corners=6, turn=0.0, top_radius=None):
+    top_radius = radius if top_radius is None else top_radius
+    verts = [
+        (r * math.cos(turn + math.tau * k / corners), r * math.sin(turn + math.tau * k / corners), z)
+        for r, z in ((radius, low), (top_radius, high))
+        for k in range(corners)
+    ]
+    n = corners
+    faces = [tuple(reversed(range(n))), tuple(range(n, 2 * n))]
+    faces += [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)]
+    return new_object(verts, faces, role)
+
+
+def box(size, at, role, turn=0.0):
+    x, y, z = (s / 2 for s in size)
+    spin = Matrix.Rotation(turn, 3, "Z")
+    verts = [spin @ Vector((a * x, b * y, 0)) + Vector((0, 0, c * z)) + Vector(at)
+             for c in (-1, 1) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    faces = [(3, 2, 1, 0), (4, 5, 6, 7)] + [(k, (k + 1) % 4, 4 + (k + 1) % 4, 4 + k) for k in range(4)]
+    return new_object(verts, faces, role)
+
+
+def lathe(profile, role, steps=None, closed=False):
+    """Turns (radius, height) points around the middle axis."""
+    n = steps or pick(24, 12)
+    verts = [(r * math.cos(math.tau * k / n), r * math.sin(math.tau * k / n), z)
+             for r, z in profile for k in range(n)]
+    rows = len(profile)
+    faces = []
+    for i in range(rows if closed else rows - 1):
+        j = (i + 1) % rows
+        faces += [(i * n + k, i * n + (k + 1) % n, j * n + (k + 1) % n, j * n + k) for k in range(n)]
+    if not closed:
+        if profile[0][0] > 0.001:
+            faces.append(tuple(reversed(range(n))))
+        if profile[-1][0] > 0.001:
+            faces.append(tuple((rows - 1) * n + k for k in range(n)))
+    obj = new_object(verts, faces, role)
+    clean(obj)
+    return obj
+
+
+def clean(obj):
+    """Welds points that fall together and turns all faces outwards."""
+    import bmesh
+
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
+def path(a, b, low=FLOOR, high=FLOOR, run_out=0.5):
+    """The floor of a track from side `a` to side `b`, as a marble rolls it."""
+    start, end = side(a) * EXIT, side(b) * EXIT
+    apart = min((a - b) % 6, (b - a) % 6)
+    if apart == 3:
+        points = [start, end] if low == high else [start, Vector((0, 0, 0)), end]
+    else:
+        # The arc that leaves both sides at a right angle.
+        radius = EXIT * math.tan(math.radians(30 * apart))
+        steps = pick({1: 7, 2: 5}, {1: 4, 2: 3})[apart]
+        along = Vector((-start.y, start.x, 0)).normalized()
+        if along.dot(end - start) < 0:
+            along = -along
+        middle = start + along * radius
+        first = math.atan2(*(start - middle).yx)
+        turn = (math.atan2(*(end - middle).yx) - first + math.pi) % math.tau - math.pi
+        points = [middle + Vector((math.cos(first + turn * k / steps), math.sin(first + turn * k / steps), 0)) * radius
+                  for k in range(steps + 1)]
+    heights = [low + (high - low) * k / (len(points) - 1) for k in range(len(points))]
+    points = [Vector((p.x, p.y, z)) for p, z in zip(points, heights)]
+    return [points[0] + side(a) * run_out] + points + [points[-1] + side(b) * run_out]
+
+
+def spoke(s, low=FLOOR, to=0.0, run_out=0.5):
+    """A straight track from side `s` inwards, up to `to` from the middle."""
+    d = side(s)
+    return [d * (EXIT + run_out) + Vector((0, 0, low)), d * to + Vector((0, 0, FLOOR if to == 0 else low))]
+
+
+def sweep(points, section, role):
+    """Pushes a closed cross-section of (sideways, up) points along a path."""
+    n = len(section)
+    verts = []
+    for i, p in enumerate(points):
+        d = points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)]
+        d.z = 0
+        d.normalize()
+        across = Vector((d.y, -d.x, 0))
+        verts += [p + across * u + Vector((0, 0, v)) for u, v in section]
+    faces = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k)
+             for i in range(len(points) - 1) for k in range(n)]
+    faces += [tuple(reversed(range(n))), tuple((len(points) - 1) * n + k for k in range(n))]
+    obj = new_object(verts, faces, role)
+    clean(obj)
+    return obj
+
+
+def channel(points, role=DARK, radius=GROOVE, up=4.0):
+    """The room a marble needs along a path, open to the sky: for cutting."""
+    n = pick(6, 4)
+    section = [(radius * math.cos(math.pi + math.pi * k / n), radius + radius * math.sin(math.pi + math.pi * k / n))
+               for k in range(n + 1)]
+    return sweep(points, section + [(radius, up), (-radius, up)], role)
+
+
+def tunnel(points, role=DARK, radius=GROOVE + 0.03):
+    """A round bore along a path, for cutting openings into raised parts."""
+    n = pick(12, 8)
+    section = [(radius * math.cos(math.tau * k / n), GROOVE + radius * math.sin(math.tau * k / n)) for k in range(n)]
+    return sweep(points, section, role)
+
+
+def ball(at, radius=MARBLE, role=STEEL):
+    rows, cols = pick((8, 14), (5, 8))
+    profile = [(radius * math.sin(math.pi * k / rows), -radius * math.cos(math.pi * k / rows)) for k in range(rows + 1)]
+    obj = lathe(profile, role, cols)
+    for face in obj.data.polygons:
+        face.use_smooth = True
+    obj.data.transform(Matrix.Translation(at))
+    return obj
+
+
+# --- Shared shapes --------------------------------------------------------
+
+
+def exits(kind):
+    """Lowest exit per side."""
+    out = {}
+    for e in TILES.get(kind, {}).get("exits", []):
+        out[e["side"]] = min(e["height"], out.get(e["side"], 99))
+    return out
+
+
+def tracks(kind):
+    """Pairs of sides a marble rolls between."""
+    entry = CATCHES.get(kind, {})
+    moves = entry["transitions"] if "transitions" in entry else FLOW.get(kind, {}).get("transitions", [])
+    return sorted({tuple(sorted((m["from"], m["to"]))) for m in moves
+                   if isinstance(m["from"], int) and isinstance(m["to"], int) and m["from"] != m["to"]})
+
+
+def volume(obj):
+    """What a closed mesh holds, or None for one with holes in its skin."""
+    import bmesh
+
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0001)
+    whole = all(e.is_manifold for e in bm.edges)
+    out = bm.calc_volume()
+    bm.free()
+    return out if whole else None
+
+
+def body(cutters, top=TOP):
+    """The hexagon of a tile with the given rooms cut out of it."""
+    # Floors that lie in exactly one plane confuse the cutting, so each cutter
+    # sits a hair lower than the one before.
+    for shake in range(1, 8):
+        copies = []
+        for k, c in enumerate(cutters):
+            copy = c.copy()
+            copy.data = c.data.copy()
+            copy.data.transform(Matrix.Translation((0.0007 * k * shake, 0.0004 * k * shake, -0.0021 * k * shake))
+                                @ Matrix.Rotation(0.0004 * k * shake, 4, "Z"))
+            bpy.context.scene.collection.objects.link(copy)
+            copies.append(copy)
+        block = prism(R, 0, top, BODY)
+        full = left = volume(block)
+        good = True
+        for copy in copies:
+            cut(block, copy)
+            now = volume(block)
+            good = good and now is not None and 0.25 * full < now < left - 0.01
+            left = now or 0
+        if good:
+            for c in cutters:
+                bpy.data.objects.remove(c)
+            return soften(block)
+        bpy.data.objects.remove(block)
+    raise RuntimeError("could not cut the tile")
+
+
+def pocket(profile, role=DARK):
+    """A round hollow, wide at the top, for cutting."""
+    return lathe([(0, profile[0][1])] + profile + [(profile[-1][0], 6), (0, 6)], role)
+
+
+def collar(inner, outer, low, high, openings, role, width=GROOVE + 0.12):
+    """A ring standing around the middle, with a gap for each opening."""
+    ring = lathe([(inner, low), (outer, low), (outer, high - 0.06), (outer - 0.06, high),
+                  (inner + 0.04, high), (inner, high - 0.04)], role, pick(30, 12), closed=True)
+    for s in openings:
+        d = side(s)
+        cut(ring, box((2 * width, 3, 6), d * 1.5 + Vector((0, 0, FLOOR + 3)), role, math.atan2(d.y, d.x) - math.pi / 2))
+    return soften(ring, 0.03)
+
+
+def track_tile(kind):
+    """The tile under a piece: tracks between its sides, and a cup in the
+    middle for sides that lead to a mechanism there."""
+    out = exits(kind)
+    low = {s: h for s, h in out.items() if h < 1}
+    cutters, joined = [], set()
+    for a, b in [] if kind.startswith("Mixer") else tracks(kind):
+        if a in low and b in low:
+            joined |= {a, b}
+            cutters.append(channel(path(a, b, low[a], low[b])))
+    loose = [s for s in sorted(low) if s not in joined]
+    if loose:
+        cutters += [channel(spoke(s, low[s])) for s in loose]
+        cutters.append(pocket([(0.35, FLOOR), (0.62, FLOOR + 0.12), (0.66, TOP)]))
+    top = max([TOP] + [h + TOP - FLOOR for h in low.values()])
+    return body(cutters, top)
+
+
+# --- Pieces ---------------------------------------------------------------
+
+
+def tunnel_tile(kind):
+    parts = [track_tile(kind)]
+    a, b = tracks(kind)[0]
+    n = pick(7, 4)
+    inner, outer = GROOVE + 0.03, GROOVE + 0.2
+    arch = [(outer * math.cos(math.pi * k / n), outer * math.sin(math.pi * k / n)) for k in range(n + 1)]
+    arch += [(inner * math.cos(math.pi * k / n), inner * math.sin(math.pi * k / n)) for k in range(n, -1, -1)]
+    line = path(a, b, run_out=0)[1:-1]
+    if len(line) == 2:
+        line = [line[0] * 0.55, line[1] * 0.55]
+    elif len(line) > 4:
+        line = line[1:-1]
+    parts.append(soften(sweep([Vector((p.x, p.y, TOP - 0.02)) for p in line], arch, ACCENT), 0.02))
+    return parts
+
+
+def switch(kind):
+    """The flipper lies across the branch it closes."""
+    closed = 2 if kind == "SwitchLeft" else 4
+    lean = math.radians(-24 if closed == 2 else 24)
+    axis = side(3) * 1.0
+    blade = [(-0.26, 0.3), (0.26, 0.3), (0.2, -0.7), (0.07, -1.75), (-0.07, -1.75), (-0.2, -0.7)]
+    # The blade points from its pin near side 3 towards side 0.
+    spin = Matrix.Rotation(lean, 3, "Z")
+    n = len(blade)
+    points = [spin @ Vector((x, -y, 0)) + axis for x, y in blade]
+    verts = [p + Vector((0, 0, z)) for z in (FLOOR + 0.08, TOP + 0.3) for p in points]
+    faces = [tuple(range(n)), tuple(reversed(range(n, 2 * n)))]
+    faces += [(k, n + k, n + (k + 1) % n, (k + 1) % n) for k in range(n)]
+    flipper = new_object(verts, faces, ACCENT)
+    clean(flipper)
+    pin = lathe([(0.4, TOP - 0.1), (0.4, TOP + 0.38), (0.33, TOP + 0.45)], ACCENT, pick(14, 8))
+    pin.data.transform(Matrix.Translation(axis))
+    return [track_tile(kind), soften(flipper, 0.03), soften(pin, 0.02)]
+
+
+def finish(kind):
+    sides = sorted(exits(kind))
+    wide = 1.0 if kind == "GoalRail" else 1.55
+    base = body([channel(spoke(s, to=0.4)) for s in sides]
+                + [pocket([(wide * 0.55, FLOOR - 0.03), (wide * 0.88, FLOOR + 0.13), (wide, TOP)], ACCENT)])
+    return [base, collar(wide - 0.02, wide + 0.24, TOP - 0.05, TOP + 0.34, sides, ACCENT)]
+
+
+def funnel(kind):
+    sides = sorted(exits(kind))
+    base = body([channel(spoke(s, to=1.2)) for s in sides]
+                + [lathe([(0, -1), (0.55, -1), (0.55, 0.12), (0.8, 0.2), (1.25, 0.32), (1.6, 0.5), (1.68, TOP),
+                          (1.68, 6), (0, 6)], DARK)])
+    return [base, collar(1.66, 1.88, TOP - 0.05, TOP + 0.42, sides, ACCENT)]
+
+
+def catch(kind):
+    base = body([channel(spoke(0, to=0.3)),
+                 pocket([(0.5, FLOOR), (1.3, FLOOR + 0.2), (1.7, TOP)])])
+    return [base, collar(1.68, 1.9, TOP - 0.05, TOP + 0.62, [0], PALE, 0.95)]
+
+
+def drop(kind):
+    base = body([channel(spoke(0)), lathe([(0, -1), (0.62, -1), (0.62, 6), (0, 6)], DARK)])
+    return [base, collar(0.66, 0.9, TOP - 0.05, TOP + 0.5, [0], PALE, 0.62)]
+
+
+def splash(kind):
+    sides = [0, 2, 4]
+    base = body([channel(spoke(s, to=0.4)) for s in sides]
+                + [pocket([(1.0, FLOOR), (1.4, FLOOR + 0.15), (1.5, TOP)])])
+    cone = soften(lathe([(0.52, FLOOR - 0.05), (0.42, 0.75), (0.18, 1.12), (0, 1.17)], ACCENT, pick(18, 8)), 0.02)
+    marbles = [ball(side(s) * 0.98 + Vector((0, 0, FLOOR + MARBLE))) for s in sides]
+    return [base, cone, collar(1.5, 1.74, TOP - 0.05, TOP + 0.4, sides, ACCENT)] + marbles
+
+
+def starter(kind):
+    sides = sorted(exits(kind))
+    base = body([channel(spoke(s)) for s in sides] + [pocket([(0.5, FLOOR), (0.72, FLOOR + 0.2), (0.75, TOP)])])
+    if kind == "DomeStarter":
+        rows = pick(6, 4)
+        dome = [(1.3 * math.cos(math.pi / 2 * k / rows), TOP - 0.05 + 1.2 * math.sin(math.pi / 2 * k / rows))
+                for k in range(rows + 1)]
+        cap = lathe(dome, ACCENT)
+    else:
+        cap = prism(1.42, TOP - 0.05, TOP + 0.95, ACCENT, top_radius=1.12)
+    cut(cap, *[tunnel(spoke(s, to=0.35), ACCENT, GROOVE + 0.06) for s in sides])
+    parts = [base, soften(cap, 0.07)]
+    if kind != "DomeStarter":
+        parts.append(soften(lathe([(0.62, TOP + 0.9), (0.62, TOP + 1.12), (0.5, TOP + 1.2)], PALE, pick(20, 8)), 0.02))
+    return parts
+
+
+def spinner(kind):
+    disc = [(0.35, TOP + 0.42), (1.75, TOP + 0.5), (1.82, TOP + 0.58), (1.78, TOP + 0.7), (0.6, TOP + 0.74),
+            (0.5, TOP + 0.95), (0.3, TOP + 1.0)]
+    stem = lathe([(0.24, FLOOR), (0.24, TOP + 0.5)], POST, pick(14, 6))
+    return [track_tile(kind), soften(lathe(disc, ACCENT), 0.02), soften(stem)]
+
+
+def cannon(kind):
+    base = track_tile(kind)
+    middle = FLOOR + GROOVE
+    n = pick(18, 10)
+    inner, outer = GROOVE + 0.08, GROOVE + 0.46
+    arch = [(outer * math.cos(math.pi * k / n), outer * math.sin(math.pi * k / n)) for k in range(n + 1)]
+    arch += [(inner * math.cos(math.pi * k / n), inner * math.sin(math.pi * k / n)) for k in range(n, -1, -1)]
+    line = [side(0) * 0.62 + Vector((0, 0, middle - 0.04)), side(3) * 0.62 + Vector((0, 0, middle - 0.04))]
+    housing = soften(sweep(line, arch, ACCENT), 0.06)
+    magnet = lathe([(0.4, -0.14), (0.4, 0.14)], STEEL, pick(16, 8))
+    magnet.data.transform(Matrix.Translation((0, 0, FLOOR + 0.42)) @ Matrix.Rotation(math.pi / 2, 4, "X"))
+    balls = [ball(side(3) * d + Vector((0, 0, FLOOR + MARBLE))) for d in (0.58, 1.42)]
+    return [base, housing, soften(magnet, 0.03)] + balls
+
+
+def volcano(kind):
+    sides = sorted(exits(kind))
+    base = body([channel(spoke(s)) for s in sides] + [pocket([(0.6, FLOOR), (0.9, FLOOR + 0.2), (0.95, TOP)])])
+    cone = lathe([(1.62, TOP - 0.05), (1.5, TOP + 0.12), (0.95, TOP + 0.95), (0.62, TOP + 1.55), (0.42, TOP + 1.55),
+                  (0.35, TOP + 1.0), (0, TOP + 0.9)], ACCENT)
+    cut(cone, *[tunnel(spoke(s, to=0.35), ACCENT, GROOVE + 0.05) for s in sides])
+    return [base, soften(cone, 0.03)]
+
+
+def basic(kind):
+    hollow = pocket([(1.5, 0.14), (1.62, 0.2), (1.66, TOP)])
+    if kind == "BasicClosed":
+        return [body([hollow])]
+    if kind == "BasicStraight":
+        return [body([hollow, channel(path(0, 3))])]
+    return [body([hollow] + [channel(path(s, s + 3)) for s in range(3)])]
+
+
+def stacker(kind):
+    high = STACKER * (2 if kind == "Stacker" else 1) - 0.02
+    r = DIM["stackerRadius"]
+    chamfer = 0.05
+    column = lathe([(r - chamfer, 0), (r, chamfer), (r, high - chamfer), (r - chamfer, high)], PALE, 6)
+    for face in column.data.polygons:
+        face.use_smooth = False
+    return [column]
+
+
+def tower(kind):
+    high = STACKER * DIM["towerStackers"]
+    r = DIM["cellRadius"] * 0.94 * 0.9
+    rows = [(r, 0), (r, 0.42), (r - 0.14, 0.5), (r - 0.14, high - 0.5), (r, high - 0.42), (r, high)]
+    column = lathe(rows, PALE, 6)
+    bands = []
+    if kind == "StackerTowerOpened":
+        for s in range(3):
+            d = side(s)
+            cut(column, box((1.2, 6, high - 1.7), Vector((0, 0, high / 2)), DARK, math.atan2(d.y, d.x) - math.pi / 2))
+    else:
+        for z in (high * 0.36, high * 0.64):
+            band = lathe([(r - 0.2, z - 0.09), (r - 0.06, z - 0.05), (r - 0.06, z + 0.05), (r - 0.2, z + 0.09)], PALE, 6)
+            bands.append(soften(band, 0.02))
+    return [soften(column, 0.05)] + bands
+
+
+def plate(kind):
+    """One cell of a base plate or of a clear layer, on its underside."""
+    r = DIM["cellRadius"] * (1.001 if kind == "PlateCell" else 0.985)
+    inner = r * 0.9
+    rows = [(r, 0), (r, STACKER), (inner, STACKER), (inner - 0.05, STACKER - 0.05), (0, STACKER - 0.05)]
+    cell = lathe(rows, BODY, 6)
+    for face in cell.data.polygons:
+        face.use_smooth = False
+        # The seat of a piece is a shade darker than the rim around it.
+        if face.center.z > STACKER - 0.06 and face.center.xy.length < inner - 0.02:
+            face.material_index = DARK
+    return [cell]
+
+
+def rail(kind):
+    """A straight rail along +x, on the floor of the tracks it joins."""
+    cells = {"RailShort": 2, "RailMedium": 3, "RailLong": 4}[kind]
+    length = cells * 2 * EDGE - 2 * EXIT
+    parts = []
+    for s in (1, -1):
+        n = pick(6, 4)
+        rod = [(0.36 * s + 0.085 * math.cos(math.tau * (k + 0.5) / n), 0.11 + 0.085 * math.sin(math.tau * (k + 0.5) / n))
+               for k in range(n)]
+        line = [Vector((-0.25, 0, 0)), Vector((length + 0.25, 0, 0))]
+        parts.append(soften(sweep(line, rod, PALE), 0))
+    ties = round(length / 1.45)
+    for k in range(ties + 1):
+        x = length * k / ties
+        parts.append(box((0.42 if k in (0, ties) else 0.16, 0.74, 0.07), (x, 0, 0.0), BODY))
+    return parts
+
+
+SPECIAL = {
+    "SwitchLeft": switch, "SwitchRight": switch,
+    "StraightTunnel": tunnel_tile, "CurveTunnel": tunnel_tile,
+    "GoalBasin": finish, "GoalRail": finish, "KstFinish": finish,
+    "Spiral": funnel, "ThreeEntranceFunnel": funnel,
+    "Catch": catch, "Drop": drop, "Splash": splash,
+    "Starter": starter, "KstStarter": starter, "DomeStarter": starter, "Spinner": spinner,
+    "Cannon": cannon, "Volcano": volcano,
+}
+PARTS = {
+    "BasicOpen": basic, "BasicClosed": basic, "BasicStraight": basic,
+    "Stacker": stacker, "StackerSmall": stacker,
+    "StackerTowerClosed": tower, "StackerTowerOpened": tower,
+    "PlateCell": plate, "LayerCell": plate,
+    "RailShort": rail, "RailMedium": rail, "RailLong": rail,
+}
+# Tile kinds that are holders or stackers, drawn by the site itself.
+SKIP = ("LightStacker", "LightBase", "StackerBatch", "DoubleBalcony", "KstHs", "Trampolin")
+# Tiles that are nothing but track, so the site adds no mechanism to them.
+TRACK_ONLY = ("Curve", "Cross", "Threeway", "TwoWay", "DoubleSmallCurve", "DoubleBigCurve", "TripleSmallCurve",
+              "MultiJunction", "StraightCurve", "CurveCrossing", "FlexibleTwoInOne", "TwoInOneSmallCurve", "RibbonCurve",
+              "SwitchTunnel", "K120", "K2In1", "K3In1", "KBoomerang", "KCrossing", "KCurve", "KJump",
+              "Kst2In1", "Kst3In1")
+
+
+def builders():
+    out = {}
+    for kind in TILES:
+        if kind in SPECIAL:
+            out[kind] = (SPECIAL[kind], True)
+        elif kind not in PARTS and not kind.startswith(SKIP) and TILES[kind].get("exits"):
+            out[kind] = (lambda k: [track_tile(k)], kind.startswith(TRACK_ONLY))
+    for kind, make in PARTS.items():
+        out[kind] = (make, True)
+    return dict(sorted(out.items()))
+
+
+# --- Output ---------------------------------------------------------------
+
+
+def join(parts):
+    bpy.ops.object.select_all(action="DESELECT")
+    for p in parts:
+        p.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    if len(parts) > 1:
+        bpy.ops.object.join()
+    return parts[0]
+
+
+def drop_hidden(obj, kind):
+    """Takes off the underside, which the camera never sees."""
+    import bmesh
+
+    if kind.startswith("Rail"):
+        return
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    flat = [f for f in bm.faces if f.normal.z < -0.99 and max(v.co.z for v in f.verts) < 0.001]
+    bmesh.ops.delete(bm, geom=flat, context="FACES")
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
+def corners(obj):
+    """Per role, points (position, normal) and triangles, in the site's axes."""
+    mesh = obj.data
+    mesh.calc_loop_triangles()
+    normals = mesh.corner_normals
+    parts = {}
+    for tri in mesh.loop_triangles:
+        a, b, c = (mesh.vertices[v].co for v in tri.vertices)
+        if (b - a).cross(c - a).length < 1e-5:
+            continue
+        role = mesh.materials[tri.material_index].name
+        points, index, triangles = parts.setdefault(ROLES.index(role), ([], {}, []))
+        for loop, vertex in zip(tri.loops, tri.vertices):
+            p, n = mesh.vertices[vertex].co, normals[loop].vector
+            key = (round(p.x * 4000), round(p.z * 4000), round(-p.y * 4000),
+                   round(n.x * 127), round(n.z * 127), round(-n.y * 127))
+            if key not in index:
+                index[key] = len(points)
+                points.append(key)
+            triangles.append(index[key])
+    return {role: (p, t) for role, (p, _, t) in sorted(parts.items())}
+
+
+def write_model(kind, whole, levels):
+    """
+    u8 version, u8 whole (1 if the site adds no mechanism), u8 levels of detail.
+    Per level: u8 parts. Per part: u8 role, u16 points, u16 corners, then the
+    points' x, y, z as i16 in 1/2000 units, their normals' x, y, z as i8, and
+    the corners' point numbers as i16. Each of these seven runs stores the
+    difference to the value before, which packs better.
+    """
+    def run(values, code, size):
+        out, last = bytearray(), 0
+        for v in values:
+            d = (v - last + size) % (2 * size) - size
+            out += struct.pack(code, d)
+            last = v
+        return out
+
+    data = bytearray(struct.pack("<BBB", 2, whole, len(levels)))
+    for parts in levels:
+        data += struct.pack("<B", len(parts))
+        for role, (points, triangles) in parts.items():
+            data += struct.pack("<BHH", role, len(points), len(triangles))
+            for axis in range(3):
+                data += run([round(p[axis] / 2) for p in points], "<h", 32768)
+            for axis in range(3, 6):
+                data += run([p[axis] for p in points], "<b", 128)
+            data += run(triangles, "<h", 32768)
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / f"{kind}.bin").write_bytes(data)
+    return len(data)
+
+
+MATERIALS = {}
+
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    MATERIALS.clear()
+    for name in ROLES:
+        MATERIALS[name] = bpy.data.materials.new(name)
+
+
+def build(kind, detailed=True):
+    """The finished model of a piece as one object."""
+    global fine
+    fine = detailed
+    make, _ = builders()[kind]
+    obj = join(make(kind))
+    drop_hidden(obj, kind)
+    obj.name = kind
+    return obj
+
+
+def main():
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    known = builders()
+    total = 0
+    for kind in args or known:
+        reset()
+        levels = []
+        for detailed in (True, False):
+            levels.append(corners(build(kind, detailed)))
+        size = write_model(kind, known[kind][1], levels)
+        total += size
+        counts = [sum(len(t) for _, t in level.values()) // 3 for level in levels]
+        print(f"MODEL {kind:28} {counts[0]:5} {counts[1]:5} triangles {size:6} bytes")
+    print(f"MODEL total {total} bytes")
+
+
+if __name__ == "__main__":
+    main()

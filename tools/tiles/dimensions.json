@@ -1,0 +1,10 @@
+{
+  "cellRadius": 2.5,
+  "exitDistance": 2.1,
+  "smallStacker": 0.36,
+  "marbleRadius": 0.42,
+  "towerStackers": 14,
+  "stackerRadius": 1.15,
+  "tileTop": 0.72,
+  "grooveRadius": 0.47
+}
