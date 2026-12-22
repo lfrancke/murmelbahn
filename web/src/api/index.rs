@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use tracing::warn;
 
 /// Bumped when the shape of the index response changes.
-const INDEX_VERSION: u32 = 3;
+const INDEX_VERSION: u32 = 4;
 
 #[derive(Serialize)]
 struct IndexResponse<'a> {
@@ -29,8 +29,15 @@ struct IndexEntry<'a> {
     pieces: i32,
     #[serde(serialize_with = "sorted_parts")]
     parts: &'a HashMap<Element, i32>,
+    /// Pieces without a known part, which no inventory can cover.
+    #[serde(skip_serializing_if = "is_zero")]
+    unknown: i32,
     #[serde(flatten)]
     facts: Option<&'a CourseFacts>,
+}
+
+fn is_zero(n: &i32) -> bool {
+    *n == 0
 }
 
 /// Writes parts in a fixed order. A `HashMap` iterates in a different order
@@ -66,6 +73,7 @@ impl ServedIndex {
                     title: &c.title,
                     pieces: c.pieces,
                     parts: &c.bom.elements,
+                    unknown: c.unknown,
                     facts: loaded.facts.get(&c.code),
                 })
                 .collect(),

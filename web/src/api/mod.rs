@@ -1,6 +1,7 @@
 mod course;
 pub mod generate;
 pub mod index;
+mod preview;
 mod set;
 
 use crate::AppState;
@@ -29,6 +30,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/{id}/bom", get(course_bom))
         .route("/{id}/scene", get(course_scene))
         .route("/{id}/raw", get(course_raw_download))
+        .route("/{id}/preview", get(preview::course_preview))
         .with_state(state.clone());
 
     let set_routes = Router::new()

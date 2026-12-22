@@ -25,7 +25,7 @@ use tracing::debug;
 use crate::download_guard::client_key;
 
 #[derive(Debug, Snafu)]
-pub enum Error {
+pub(crate) enum Error {
     #[snafu(display("Failed to deserialize course [{course_code}]: {source}"))]
     DeserializationFailed {
         course_code: CourseCode,
@@ -168,7 +168,10 @@ pub(crate) async fn course_bom(
             String::from_utf8(bytes)?.into_response()
         }
         None | Some(BomFormat::Json) => {
-            let elements = PhysicalBom::try_from(bom.clone()).ok().map(|p| p.elements);
+            let elements = (bom.unknown_tiles() == 0)
+                .then(|| PhysicalBom::try_from(bom.clone()).ok())
+                .flatten()
+                .map(|p| p.elements);
             Json(BomResponse { bom, elements }).into_response()
         }
         Some(BomFormat::Rust) => format!("{bom:#?}").into_response(),

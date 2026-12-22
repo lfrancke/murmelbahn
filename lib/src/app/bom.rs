@@ -47,6 +47,16 @@ impl BillOfMaterials {
         self.tiles.get(&kind).copied()
     }
 
+    /// Tiles of kinds this version does not know, such as pieces a newer app
+    /// has added.
+    pub fn unknown_tiles(&self) -> i32 {
+        self.tiles
+            .iter()
+            .filter(|(kind, _)| matches!(kind, TileKind::Unknown(_)))
+            .map(|(_, n)| n)
+            .sum()
+    }
+
     pub fn wall_kind(&self, kind: WallKind) -> Option<i32> {
         self.walls.get(&kind).copied()
     }
@@ -772,5 +782,23 @@ pub(crate) fn wall_side_direction(direction: &Direction, wall_side: &WallSide) -
         (Direction::West, WallSide::West) => Direction::SouthWest,
         (Direction::NorthWest, WallSide::East) => Direction::NorthEast,
         (Direction::NorthWest, WallSide::West) => Direction::West,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A piece from a newer app keeps the parts list readable and counted
+    /// apart.
+    #[test]
+    fn unknown_tiles_are_counted_and_serialise() {
+        let mut bom = BillOfMaterials::default();
+        bom.tiles.insert(TileKind::Unknown(1337), 2);
+        bom.tiles.insert(TileKind::Curve, 1);
+        assert_eq!(bom.unknown_tiles(), 2);
+        let json = serde_json::to_value(&bom).expect("serialises");
+        assert_eq!(json["tiles"]["Unknown1337"], 2);
+        assert_eq!(json["tiles"]["Curve"], 1);
     }
 }

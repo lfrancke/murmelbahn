@@ -15,6 +15,9 @@ pub struct IndexedCourse {
     pub bom: BillOfMaterials,
     /// Pieces in the course, for sorting and display.
     pub pieces: i32,
+    /// Pieces this version has no part for. They are not in `bom`, so an
+    /// inventory that covers `bom` still cannot build the course.
+    pub unknown: i32,
 }
 
 impl CourseIndex {
@@ -37,15 +40,18 @@ impl CourseIndex {
             return false;
         }
         let title = course.course.meta_data().title.trim().to_string();
-        let Ok(bom) = BillOfMaterials::try_from(AppBillOfMaterials::from(course.course)) else {
+        let app_bom = AppBillOfMaterials::from(course.course);
+        let unknown = app_bom.unknown_tiles();
+        let Ok(bom) = BillOfMaterials::try_from(app_bom) else {
             return false;
         };
-        let pieces = bom.elements.values().sum();
+        let pieces: i32 = bom.elements.values().sum();
         self.courses.push(IndexedCourse {
             code: code.to_string(),
             title,
             bom,
-            pieces,
+            pieces: pieces + unknown,
+            unknown,
         });
         true
     }

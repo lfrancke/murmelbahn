@@ -230,6 +230,21 @@ impl CourseRepo {
         self.fetch_once(course_code, client).await
     }
 
+    /// A course that is already stored, without asking Ravensburger for it.
+    pub async fn stored_course(&self, code: &CourseCode) -> Result<Option<Vec<u8>>, Error> {
+        if code.len() > MAX_CODE_LEN {
+            return Ok(None);
+        }
+        if let Some(bytes) = self.remembered(code) {
+            return Ok(Some(bytes));
+        }
+        let bytes = self.course_from_db(code).await?;
+        if let Some(bytes) = &bytes {
+            self.remember(code, bytes);
+        }
+        Ok(bytes)
+    }
+
     async fn fetch_once(
         &self,
         course_code: &CourseCode,
@@ -430,6 +445,9 @@ pub struct CourseFacts {
     pub marbles: usize,
     /// Marbles that reach a finish in the simulation.
     pub finishing: usize,
+    /// Marbles that do what they are for: reach a finish, set others free, or
+    /// stay where the course ends.
+    pub done: usize,
     /// A marble reaches a finish or comes to rest where the course ends.
     pub complete: bool,
     pub power: bool,
@@ -490,6 +508,10 @@ impl CourseFacts {
             finishing: runs
                 .iter()
                 .filter(|(_, r)| r.outcome == Outcome::Finished)
+                .count(),
+            done: runs
+                .iter()
+                .filter(|(_, r)| r.outcome == Outcome::Released || r.ends_on_purpose())
                 .count(),
             complete: runs.iter().any(|(_, r)| r.ends_on_purpose()),
             power: kinds.iter().any(|k| POWER_KINDS.contains(&k.as_str())),

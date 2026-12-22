@@ -26,7 +26,8 @@ pub enum LayerKind {
     /// introduced by a newer app release. Keeping the raw value consumes the
     /// fixed four-byte tag so the rest of the course still parses.
     #[deku(id_pat = "_")]
-    Unknown(u32),
+    #[serde(untagged)]
+    Unknown(#[serde(serialize_with = "crate::app::unknown_kind")] u32),
 }
 
 #[derive(
@@ -291,7 +292,8 @@ pub enum TileKind {
     /// introduced by a newer app release. Keeping the raw value consumes the
     /// fixed four-byte tag so the rest of the course still parses.
     #[deku(id_pat = "_")]
-    Unknown(u32),
+    #[serde(untagged)]
+    Unknown(#[serde(serialize_with = "crate::app::unknown_kind")] u32),
 }
 
 #[derive(Debug, DekuRead, DekuWrite, Serialize)]
