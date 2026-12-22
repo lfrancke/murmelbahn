@@ -325,7 +325,7 @@ impl Placement {
             id = retainer.holder;
         }
         if let Some(balcony) = self.balconies.get(&id) {
-            height += 2 * balcony.row + 1 + balcony.wall_base;
+            height += 2 * balcony.row + 2 + balcony.wall_base;
         }
         height
     }

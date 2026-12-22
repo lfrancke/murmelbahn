@@ -463,7 +463,7 @@ fn walls(walls: &[WallConstructionData], context: &CountContext) -> Vec<SceneWal
                         column: b.wall_coordinate.column,
                         row: b.wall_coordinate.row,
                         east: matches!(b.wall_side, WallSide::East),
-                        level: base + 2 * b.wall_coordinate.row + 1,
+                        level: base + 2 * b.wall_coordinate.row + 2,
                     }
                 })
                 .collect();
