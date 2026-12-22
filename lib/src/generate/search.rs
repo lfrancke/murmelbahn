@@ -1,8 +1,8 @@
-//! Generator v6: a beam search that grows a course piece by piece.
+//! A beam search that grows a course piece by piece.
 //!
-//! v5 builds whole random layouts and throws away every one that fails the
-//! final check, so its pass rate falls exponentially with length. v6 keeps a
-//! beam of partial courses instead. After every extension the marbles roll
+//! Building whole random layouts and throwing away every one that fails the
+//! final check would make the pass rate fall exponentially with length, so
+//! the search keeps a beam of partial courses. After every extension the marbles roll
 //! through the partial course with the flow model, and a partial course
 //! whose marble stops anywhere but at an open end is dropped right away.
 //! Partial courses that run into a dead end fall out of the beam while
@@ -10,7 +10,7 @@
 //!
 //! The stock is reserved piece by piece in the builder, so no partial course
 //! ever uses more than the inventory, and every open end keeps a finish in
-//! reserve. Finished layouts pass the same [`verify`] gate as v5. The search
+//! reserve. Finished layouts pass the [`verify`] gate. The search
 //! is bounded by a count of extensions, not by time, so the same parameters
 //! give the same courses on any machine. A wall-clock deadline is only a
 //! safety net: hitting it returns the best courses found so far.
@@ -24,9 +24,9 @@ mod motifs;
 use crate::app::course::Course;
 use crate::app::layer::TileKind;
 use crate::generate::build::{
-    ACTION_TILES, Builder, MORE_PLATE_POSITIONS, Open, PATH_TILES, PLATE_POSITIONS, Plan,
-    PlannedTile, Refusal, V6_ACTION_TILES, V6_FINISH_TILES, V6_PATH_TILES, V6_START_TILES,
-    can_place_v6, into_plan, new_builder, to_course,
+    ACTION_TILES, Builder, EXTRA_ACTION_TILES, EXTRA_PATH_TILES, FINISH_TILES,
+    MORE_PLATE_POSITIONS, Open, PATH_TILES, PLATE_POSITIONS, Plan, PlannedTile, Refusal,
+    START_TILES, into_plan, new_builder, to_course,
 };
 use crate::generate::catalogue::{Catalogue, Port};
 use crate::generate::flow::{Board, Outcome, Stop, local_side, neighbour, routes, world_side};
@@ -233,7 +233,7 @@ impl<'a> Node<'a> {
 }
 
 fn is_action(kind: &TileKind) -> bool {
-    ACTION_TILES.contains(kind) || V6_ACTION_TILES.contains(kind)
+    ACTION_TILES.contains(kind) || EXTRA_ACTION_TILES.contains(kind)
 }
 
 /// Whether placing `kind` puts a catch in the course with it.
@@ -254,7 +254,7 @@ fn brings_catch(kind: &TileKind) -> bool {
 /// basin and other pieces can share a part, which counting each finish kind
 /// against the whole stock would count twice.
 fn finishes_left(b: &Builder) -> i32 {
-    let parts: Vec<Vec<Element>> = V6_FINISH_TILES
+    let parts: Vec<Vec<Element>> = FINISH_TILES
         .iter()
         .map(Element::elements_for_tilekind)
         .collect();
@@ -306,8 +306,8 @@ fn path_tiles_in_stock(stock: &HashMap<Element, i32>) -> usize {
     PATH_TILES
         .iter()
         .chain(ACTION_TILES.iter())
-        .chain(V6_PATH_TILES.iter())
-        .chain(V6_ACTION_TILES.iter())
+        .chain(EXTRA_PATH_TILES.iter())
+        .chain(EXTRA_ACTION_TILES.iter())
         .map(|k| {
             Element::elements_for_tilekind(k)
                 .iter()
@@ -416,9 +416,7 @@ fn roll(b: &Builder, open: &[Open], cat: &Catalogue) -> Option<Vec<Open>> {
     // marble arrives there, but the gate stays open.
     Some(
         open.iter()
-            .filter(|o| {
-                reached.contains(&at(o)) || V6_START_TILES.contains(&plan.tiles[o.tile].kind)
-            })
+            .filter(|o| reached.contains(&at(o)) || START_TILES.contains(&plan.tiles[o.tile].kind))
             .cloned()
             .collect(),
     )
@@ -598,7 +596,7 @@ impl<'a> Search<'a> {
 
     /// The node's open ends closed with finishes, if every one takes one.
     fn close(&self, n: &Node) -> Option<Plan> {
-        if !n.b.required.iter().all(|k| V6_FINISH_TILES.contains(k)) {
+        if !n.b.required.iter().all(|k| FINISH_TILES.contains(k)) {
             return None;
         }
         let mut b = n.b.clone();
@@ -619,7 +617,7 @@ impl<'a> Search<'a> {
                 let Some(reach) = b.reach(&o, length, drop) else {
                     continue;
                 };
-                let mut finishes = b.available(&V6_FINISH_TILES);
+                let mut finishes = b.available(&FINISH_TILES);
                 finishes.sort_by_key(|k| !b.required.contains(k));
                 for kind in finishes {
                     match b.put_on(&o, &reach, &kind) {
@@ -690,7 +688,7 @@ impl<'a> Search<'a> {
         let mut rest = n.open.clone();
         rest.remove(at);
         let closing = b0.tiles.len() >= self.settings.target_tiles
-            && b0.required.iter().all(|k| V6_FINISH_TILES.contains(k));
+            && b0.required.iter().all(|k| FINISH_TILES.contains(k));
         // All direct neighbours, but only a few rails: rails take the cells
         // they cross, and a course of mostly rails runs out of room early.
         let mut options = reach_options(&b0, &open);
@@ -699,17 +697,17 @@ impl<'a> Search<'a> {
             options.into_iter().partition(|(l, _)| *l == 0);
         options.extend(rails.into_iter().take(RAIL_OPTIONS));
         let mut kinds = if closing {
-            b0.available(&V6_FINISH_TILES)
+            b0.available(&FINISH_TILES)
         } else {
             let mut k = b0.available(&PATH_TILES);
-            k.extend(b0.available(&V6_PATH_TILES));
+            k.extend(b0.available(&EXTRA_PATH_TILES));
             k.extend(b0.available(&ACTION_TILES));
-            k.extend(b0.available(&V6_ACTION_TILES));
+            k.extend(b0.available(&EXTRA_ACTION_TILES));
             // Any branch may end in a finish. The score keeps the last open
             // end going until the course is long enough, but a cramped
             // branch can always close instead of dying.
             if b0.tiles.len() >= 10.min(self.settings.target_tiles) || n.open.len() > 1 {
-                k.extend(b0.available(&V6_FINISH_TILES));
+                k.extend(b0.available(&FINISH_TILES));
             }
             k
         };
@@ -900,7 +898,7 @@ impl<'a> Search<'a> {
                 continue;
             };
             let mut ports = n.ports.clone();
-            if PATH_TILES.contains(&kind) || V6_PATH_TILES.contains(&kind) {
+            if PATH_TILES.contains(&kind) || EXTRA_PATH_TILES.contains(&kind) {
                 let exits: Vec<u8> = more.iter().map(|o| o.side).collect();
                 ports.extend(joints(&b, b.tiles.len() - 1, reach.entry, &exits));
             }
@@ -1148,7 +1146,6 @@ fn stack_terraces(b: &mut Builder, target: usize, budget: i32) {
 /// Places the starter on a free cell of `b`, a few small stackers up: on the
 /// highest terrace when there is one.
 fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<'a>> {
-    b.under = true;
     terraces(&mut b, target);
     let mut cells: Vec<_> = match b.layers.first() {
         Some(_) => b
@@ -1182,7 +1179,7 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
         rise
     };
     let height = b.surface(cell) + rise;
-    let mut starters = b.available(&V6_START_TILES);
+    let mut starters = b.available(&START_TILES);
     // Courses from a spinner come out about a quarter shorter, so it starts
     // one only when required or when the stock has no other start.
     if starters.len() > 1 && !b.required.contains(&TileKind::Spinner) {
@@ -1273,7 +1270,7 @@ pub fn generate_with(
     deadline: Option<std::time::Instant>,
     cancel: Option<&AtomicBool>,
 ) -> Result<Generation, GenerateError> {
-    check_required(stock, required, can_place_v6)?;
+    check_required(stock, required)?;
     let cat = Catalogue::shared();
     let in_stock = path_tiles_in_stock(&stock.elements);
     let target_tiles = settings.target_tiles.min((in_stock * 9 / 10).max(4));
@@ -1330,14 +1327,8 @@ pub fn generate_with(
             let s = seed
                 .wrapping_mul(0x9E37_79B9)
                 .wrapping_add(round * 1009 + i);
-            if let Some(b) = new_builder(
-                cat,
-                &stock.elements,
-                required,
-                s,
-                settings.target_tiles,
-                &positions,
-            ) && let Some(n) = start(b, cat, settings.target_tiles)
+            if let Some(b) = new_builder(cat, &stock.elements, required, s, &positions)
+                && let Some(n) = start(b, cat, settings.target_tiles)
             {
                 beam.push(n);
             }
@@ -1404,7 +1395,7 @@ pub fn generate_with(
             rejected: search.rejected,
         });
     }
-    // Longest first, the v5 score breaking ties.
+    // Longest first, the plan's score breaking ties.
     search.found.sort_by_key(|c| {
         (
             std::cmp::Reverse(c.plan.tiles.len().min(settings.target_tiles)),
@@ -1791,8 +1782,7 @@ mod tests {
         }
     }
 
-    /// The point of v6: a starter XXL fills most of its pieces into one
-    /// course, where v5 stops at about 18 tiles.
+    /// A starter XXL fills most of its pieces into one course.
     #[test]
     fn a_starter_xxl_gives_a_large_course() {
         let stock = stock_of(&[("starter_xxl", 1)]);
@@ -1868,9 +1858,7 @@ mod tests {
     fn a_terrace_can_stand_on_a_lower_one() {
         let stock = stock_of(&[("pro_starter_giant", 1), ("starter_xxl", 1)]);
         let cat = Catalogue::shared();
-        let mut b =
-            new_builder(cat, &stock.elements, &[], 1, 100, &compact_plates(6)).expect("builder");
-        b.under = true;
+        let mut b = new_builder(cat, &stock.elements, &[], 1, &compact_plates(6)).expect("builder");
         let mut cells: Vec<_> = b.board.keys().copied().collect();
         cells.sort_unstable();
         let lower = cells

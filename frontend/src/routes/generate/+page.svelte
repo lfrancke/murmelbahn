@@ -104,6 +104,7 @@
         // The address names the suggestion a shared link is about.
         const n = Math.trunc(Number(page.url.searchParams.get('s')));
         chosen = n >= 1 && n <= outcome.result.courses.length ? n - 1 : 0;
+        replaceState(suggestionUrl(), page.state);
       } else {
         result = null;
         failure = outcome.failure;
@@ -121,8 +122,6 @@
         return g.notInStock(piece);
       case 'no_course':
         return g.noCourse;
-      case 'timed_out':
-        return g.timedOut;
       case 'busy':
       case 'rate_limited':
         return g.busy;
@@ -136,7 +135,7 @@
   async function generate(event: SubmitEvent) {
     event.preventDefault();
     if (!inv) return;
-    const p = encodeParams(paramsFromInventory(inv, required, size, randomSeed(), data.engine));
+    const p = encodeParams(paramsFromInventory(inv, required, size, randomSeed()));
     await goto(`/generate?p=${p}`, { noScroll: true });
   }
 
@@ -144,9 +143,14 @@
     required = required.includes(kind) ? required.filter((k) => k !== kind) : [...required, kind];
   }
 
-  /** Address of the suggestion on show. The first one needs no number. */
+  /**
+   * Address of the suggestion on show. It names the generator version, so a
+   * later version can say that it shows other courses. A link from an older
+   * version stays as it is. The first suggestion needs no number.
+   */
   function suggestionUrl(): URL {
     const url = new URL(window.location.href);
+    if (result && !result.requested_version) url.searchParams.set('p', result.params);
     if (chosen > 0) url.searchParams.set('s', String(chosen + 1));
     else url.searchParams.delete('s');
     return url;

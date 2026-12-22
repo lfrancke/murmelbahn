@@ -6,6 +6,6 @@ mod set;
 
 pub use bom::BillOfMaterials;
 pub use element::Element;
-pub use index::{CourseIndex, CourseMatch, InventoryReport};
+pub use index::CourseIndex;
 pub use inventory::Inventory;
 pub use set::{Set, SetRepo};

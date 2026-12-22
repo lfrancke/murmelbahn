@@ -5,19 +5,6 @@ export type Size = 'small' | 'medium' | 'large' | 'xl' | 'xxl';
 
 export const SIZES: Size[] = ['small', 'medium', 'large', 'xl', 'xxl'];
 
-/** Engine assumed when nothing says otherwise. The server's default wins, see `engineOf`. */
-export const DEFAULT_ENGINE = 6;
-
-/**
- * Engine a link is generated with: the one it names, v5 for a link from
- * before v6 (a version but no engine), otherwise the server's default.
- */
-export function engineOf(params: GenerateParams | null, fallback: number): number {
-  if (params?.engine !== undefined) return params.engine;
-  if (params?.v !== undefined) return 5;
-  return fallback;
-}
-
 /** Everything that decides a generated course; a permalink carries exactly this. */
 export interface GenerateParams {
   /** Generator version the link was made with. */
@@ -26,7 +13,7 @@ export interface GenerateParams {
   required: string[];
   seed?: number;
   size?: Size;
-  /** Generator engine, 5 or 6; absent means the server's default. */
+  /** Only in links from before generator version 9, which the server marks as older. */
   engine?: number;
 }
 
@@ -41,7 +28,6 @@ export interface Suggestion {
 
 export interface GenerateResult {
   version: number;
-  engine?: number;
   /** Set when the link was made with an older generator version. */
   requested_version?: number;
   code: string;
@@ -128,15 +114,13 @@ export function paramsFromInventory(
   inv: Inventory,
   required: string[],
   size: Size,
-  seed: number,
-  engine: number = DEFAULT_ENGINE
+  seed: number
 ): GenerateParams {
   return {
     inventory: { sets: { ...inv.sets }, corrections: { ...inv.corrections } },
     required: [...required].sort(),
     seed,
-    size,
-    engine
+    size
   };
 }
 

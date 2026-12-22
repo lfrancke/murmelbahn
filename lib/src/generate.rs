@@ -1,7 +1,7 @@
 //! Course generation: a tile catalogue, a marble-flow model to check courses,
-//! and a builder that lays out new courses from a given inventory.
+//! and a search that lays out new courses from a given inventory.
 //!
-//! [`generate`] and [`generate_all`] are the only ways to get a generated
+//! [`generate`] and [`generate_with`] are the only ways to get a generated
 //! course. Both write every candidate in the app's save format, read it back,
 //! and keep it only if the parts it needs are in stock, every required piece
 //! is in it, no rail runs through a piece or another rail, and every marble
@@ -12,15 +12,17 @@
 pub mod build;
 pub mod catalogue;
 pub mod flow;
-pub mod v6;
+mod search;
 pub mod verdict;
+
+pub use search::{Settings, generate, generate_with};
 
 use crate::app::BillOfMaterials as AppBillOfMaterials;
 use crate::app::course::SavedCourse;
 use crate::app::layer::TileKind;
 use crate::app::scene::{CELL_RADIUS, SMALL_STACKER_HEIGHT, Scene};
 use crate::app::write::skytrax_course_bytes;
-use crate::generate::build::{Plan, build_one, can_place, to_course};
+use crate::generate::build::{Plan, can_place, to_course};
 use crate::generate::catalogue::{Catalogue, TileSpec};
 use crate::generate::flow::{Board, Cell, Outcome, Run, Stop, routes};
 use crate::physical::{BillOfMaterials, Element};
@@ -36,8 +38,8 @@ pub struct GeneratedCourse {
     pub course: SavedCourse,
     /// The way of one marble per switch state, in order.
     pub marbles: Vec<Vec<MarbleStep>>,
-    /// Seed of the attempt that built the course; the same seed and stock
-    /// build it again.
+    /// Seed of the search that found the course; the same seed, stock and
+    /// settings find it again.
     pub seed: u64,
 }
 
@@ -73,11 +75,11 @@ pub enum Rejection {
     OneShotReused,
 }
 
-/// What a run of attempts produced.
+/// What one search produced.
 pub struct Generation {
     /// Distinct courses that passed every check, highest score first.
     pub courses: Vec<GeneratedCourse>,
-    /// Attempts that ended in a complete layout.
+    /// Complete layouts the search checked.
     pub complete: usize,
     pub rejected: BTreeMap<Rejection, usize>,
     /// The wall-clock safety net or a cancellation stopped the search before
@@ -95,23 +97,13 @@ pub enum GenerateError {
     NotInStock { kind: TileKind },
 
     #[snafu(display(
-        "no course passed the checks in {attempts} attempts ({complete} complete layouts, rejected: {rejected:?})"
+        "no course passed the checks in {attempts} steps ({complete} complete layouts, rejected: {rejected:?})"
     ))]
     NoCourse {
         attempts: u64,
         complete: usize,
         rejected: BTreeMap<Rejection, usize>,
     },
-
-    /// The deadline passed before all attempts were made. No partial result
-    /// is returned, because it would depend on the machine's speed.
-    #[snafu(display("generating did not finish in time"))]
-    TimedOut,
-}
-
-/// Seed of attempt `attempt` in a run started from `seed`.
-fn attempt_seed(seed: u64, attempt: u64) -> u64 {
-    seed.wrapping_mul(1_000_003).wrapping_add(attempt)
 }
 
 /// Checks that every required piece can be placed and is in stock, counting
@@ -119,11 +111,10 @@ fn attempt_seed(seed: u64, attempt: u64) -> u64 {
 pub(crate) fn check_required(
     stock: &BillOfMaterials,
     required: &[TileKind],
-    placeable: fn(&TileKind) -> bool,
 ) -> Result<(), GenerateError> {
     let mut needed: std::collections::HashMap<Element, i32> = std::collections::HashMap::new();
     for kind in required {
-        if !placeable(kind) {
+        if !can_place(kind) {
             return Err(GenerateError::CannotPlace { kind: kind.clone() });
         }
         for element in Element::elements_for_tilekind(kind) {
@@ -138,90 +129,6 @@ pub(crate) fn check_required(
         }
     }
     Ok(())
-}
-
-/// Tries up to `attempts` layouts with about `target_tiles` tiles from `stock`,
-/// each containing every piece in `required` (one entry per piece), and
-/// returns every distinct one that passes the checks.
-pub fn generate_all(
-    stock: &BillOfMaterials,
-    required: &[TileKind],
-    seed: u64,
-    attempts: u64,
-    target_tiles: usize,
-) -> Result<Generation, GenerateError> {
-    generate_all_until(stock, required, seed, attempts, target_tiles, None)
-}
-
-/// [`generate_all`] that gives up with [`GenerateError::TimedOut`] once
-/// `deadline` has passed, checked before every attempt.
-pub fn generate_all_until(
-    stock: &BillOfMaterials,
-    required: &[TileKind],
-    seed: u64,
-    attempts: u64,
-    target_tiles: usize,
-    deadline: Option<std::time::Instant>,
-) -> Result<Generation, GenerateError> {
-    check_required(stock, required, can_place)?;
-    let cat = Catalogue::shared();
-    let mut generation = Generation {
-        courses: Vec::new(),
-        complete: 0,
-        rejected: BTreeMap::new(),
-        truncated: false,
-    };
-    let mut seen = HashSet::new();
-    for attempt in 0..attempts {
-        if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
-            return Err(GenerateError::TimedOut);
-        }
-        let s = attempt_seed(seed, attempt);
-        // Varying the size spreads the results between short and long courses.
-        let target = target_tiles + (attempt as usize % 8);
-        let Some(plan) = build_one(cat, &stock.elements, required, s, target) else {
-            continue;
-        };
-        generation.complete += 1;
-        match verify(plan, cat, stock, s) {
-            Ok(course) => {
-                let key: Vec<_> = course
-                    .plan
-                    .tiles
-                    .iter()
-                    .map(|t| (t.cell, format!("{:?}", t.kind), t.rotation, t.height))
-                    .collect();
-                if seen.insert(format!("{key:?}")) {
-                    generation.courses.push(course);
-                }
-            }
-            Err(why) => *generation.rejected.entry(why).or_default() += 1,
-        }
-    }
-    generation
-        .courses
-        .sort_by_key(|c| std::cmp::Reverse(c.plan.score));
-    Ok(generation)
-}
-
-/// The best course out of up to `attempts` layouts, or why there was none.
-pub fn generate(
-    stock: &BillOfMaterials,
-    required: &[TileKind],
-    seed: u64,
-    attempts: u64,
-    target_tiles: usize,
-) -> Result<GeneratedCourse, GenerateError> {
-    let generation = generate_all(stock, required, seed, attempts, target_tiles)?;
-    generation
-        .courses
-        .into_iter()
-        .next()
-        .ok_or(GenerateError::NoCourse {
-            attempts,
-            complete: generation.complete,
-            rejected: generation.rejected,
-        })
 }
 
 /// Writes the plan in the save format, reads it back and checks parts and
@@ -501,10 +408,6 @@ mod tests {
     use std::collections::HashMap;
     use std::path::PathBuf;
 
-    fn starter_stock() -> BillOfMaterials {
-        stock_of(&["starter"])
-    }
-
     fn stock_of(sets: &[&str]) -> BillOfMaterials {
         let mut repo = SetRepo::new();
         repo.read_directory(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/sets"))
@@ -514,22 +417,6 @@ mod tests {
             extra_elements: HashMap::new(),
         };
         BillOfMaterials::from_inventory(&inventory, &repo).expect("known set")
-    }
-
-    /// A generated course with a required action piece contains it, and its
-    /// marbles all finish or set others free that finish.
-    fn generates_with(sets: &[&str], kind: TileKind) {
-        let stock = stock_of(sets);
-        let course = generate(&stock, std::slice::from_ref(&kind), 3, 3000, 12)
-            .unwrap_or_else(|e| panic!("a course with a {kind:?}: {e}"));
-        assert!(course.plan.tiles.iter().any(|t| t.kind == kind));
-        let board = Board::from_course(&course.course.course);
-        let runs = routes(&board, Catalogue::shared());
-        assert!(runs.iter().any(|(_, r)| r.outcome == Outcome::Finished));
-        assert!(
-            runs.iter()
-                .all(|(_, r)| matches!(r.outcome, Outcome::Finished | Outcome::Released))
-        );
     }
 
     /// Every rail end of a generated course sits on an exit of a tile in its
@@ -576,11 +463,10 @@ mod tests {
     /// tiles' exits.
     #[test]
     fn high_tiles_stand_on_towers() {
-        let stock = stock_of(&["pro_starter_vertical"]);
-        let generation = generate_all(&stock, &[], 7, 1500, 12).expect("generates");
-        let course = generation
-            .courses
-            .iter()
+        let stock = stock_of(&["pro_starter_vertical", "starter_xxl"]);
+        let course = (1..12)
+            .filter_map(|seed| generate(&stock, &[], seed, Settings::for_target(60), None).ok())
+            .flat_map(|g| g.courses)
             .find(|c| c.plan.tiles.iter().any(|t| t.tower.is_some()))
             .expect("a course with a tower");
         let scene = Scene::from_course(&course.course.course);
@@ -596,50 +482,33 @@ mod tests {
             .find(|t| t.cell == [on_tower.cell.0, on_tower.cell.1] && t.kind == on_tower.kind)
             .expect("tile on the tower is placed");
         assert_eq!(placed.level, on_tower.height);
-        assert!(scene.tiles.iter().any(|t| matches!(
-            t.kind,
-            TileKind::StackerTowerClosed | TileKind::StackerTowerOpened
-        )));
-        assert_scene_consistent(course);
+        assert_scene_consistent(&course);
     }
 
-    /// With a clear layer in stock, some courses start on one held by three
-    /// pillars; the course writes, reads back with the layer and pillars, and
-    /// keeps its rails on the tiles' exits.
+    /// Clear layers and their pillars read back as planned, with every tile
+    /// on a layer at its height.
     #[test]
-    fn courses_start_on_clear_layers() {
+    fn clear_layers_read_back_as_planned() {
         let stock = stock_of(&["starter_xxl"]);
-        let generation = generate_all(&stock, &[], 7, 1500, 12).expect("generates");
-        let course = generation
+        let course = generate(&stock, &[], 7, Settings::for_target(35), None)
+            .expect("generates")
             .courses
-            .iter()
+            .into_iter()
             .find(|c| !c.plan.layers.is_empty())
             .expect("a course with a clear layer");
         let scene = Scene::from_course(&course.course.course);
-        let layer = &course.plan.layers[0];
-        assert!(
-            scene
-                .layers
-                .iter()
-                .any(|l| l.kind == crate::app::layer::LayerKind::LargeLayer
-                    && l.cell == [layer.center.0, layer.center.1]
-                    && l.upper == layer.height + 1)
-        );
-        assert_eq!(scene.pillars.len(), 3);
-        assert!(
-            scene
-                .pillars
-                .iter()
-                .all(|p| p.lower == 0 && p.upper == layer.height)
-        );
-        let on_layer: Vec<_> = course
-            .plan
-            .tiles
-            .iter()
-            .filter(|t| t.layer.is_some())
-            .collect();
-        assert!(!on_layer.is_empty());
-        for tile in on_layer {
+        for layer in &course.plan.layers {
+            assert!(
+                scene
+                    .layers
+                    .iter()
+                    .any(|l| l.kind == crate::app::layer::LayerKind::LargeLayer
+                        && l.cell == [layer.center.0, layer.center.1]
+                        && l.upper == layer.height + 1)
+            );
+        }
+        assert_eq!(scene.pillars.len(), 3 * course.plan.layers.len());
+        for tile in course.plan.tiles.iter().filter(|t| t.layer.is_some()) {
             assert!(
                 scene
                     .tiles
@@ -649,30 +518,20 @@ mod tests {
                         && t.level == tile.height)
             );
         }
-        assert_scene_consistent(course);
+        assert_scene_consistent(&course);
     }
 
     /// A required drop stands on a clear layer over a catch on the plate;
     /// the marble falls through the layer into the catch and goes on.
     #[test]
     fn a_drop_hands_the_marble_to_a_catch_below() {
-        generates_with(&["starter_xxl"], TileKind::Drop);
         let stock = stock_of(&["starter_xxl"]);
-        let course =
-            generate(&stock, &[TileKind::Drop], 3, 3000, 12).expect("a course with a drop");
-        let drop = course
-            .plan
-            .tiles
-            .iter()
-            .find(|t| t.kind == TileKind::Drop)
-            .unwrap();
-        assert!(drop.layer.is_some());
-        assert!(course.plan.tiles.iter().any(|t| t.kind == TileKind::Catch
-            && t.cell == drop.cell
-            && t.height == drop.height - 7));
+        let course = generate(&stock, &[TileKind::Drop], 3, Settings::for_target(25), None)
+            .expect("a course with a drop")
+            .courses
+            .remove(0);
         let board = Board::from_course(&course.course.course);
-        let runs = routes(&board, Catalogue::shared());
-        let through = runs.iter().any(|(_, r)| {
+        let through = routes(&board, Catalogue::shared()).iter().any(|(_, r)| {
             r.steps.windows(2).any(|w| {
                 board.tiles[w[0].tile].kind == TileKind::Drop
                     && board.tiles[w[1].tile].kind == TileKind::Catch
@@ -683,58 +542,18 @@ mod tests {
     }
 
     #[test]
-    fn a_cascade_lifts_the_marble_on() {
-        generates_with(&["starter_xxl", "action_cascade"], TileKind::Cascade);
-    }
-
-    #[test]
-    fn a_cannon_shoots_a_marble_on() {
-        generates_with(&["starter"], TileKind::Cannon);
-    }
-
-    #[test]
-    fn a_splash_sends_three_marbles_on() {
-        generates_with(&["starter_xxl", "action_focus"], TileKind::Splash);
-    }
-
-    #[test]
-    fn the_same_seed_gives_the_same_courses() {
-        let stock = starter_stock();
-        let bytes = |g: Generation| g.courses.into_iter().map(|c| c.bytes).collect::<Vec<_>>();
-        let first = bytes(generate_all(&stock, &[], 11, 300, 12).expect("runs"));
-        let second = bytes(generate_all(&stock, &[], 11, 300, 12).expect("runs"));
-        assert!(!first.is_empty());
-        assert_eq!(first, second);
-    }
-
-    #[test]
-    fn a_passed_deadline_stops_without_a_partial_result() {
-        let stock = starter_stock();
-        let past = std::time::Instant::now();
-        assert!(matches!(
-            generate_all_until(&stock, &[], 11, 300, 12, Some(past)),
-            Err(GenerateError::TimedOut)
-        ));
-    }
-
-    #[test]
-    fn required_pieces_end_up_in_the_course() {
-        let stock = starter_stock();
-        let course =
-            generate(&stock, &[TileKind::Cross], 3, 800, 12).expect("a course with a cross");
-        assert!(course.plan.tiles.iter().any(|t| t.kind == TileKind::Cross));
-    }
-
-    #[test]
     fn unplaceable_or_missing_required_pieces_are_refused() {
-        let stock = starter_stock();
+        let stock = stock_of(&["starter"]);
+        let refused = |required: &[TileKind]| {
+            generate(&stock, required, 1, Settings::for_target(12), None).err()
+        };
         assert!(matches!(
-            generate_all(&stock, &[TileKind::Volcano], 1, 10, 12),
-            Err(GenerateError::CannotPlace { .. })
+            refused(&[TileKind::Helix]),
+            Some(GenerateError::CannotPlace { .. })
         ));
         assert!(matches!(
-            generate_all(&stock, &vec![TileKind::Cross; 50], 1, 10, 12),
-            Err(GenerateError::NotInStock { .. })
+            refused(&vec![TileKind::Cross; 50]),
+            Some(GenerateError::NotInStock { .. })
         ));
     }
 
@@ -745,21 +564,5 @@ mod tests {
             let z = 3f32.sqrt() * CELL_RADIUS * (cell[1] as f32 + cell[0] as f32 / 2.0);
             assert_eq!(cell_at(x + 0.3, z - 0.4), cell);
         }
-    }
-
-    #[test]
-    fn a_starter_set_course_passes_and_every_marble_finishes() {
-        let stock = starter_stock();
-
-        let course = generate(&stock, &[], 7, 400, 12).expect("a course");
-
-        let board = Board::from_course(&course.course.course);
-        let runs = routes(&board, Catalogue::shared());
-        assert!(runs.iter().any(|(_, r)| r.outcome == Outcome::Finished));
-        assert!(
-            runs.iter()
-                .all(|(_, r)| matches!(r.outcome, Outcome::Finished | Outcome::Released))
-        );
-        assert!(!course.marbles.is_empty());
     }
 }

@@ -1,6 +1,6 @@
-//! Lays out new courses from an inventory: a starter high up, then tiles and
-//! straight rails that keep descending until every marble path ends in a
-//! finish. Each candidate is checked with the flow model before it counts.
+//! Lays out courses from an inventory: a [`Builder`] that puts tiles, rails and
+//! clear layers on the plates and reserves their parts, and the step from its
+//! layout to a course the app can store.
 
 use std::collections::{HashMap, HashSet};
 
@@ -112,10 +112,6 @@ pub(crate) const PATH_TILES: [TileKind; 17] = [
     TileKind::MultiJunction,
 ];
 
-pub(crate) const FINISH_TILES: [TileKind; 2] = [TileKind::GoalBasin, TileKind::GoalRail];
-
-pub(crate) const START_TILES: [TileKind; 2] = [TileKind::Starter, TileKind::DomeStarter];
-
 /// Action pieces the builder places with their own rules: the cascade lifts
 /// the marble, the cannon shoots a waiting marble on, the splash releases
 /// three marbles. See [`Builder::place_action`].
@@ -126,11 +122,10 @@ pub(crate) const ACTION_TILES: [TileKind; 4] = [
     TileKind::Drop,
 ];
 
-/// Pieces only generator v6 lays between start and finish, besides
-/// [`PATH_TILES`]: pieces a marble rolls through with both ends at groove
+/// More pieces laid between start and finish, besides [`PATH_TILES`]: pieces a marble rolls through with both ends at groove
 /// height. A jumper entered at local 3 launches the first marble up to 2.8
 /// into the next piece, which the flow check accepts or refuses.
-pub(crate) const V6_PATH_TILES: [TileKind; 10] = [
+pub(crate) const EXTRA_PATH_TILES: [TileKind; 10] = [
     TileKind::Hammer,
     TileKind::Loop,
     TileKind::Jumper,
@@ -143,25 +138,25 @@ pub(crate) const V6_PATH_TILES: [TileKind; 10] = [
     TileKind::ColorSwapPreloaded,
 ];
 
-/// Finishes generator v6 may close an open end with. The finish arena takes
+/// Finishes an open end may close with. The finish arena takes
 /// the marble through local side 3.
-pub(crate) const V6_FINISH_TILES: [TileKind; 3] = [
+pub(crate) const FINISH_TILES: [TileKind; 3] = [
     TileKind::GoalBasin,
     TileKind::GoalRail,
     TileKind::FinishArena,
 ];
 
-/// Starts generator v6 may use, besides [`START_TILES`]. A spinner lets one
+/// Starts a course may have. A spinner lets one
 /// marble out of every gate with something attached, like a starter.
-pub(crate) const V6_START_TILES: [TileKind; 3] =
+pub(crate) const START_TILES: [TileKind; 3] =
     [TileKind::Starter, TileKind::DomeStarter, TileKind::Spinner];
 
-/// Action pieces only generator v6 places, besides [`ACTION_TILES`]: the
+/// More action pieces, besides [`ACTION_TILES`]: the
 /// lever and the elevator lift the marble, the funnel (`Spiral`) drops it
 /// through a clear layer into a catch like a drop, the volcano lets three
 /// marbles out, the transfer hands the marble on a little lower, and the
 /// screws, the tip tube and the queue take it in above groove height.
-pub(crate) const V6_ACTION_TILES: [TileKind; 32] = [
+pub(crate) const EXTRA_ACTION_TILES: [TileKind; 32] = [
     TileKind::Lever,
     TileKind::Elevator,
     TileKind::Spiral,
@@ -233,65 +228,26 @@ const CASCADE_LIFT: i32 = 9;
 /// catches marbles in (2.2 to 4.4).
 const SPLASH_DROP: i32 = 8;
 
-/// Whether the builder knows where to put `kind`, so it can be required.
+/// Whether the generator knows where to put `kind`, so it can be required.
 pub fn can_place(kind: &TileKind) -> bool {
-    PATH_TILES.contains(kind)
-        || FINISH_TILES.contains(kind)
-        || START_TILES.contains(kind)
-        || ACTION_TILES.contains(kind)
+    placeable_kinds().contains(kind)
 }
 
-/// Whether generator v6 knows where to put `kind`, so it can be required.
-pub fn can_place_v6(kind: &TileKind) -> bool {
-    can_place(kind)
-        || V6_PATH_TILES.contains(kind)
-        || V6_ACTION_TILES.contains(kind)
-        || V6_START_TILES.contains(kind)
-        || V6_FINISH_TILES.contains(kind)
-        || *kind == TileKind::Catch
-}
-
-/// Every kind generator v6 can place, so callers can offer them as required.
-pub fn placeable_kinds_v6() -> Vec<TileKind> {
-    let mut kinds = placeable_kinds();
-    kinds.extend(V6_PATH_TILES.iter().chain(V6_ACTION_TILES.iter()).cloned());
-    kinds.extend(
-        V6_FINISH_TILES
-            .iter()
-            .filter(|k| !FINISH_TILES.contains(k))
-            .cloned(),
-    );
-    // A catch goes in under a drop, a funnel, after a catapult's throw or a
-    // trampoline's bounce.
-    if !kinds.contains(&TileKind::Catch) {
-        kinds.push(TileKind::Catch);
-    }
-    kinds.extend(
-        V6_START_TILES
-            .iter()
-            .filter(|k| !START_TILES.contains(k))
-            .cloned(),
-    );
-    kinds
-}
-
-/// Every kind the builder can place, so callers can offer them as required.
+/// Every kind the generator can place, so callers can offer them as required.
+/// A catch goes in under a drop, a funnel, after a catapult's throw or a
+/// trampoline's bounce.
 pub fn placeable_kinds() -> Vec<TileKind> {
     PATH_TILES
         .iter()
-        .chain(ACTION_TILES.iter())
-        .chain(FINISH_TILES.iter())
-        .chain(START_TILES.iter())
+        .chain(&ACTION_TILES)
+        .chain(&FINISH_TILES)
+        .chain(&START_TILES)
+        .chain(&EXTRA_PATH_TILES)
+        .chain(&EXTRA_ACTION_TILES)
+        .chain([&TileKind::Catch])
         .cloned()
         .collect()
 }
-
-/// Highest stack the builder starts a course on, in small stackers.
-const MAX_START_HEIGHT: i32 = 24;
-
-/// Tiles in a row at the same height before the builder forces a drop, so the
-/// marble keeps some speed.
-const MAX_LEVEL_RUN: u32 = 2;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct PlannedTile {
@@ -357,10 +313,6 @@ const LARGE_LAYER_PILLARS: [[Cell; 3]; 2] =
 /// a clear layer above it, the gap builders leave in saved courses (about one
 /// course in twenty goes lower).
 pub(crate) const UNDER_GAP: i32 = 4;
-
-/// Lowest and highest lower edge of a generated clear layer, in small
-/// stackers.
-const LAYER_HEIGHTS: (i32, i32) = (6, 12);
 
 /// A large clear layer on three pillars, each standing on the plates or on
 /// a lower clear layer.
@@ -475,7 +427,6 @@ pub(crate) struct Builder<'a> {
     /// Cells covered by a clear layer: the layer and the height tiles stand
     /// on there. Nothing stands under a layer.
     pub layer_cells: HashMap<Cell, (usize, i32)>,
-    pub target_tiles: usize,
     /// Required pieces not placed yet, one entry per piece.
     pub required: Vec<TileKind>,
     /// Tile a marble entered in the last action placement (the drop of a
@@ -483,10 +434,6 @@ pub(crate) struct Builder<'a> {
     pub entered_tile: usize,
     /// World side the next path tile placed must have among its exits.
     pub want_exit: Option<u8>,
-    /// Lets tiles and rails go on the plates under clear layers, see
-    /// [`Builder::under_slot`]. Off, the builder places exactly as it always
-    /// has, which v5's reproducible courses depend on.
-    pub under: bool,
     /// Plate cells under a clear layer holding a tile or a rail.
     pub taken_under: HashSet<Cell>,
     /// Cells a rail crosses under a clear layer: nothing goes on the layer
@@ -502,11 +449,6 @@ pub(crate) struct Builder<'a> {
 }
 
 impl Builder<'_> {
-    /// Puts required kinds first, keeping the shuffled order otherwise.
-    fn required_first(&self, pool: &mut [TileKind]) {
-        pool.sort_by_key(|k| !self.required.contains(k));
-    }
-
     pub(crate) fn placed(&mut self, kind: &TileKind) {
         if let Some(i) = self.required.iter().position(|k| k == kind) {
             self.required.remove(i);
@@ -595,11 +537,10 @@ impl Builder<'_> {
     }
 
     /// Whether a tile `height` small stackers up in `cell` goes on the plate
-    /// under the clear layer there: with [`Builder::under`] on, at least
+    /// under the clear layer there: at least
     /// [`UNDER_GAP`] below the layer's lower edge and not on a pillar's cell.
     pub(crate) fn under_slot(&self, cell: Cell, height: i32) -> bool {
-        self.under
-            && self.board.contains_key(&cell)
+        self.board.contains_key(&cell)
             && !self.pillar_cells.contains(&cell)
             && height >= self.under_floor(cell)
             && self
@@ -611,9 +552,6 @@ impl Builder<'_> {
 
     /// Whether a tile `height` small stackers up fits into `cell`.
     pub(crate) fn free_at(&self, cell: Cell, height: i32) -> bool {
-        if !self.under {
-            return self.free(cell);
-        }
         if self.under_slot(cell, height) {
             return !self.taken_under.contains(&cell);
         }
@@ -663,67 +601,10 @@ impl Builder<'_> {
     /// Whether `cell` still has room for a tile at some height.
     pub(crate) fn roomy(&self, cell: Cell) -> bool {
         self.free(cell)
-            || (self.under
-                && self.board.contains_key(&cell)
+            || (self.board.contains_key(&cell)
                 && self.layer_cells.contains_key(&cell)
                 && !self.pillar_cells.contains(&cell)
                 && !self.taken_under.contains(&cell))
-    }
-
-    /// Puts a large clear layer on three pillars over the plates, if the
-    /// stock has one and it fits over free cells. Tiles in its cells stand on
-    /// it from then on.
-    pub(crate) fn add_layer(&mut self) {
-        let stackers = self.stock.get(&Element::Stacker).copied().unwrap_or(0) * 2;
-        let (low, high) = LAYER_HEIGHTS;
-        let height = low + self.rng.below((high - low + 1) as usize) as i32;
-        // Three pillars of `height` small stackers each, and some left for
-        // the tiles.
-        if stackers < 3 * height + 2 * TOWER_HEIGHT
-            || self
-                .stock
-                .get(&Element::LargeClearLayer)
-                .copied()
-                .unwrap_or(0)
-                < 1
-        {
-            return;
-        }
-        let mut centres: Vec<Cell> = self.board.keys().copied().collect();
-        centres.sort_unstable();
-        self.rng.shuffle(&mut centres);
-        let pillars = LARGE_LAYER_PILLARS[self.rng.below(2)];
-        let Some(center) = centres.into_iter().find(|c| {
-            LARGE_LAYER_CELLS
-                .iter()
-                .all(|o| self.free((c.0 + o.0, c.1 + o.1)))
-        }) else {
-            return;
-        };
-        // Each pillar with an odd height needs one small stacker.
-        let smalls = self.stock.get(&Element::StackerSmall).copied().unwrap_or(0);
-        if smalls < 3 * (height % 2) {
-            return;
-        }
-        // The stock was checked above, so all three takes succeed.
-        let taken = self.take(&Element::LargeClearLayer, 1)
-            && self.take(&Element::Stacker, 3 * (height / 2))
-            && self.take(&Element::StackerSmall, 3 * (height % 2));
-        debug_assert!(taken, "stock was checked above");
-        let index = self.layers.len();
-        for o in LARGE_LAYER_CELLS {
-            self.layer_cells
-                .insert((center.0 + o.0, center.1 + o.1), (index, height + 1));
-        }
-        self.layers.push(PlannedLayer {
-            center,
-            height,
-            pillars: pillars
-                .iter()
-                .map(|o| (center.0 + o.0, center.1 + o.1))
-                .collect(),
-            pillar_on: vec![None; 3],
-        });
     }
 
     /// Puts a large clear layer with its lower edge `height` small stackers
@@ -760,9 +641,7 @@ impl Builder<'_> {
             .iter()
             .map(|o| (center.0 + o.0, center.1 + o.1))
             .collect();
-        if self.under {
-            self.pillar_cells.extend(pillars.iter().copied());
-        }
+        self.pillar_cells.extend(pillars.iter().copied());
         self.layers.push(PlannedLayer {
             center,
             height,
@@ -789,7 +668,7 @@ impl Builder<'_> {
     /// it, the others on free plate cells. Tiles on `lower` can then stand
     /// under it like tiles on the plate under a terrace, see
     /// [`Builder::under_slot`]. Refused when the pillars need more than
-    /// `max_units` small stackers. Needs [`Builder::under`].
+    /// `max_units` small stackers.
     pub(crate) fn add_layer_on(
         &mut self,
         lower: usize,
@@ -800,7 +679,7 @@ impl Builder<'_> {
     ) -> bool {
         let lower_top = self.layers[lower].height + 1;
         // Room for a tile and its gap between the two layers.
-        if !self.under || height < lower_top + UNDER_GAP + 2 {
+        if height < lower_top + UNDER_GAP + 2 {
             return false;
         }
         let cells: Vec<Cell> = LARGE_LAYER_CELLS
@@ -925,9 +804,7 @@ impl Builder<'_> {
         for t in &mut self.tiles {
             t.layer = t.layer.and_then(|l| remap.get(&l).copied());
         }
-        if self.under {
-            self.pillar_cells = self.layers.iter().flat_map(|l| l.pillars.clone()).collect();
-        }
+        self.pillar_cells = self.layers.iter().flat_map(|l| l.pillars.clone()).collect();
     }
 
     pub(crate) fn free(&self, cell: Cell) -> bool {
@@ -1097,7 +974,7 @@ impl Builder<'_> {
             // lifted marble back down, and a layer over the flip would stop
             // its arm.
             TileKind::Flip => {
-                if through_rail || !self.under || self.layer_cells.contains_key(&cell) {
+                if through_rail || self.layer_cells.contains_key(&cell) {
                     return None;
                 }
                 let rotation = (0..6).find(|r| local_side(entry, *r) == 0)?;
@@ -1538,7 +1415,7 @@ impl Builder<'_> {
             return None;
         }
         let catch_height = height - DROP_TO_CATCH;
-        if catch_height < 0 || (self.under && self.taken_under.contains(&cell)) {
+        if catch_height < 0 || self.taken_under.contains(&cell) {
             return None;
         }
         // A drop takes the marble in through local side 0, a funnel through
@@ -1557,12 +1434,7 @@ impl Builder<'_> {
             let side = world_side(0, *r);
             let (dx, dy) = SIDE_OFFSETS[side as usize];
             let next = (cell.0 + dx, cell.1 + dy);
-            side != entry
-                && if self.under {
-                    self.free_at(next, catch_height)
-                } else {
-                    self.free(next) && self.layer_of(next).is_none()
-                }
+            side != entry && self.free_at(next, catch_height)
         })?;
         if !self.take_tile(kind, 0, None) {
             return None;
@@ -1574,9 +1446,7 @@ impl Builder<'_> {
             return None;
         }
         self.taken.insert(cell);
-        if self.under {
-            self.taken_under.insert(cell);
-        }
+        self.taken_under.insert(cell);
         self.tiles.push(PlannedTile {
             cell,
             kind: kind.clone(),
@@ -1652,37 +1522,14 @@ impl Builder<'_> {
         let between: Vec<Cell> = (1..steps)
             .map(|i| (open.cell.0 + dx * i, open.cell.1 + dy * i))
             .collect();
-        let mut below = Vec::new();
-        if self.under {
-            if !self.free_at(target, open.height - drop) || !self.rail_fits(open, &between) {
-                return None;
-            }
-            below = between
-                .iter()
-                .copied()
-                .filter(|c| self.layer_cells.contains_key(c) && !self.on_top(open))
-                .collect();
-        } else {
-            if !self.free(target)
-                || between
-                    .iter()
-                    .any(|c| self.taken.contains(c) || !self.board.contains_key(c))
-            {
-                return None;
-            }
-            // A rail may only cross a clear layer between two tiles on it;
-            // anything else would cut through the layer.
-            let on_layer = |c: &Cell| self.layer_of(*c);
-            if between.iter().any(|c| on_layer(c).is_some())
-                && !(on_layer(&open.cell).is_some()
-                    && between
-                        .iter()
-                        .chain([&target])
-                        .all(|c| on_layer(c) == on_layer(&open.cell)))
-            {
-                return None;
-            }
+        if !self.free_at(target, open.height - drop) || !self.rail_fits(open, &between) {
+            return None;
         }
+        let below = between
+            .iter()
+            .copied()
+            .filter(|c| self.layer_cells.contains_key(c) && !self.on_top(open))
+            .collect();
         let rail = if length == 0 {
             None
         } else {
@@ -1767,7 +1614,7 @@ impl Builder<'_> {
                 });
             }
         };
-        if ACTION_TILES.contains(kind) || V6_ACTION_TILES.contains(kind) {
+        if ACTION_TILES.contains(kind) || EXTRA_ACTION_TILES.contains(kind) {
             let placed = if *kind == TileKind::Splash && (rail.is_some() || drop != 0) {
                 None
             } else {
@@ -1808,62 +1655,6 @@ impl Builder<'_> {
             }
         }
     }
-
-    fn try_extend(&mut self, open: &Open) -> Option<Vec<Open>> {
-        // Required pieces keep the course going until they are placed, unless
-        // only finishes are left to place.
-        let only_finishes_left = self.required.iter().all(|k| FINISH_TILES.contains(k));
-        let finishing =
-            (self.tiles.len() >= self.target_tiles && only_finishes_left) || open.height <= 2;
-        let mut options: Vec<(usize, i32)> = Vec::new();
-        for drop in 0..=2.min(open.height) {
-            if drop > 0 || open.level_run < MAX_LEVEL_RUN {
-                options.push((0, drop));
-            }
-        }
-        if !open.adjacent_only {
-            for length in 1..=3 {
-                for drop in 1..=open.height {
-                    options.push((length, drop));
-                }
-            }
-        }
-        self.rng.shuffle(&mut options);
-        options.sort_by_key(|(length, _)| if open.height > 6 { *length == 0 } else { false });
-        // A splash only takes a marble from a direct neighbour, so a required
-        // one gets the neighbour options first.
-        if self.required.contains(&TileKind::Splash) && open.height >= SPLASH_DROP {
-            options.sort_by_key(|(length, _)| *length != 0);
-        }
-
-        for (length, drop) in options {
-            let Some(reach) = self.reach(open, length, drop) else {
-                continue;
-            };
-            let mut pool = if finishing {
-                self.available(&FINISH_TILES)
-            } else {
-                let mut pool = self.available(&PATH_TILES);
-                // Action pieces join the pool now and then, so courses stay
-                // mostly track with an occasional mechanism.
-                if self.rng.below(3) == 0 || ACTION_TILES.iter().any(|k| self.required.contains(k))
-                {
-                    pool.extend(self.available(&ACTION_TILES));
-                }
-                pool
-            };
-            self.rng.shuffle(&mut pool);
-            self.required_first(&mut pool);
-            for kind in pool {
-                match self.put_on(open, &reach, &kind) {
-                    Ok(opens) => return Some(opens),
-                    Err(Refusal::NoRail) => break,
-                    Err(Refusal::Piece) => {}
-                }
-            }
-        }
-        None
-    }
 }
 
 fn rail_element(length: StraightRailLength) -> Element {
@@ -1881,7 +1672,6 @@ pub(crate) fn new_builder<'a>(
     stock: &HashMap<Element, i32>,
     required: &[TileKind],
     seed: u64,
-    target_tiles: usize,
     positions: &[Cell],
 ) -> Option<Builder<'a>> {
     let mut b = Builder {
@@ -1896,11 +1686,9 @@ pub(crate) fn new_builder<'a>(
         plates: Vec::new(),
         layers: Vec::new(),
         layer_cells: HashMap::new(),
-        target_tiles,
         required: required.to_vec(),
         entered_tile: 0,
         want_exit: None,
-        under: false,
         taken_under: HashSet::new(),
         rail_under: HashSet::new(),
         pillar_cells: HashSet::new(),
@@ -1935,92 +1723,6 @@ pub(crate) fn new_builder<'a>(
         }
     }
     Some(b)
-}
-
-/// Builds one course from `stock`, trying to place every kind in `required`
-/// (one entry per piece), or `None` if this attempt ran into a dead end.
-pub(crate) fn build_one(
-    cat: &Catalogue,
-    stock: &HashMap<Element, i32>,
-    required: &[TileKind],
-    seed: u64,
-    target_tiles: usize,
-) -> Option<Plan> {
-    let mut b = new_builder(cat, stock, required, seed, target_tiles, &PLATE_POSITIONS)?;
-    // Every other course with a clear layer in stock gets one, and starts on
-    // it.
-    if b.rng.below(2) == 0 {
-        b.add_layer();
-    }
-    let stackers = b.stock.get(&Element::Stacker).copied().unwrap_or(0) * 2;
-    // A tower lets the start sit higher than the stackers alone allow.
-    let tower_bonus = if b.tower_for(TOWER_HEIGHT).is_some() {
-        TOWER_HEIGHT
-    } else {
-        0
-    };
-    let start_height = (6 + b.rng.below((MAX_START_HEIGHT + tower_bonus) as usize - 5) as i32)
-        .min(stackers / 2 + tower_bonus);
-    // Sorted, so the same seed picks the same cell whatever the map's order.
-    let mut cells: Vec<Cell> = match b.layers.first() {
-        Some(_) => b.layer_cells.keys().copied().collect(),
-        None => b.board.keys().copied().collect(),
-    };
-    cells.sort_unstable();
-    let start_cell = cells[b.rng.below(cells.len())];
-    // On a layer the start stands on it; the layer already gives the
-    // height, so only a short stack goes on top.
-    let start_height = if b.layers.is_empty() {
-        start_height
-    } else {
-        b.surface(start_cell) + b.rng.below(7) as i32
-    };
-    let mut starters = b.available(&START_TILES);
-    let pick = b
-        .rng
-        .below(starters.len())
-        .min(starters.len().saturating_sub(1));
-    starters.rotate_left(pick);
-    b.required_first(&mut starters);
-    let starter = starters.first()?.clone();
-    let spec = cat.get(&starter)?;
-    let start = spec.next(Port::Outside, 0);
-    let Port::Side(local_out) = start[b.rng.below(start.len())].to else {
-        return None;
-    };
-    let rotation = b.rng.below(6) as i32;
-    let start_stack = start_height - b.surface(start_cell);
-    let tower = b.tower_for(start_stack);
-    if !b.take_tile(&starter, start_stack, tower.as_ref()) {
-        return None;
-    }
-    b.taken.insert(start_cell);
-    b.placed(&starter);
-    b.tiles.push(PlannedTile {
-        cell: start_cell,
-        kind: starter,
-        rotation,
-        height: start_height,
-        tower,
-        layer: b.layer_of(start_cell),
-    });
-
-    let mut open = vec![Open {
-        tile: 0,
-        cell: start_cell,
-        side: world_side(local_out, rotation),
-        height: start_height,
-        level_run: 0,
-        adjacent_only: false,
-    }];
-    while let Some(o) = open.pop() {
-        if b.tiles.len() > 80 {
-            return None;
-        }
-        open.extend(b.try_extend(&o)?);
-    }
-
-    Some(into_plan(b))
 }
 
 /// The builder's layout as a plan, scored.

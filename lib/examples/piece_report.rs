@@ -11,7 +11,7 @@
 
 use murmelbahn_lib::app::course::SavedCourse;
 use murmelbahn_lib::app::layer::TileKind;
-use murmelbahn_lib::generate::build::{can_place, can_place_v6};
+use murmelbahn_lib::generate::build::can_place;
 use murmelbahn_lib::generate::catalogue::{Catalogue, Port};
 use murmelbahn_lib::generate::flow::{Board, routes};
 use murmelbahn_lib::generate::verdict::{Blame, verdict};
@@ -24,7 +24,7 @@ use std::fmt::Write as _;
 const LAYER_RS: &str = include_str!("../src/app/layer.rs");
 const FLOW_RS: &str = include_str!("../src/generate/flow.rs");
 const VERDICT_RS: &str = include_str!("../src/generate/verdict.rs");
-const MOTIFS_RS: &str = include_str!("../src/generate/v6/motifs.rs");
+const MOTIFS_RS: &str = include_str!("../src/generate/search/motifs.rs");
 const TILES: &str = include_str!("../../data/tiles.json");
 const PATHS: &str = include_str!("../../data/tile_flow.json");
 const CATCHES: &str = include_str!("../../data/tile_catches.json");
@@ -99,8 +99,7 @@ struct Piece {
     blocks_not_modelled: usize,
     model_stops: usize,
     in_sets: Vec<String>,
-    generator_v5: bool,
-    generator_v6: bool,
+    generator: bool,
     motifs: Vec<String>,
     questions: Vec<String>,
 }
@@ -640,8 +639,7 @@ fn main() {
             blocks_not_modelled: blocks,
             model_stops: model_stops.get(&kind).copied().unwrap_or(0),
             in_sets,
-            generator_v5: can_place(&kind),
-            generator_v6: can_place_v6(&kind),
+            generator: can_place(&kind),
             motifs: motifs_with(&name),
             questions,
             kind: name,
@@ -690,10 +688,10 @@ fn render_markdown(pieces: &[Piece]) -> String {
             .collect::<Vec<_>>()
             .join(" · ")
     );
-    md.push_str("## Gaps for the generator\n\nIn at least one set, but generator v6 cannot place it, most used in the corpus first:\n\n");
+    md.push_str("## Gaps for the generator\n\nIn at least one set, but the generator cannot place it, most used in the corpus first:\n\n");
     let mut gaps: Vec<&Piece> = pieces
         .iter()
-        .filter(|p| !p.in_sets.is_empty() && !p.generator_v6 && p.status != "n/a")
+        .filter(|p| !p.in_sets.is_empty() && !p.generator && p.status != "n/a")
         .collect();
     gaps.sort_by_key(|p| std::cmp::Reverse(p.corpus_courses));
     for p in &gaps {
@@ -718,19 +716,18 @@ fn render_markdown(pieces: &[Piece]) -> String {
             p.kind, p.corpus_courses, p.blocks_not_modelled
         );
     }
-    md.push_str("\n## All pieces\n\n| Kind | Name | Status | Corpus courses | Blocks | Sets | v5 | v6 |\n|---|---|---|---|---|---|---|---|\n");
+    md.push_str("\n## All pieces\n\n| Kind | Name | Status | Corpus courses | Blocks | Sets | Generator |\n|---|---|---|---|---|---|---|\n");
     for p in pieces {
         let _ = writeln!(
             md,
-            "| {} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {} | {} | {} | {} | {} | {} | {} |",
             p.kind,
             p.name_de.as_deref().or(p.name_en.as_deref()).unwrap_or(""),
             p.status,
             p.corpus_courses,
             p.blocks_not_modelled,
             p.in_sets.len(),
-            yes(p.generator_v5),
-            yes(p.generator_v6)
+            yes(p.generator)
         );
     }
     md.push_str("\n## Per piece\n");
@@ -777,9 +774,8 @@ fn render_markdown(pieces: &[Piece]) -> String {
         );
         let _ = writeln!(
             md,
-            "- Generator: v5 {}, v6 {}{}",
-            if p.generator_v5 { "yes" } else { "no" },
-            if p.generator_v6 { "yes" } else { "no" },
+            "- Generator: {}{}",
+            if p.generator { "yes" } else { "no" },
             if p.motifs.is_empty() {
                 String::new()
             } else {

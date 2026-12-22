@@ -1,4 +1,3 @@
-import { DEFAULT_ENGINE } from './generator';
 import { env } from '$env/dynamic/private';
 import type { SceneResponse } from '$lib/scene/types';
 import type { CourseIndex } from '$lib/inventory';
@@ -95,12 +94,9 @@ export interface PlaceablePiece {
   parts: string[];
 }
 
-export async function fetchPlaceable(
-  fetcher: typeof fetch,
-  engine: number = DEFAULT_ENGINE
-): Promise<PlaceablePiece[]> {
+export async function fetchPlaceable(fetcher: typeof fetch): Promise<PlaceablePiece[]> {
   const list = await getJson<{ kind: string; parts?: string[] }[]>(
-    `/api/generate/placeable?engine=${engine}`,
+    '/api/generate/placeable',
     fetcher
   );
   return (list ?? []).map((p) => ({ kind: p.kind, parts: p.parts ?? [] }));

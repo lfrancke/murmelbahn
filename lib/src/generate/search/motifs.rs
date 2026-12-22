@@ -1,4 +1,4 @@
-//! Motifs: short runs of pieces the v6 search lays as one move, so a course
+//! Motifs: short runs of pieces the search lays as one move, so a course
 //! gets the arcs, S-bends and straights human builders use instead of one
 //! random curve after another.
 //!
@@ -227,8 +227,7 @@ mod tests {
         for cell in [(2, 2), (3, 1), (8, -2), (1, 6)] {
             for rotation in 0..6 {
                 for height in [4, 6, 9] {
-                    let Some(mut b) = new_builder(cat, &stock.elements, &[], 1, 20, &positions)
-                    else {
+                    let Some(mut b) = new_builder(cat, &stock.elements, &[], 1, &positions) else {
                         continue;
                     };
                     let spec = cat.get(&TileKind::Starter).expect("starter");
