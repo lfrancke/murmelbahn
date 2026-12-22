@@ -4,6 +4,7 @@
   import { page } from '$app/state';
   import CourseView from '$lib/components/CourseView.svelte';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
+  import BuildMode from '$lib/components/BuildMode.svelte';
   import BuildSteps from '$lib/components/BuildSteps.svelte';
   import CanIBuild from '$lib/components/CanIBuild.svelte';
   import { t } from '$lib/i18n/messages';
@@ -57,14 +58,17 @@
       {/if}
     </dl>
     <div class="actions">
+      {#if data.scene}
+        <BuildMode data={data.scene} course={data.code} title={data.title} primary />
+        <noscript><a class="pill" href="#build">{m.course.buildIt}</a></noscript>
+      {/if}
       <a
-        class="pill primary"
+        class="pill"
         href={`https://gravitrax.link.ravensburger.com/code/${data.code}`}
         rel="noopener"
       >
         {m.course.openApp}
       </a>
-      <a class="pill" href="#build">{m.course.buildIt}</a>
       <a class="pill" href="#parts">{m.course.parts}</a>
       {#if data.scene}
         <a class="pill" href={localPath(`/course/${data.code}/print`, page.data.lang)}>

@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { SceneResponse } from '$lib/scene/types';
   import type { CourseView } from '$lib/scene/render';
   import { buildSteps } from '$lib/scene/steps';
+  import { buildMode } from '$lib/build-mode.svelte';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
@@ -39,6 +40,14 @@
   onMount(() => {
     const fromUrl = Number(new URL(window.location.href).searchParams.get('step'));
     if (fromUrl >= 1) step = Math.min(steps.length - 1, fromUrl - 1);
+  });
+
+  // Gives the WebGL context back while the build mode covers the page.
+  $effect(() => {
+    if (!buildMode.open) return untrack(watch);
+  });
+
+  function watch() {
     let disposed = false;
     let created: CourseView | null = null;
     // The 3D view starts when the section scrolls into sight, so the page
@@ -62,8 +71,9 @@
       disposed = true;
       observer.disconnect();
       created?.dispose();
+      view = null;
     };
-  });
+  }
 </script>
 
 <div class="build">

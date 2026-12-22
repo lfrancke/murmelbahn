@@ -289,6 +289,72 @@ console.log('build steps');
   await page.close();
 }
 
+console.log('build mode');
+{
+  const file = await render('/course/TESTFINISH', 'mode');
+  const { page, errors } = await open(file, { width: 390, height: 844 });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const isOpen = () => page.evaluate(() => !!document.querySelector('dialog.mode')?.open);
+  const click = async (selector, ms = 400) => {
+    await page.$eval(selector, (e) => e.click());
+    await wait(ms);
+  };
+  await click('.launch', 2000);
+  check('build mode: opens over the page', await isOpen());
+  check(
+    'build mode: is the only 3D view',
+    (await page.evaluate(() => document.querySelectorAll('canvas').length)) === 1
+  );
+  check('build mode: model is drawn', await drawn(page, '.mode canvas'));
+  const requests = [];
+  page.on('request', (r) => requests.push(r.url()));
+  await click('.mode .go.next');
+  await click('.mode .go.next');
+  const where = await text(page, '.mode .where');
+  check('build mode: next goes to step 2', where.startsWith('2 /'), where);
+  check(
+    'build mode: list and buttons fit one screen',
+    await page.evaluate(() => {
+      const b = document.querySelector('.mode .go.next').getBoundingClientRect();
+      const r = document.querySelector('.mode .rows li').getBoundingClientRect();
+      return r.top > 0 && r.bottom < b.top && b.bottom <= innerHeight;
+    })
+  );
+  const before = await text(page, '.mode .how-far span');
+  await click('.mode .rows input');
+  const after = await text(page, '.mode .how-far span');
+  check('build mode: ticking counts', before !== after, `${before} -> ${after}`);
+  await page.keyboard.press('ArrowRight');
+  await wait(300);
+  const third = await text(page, '.mode .where');
+  check('build mode: arrow key goes on', third.startsWith('3 /'), third);
+  check('build mode: nothing is fetched while building', requests.length === 0, requests[0]);
+
+  await page.goBack().catch(() => {});
+  await wait(800);
+  check('build mode: Back closes it', !(await isOpen()));
+  const launch = await text(page, '.launch');
+  check('build mode: offers to continue', /step 3/.test(launch), launch);
+  check('build mode: the page view returns', (await page.$('.course-view canvas')) !== null);
+
+  await click('.launch', 1500);
+  await page.reload({ waitUntil: 'load' });
+  await wait(2000);
+  const resumed = await text(page, '.mode .where');
+  check('build mode: a reload resumes', (await isOpen()) && resumed === third, resumed);
+  const ticked = await page.evaluate(async () => {
+    document.querySelector('.mode .go').click();
+    await new Promise((r) => setTimeout(r, 300));
+    return document.querySelector('.mode .rows input').checked;
+  });
+  check('build mode: ticks survive', ticked);
+  await page.keyboard.press('Escape');
+  await wait(600);
+  check('build mode: Esc closes it', !(await isOpen()));
+  check('build mode: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await page.close();
+}
+
 console.log('print instructions');
 {
   const file = await render('/course/TESTFINISH/print', 'print');

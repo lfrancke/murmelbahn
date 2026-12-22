@@ -1,4 +1,4 @@
-import { family, isTower } from './geometry';
+import { SMALL_STACKER, family, isTower, layerCells } from './geometry';
 import { pieceLabel } from './names';
 import { t } from '$lib/i18n/messages';
 import type { Lang } from '$lib/i18n/lang';
@@ -53,6 +53,69 @@ export interface BuildStep {
 /** Most pieces placed in one step, so a step fits in one look at the table. */
 const STEP_SIZE = 8;
 
+export interface StepOptions {
+  /** Most pieces placed in one step. */
+  size?: number;
+  /**
+   * Orders pieces of one height by neighbourhood, and starts a new step after
+   * a clear layer, so what stands on it comes later.
+   */
+  near?: boolean;
+}
+
+/** Steps for the full-screen build mode: few pieces, close together. */
+export const SMALL_STEPS: StepOptions = { size: 5, near: true };
+
+const hexDistance = (a: [number, number], b: [number, number]) => {
+  const [q, r] = [a[0] - b[0], a[1] - b[1]];
+  return (Math.abs(q) + Math.abs(r) + Math.abs(q + r)) / 2;
+};
+
+/** The tile each end of a rail is attached to: the one in its cell nearest in height. */
+function railTiles(scene: Scene, rail: number): number[] {
+  return scene.rails[rail].ends.map((e) => {
+    let best = -1;
+    const at = e.point ? e.point[1] / SMALL_STACKER : 0;
+    scene.tiles.forEach((tile, n) => {
+      if (tile.cell[0] !== e.cell[0] || tile.cell[1] !== e.cell[1]) return;
+      if (family(tile.kind) === 'stacker') return;
+      if (best < 0 || Math.abs(tile.level - at) < Math.abs(scene.tiles[best].level - at)) best = n;
+    });
+    return best;
+  });
+}
+
+/** Orders runs of equal height so that each piece is close to the one before. */
+function byNeighbourhood<T extends { level: number }>(
+  items: T[],
+  cellOf: (item: T) => [number, number] | null
+): T[] {
+  const out: T[] = [];
+  let last: [number, number] | null = null;
+  for (let from = 0; from < items.length;) {
+    let to = from;
+    while (to < items.length && items[to].level === items[from].level) to++;
+    const open = items.slice(from, to);
+    while (open.length) {
+      let best = 0;
+      if (last) {
+        const distance = (item: T) => {
+          const cell = cellOf(item);
+          return cell && last ? hexDistance(cell, last) : 0;
+        };
+        open.forEach((item, i) => {
+          if (distance(item) < distance(open[best])) best = i;
+        });
+      }
+      const [next] = open.splice(best, 1);
+      last = cellOf(next) ?? last;
+      out.push(next);
+    }
+    from = to;
+  }
+  return out;
+}
+
 function stackerParts(heights: number[], parts: Map<string, number>, lang: Lang) {
   const m = t(lang).steps;
   for (const h of heights) {
@@ -76,7 +139,11 @@ function sorted(parts: Map<string, number>) {
  * with the pillars that carry it, a wall once its first tower stands, and
  * a rail as soon as the tiles at both of its ends are placed.
  */
-export function buildSteps(scene: Scene, lang: Lang = 'en'): BuildStep[] {
+export function buildSteps(
+  scene: Scene,
+  lang: Lang = 'en',
+  { size = STEP_SIZE, near = false }: StepOptions = {}
+): BuildStep[] {
   const m = t(lang).steps;
   const railLabel: Record<string, string> = {
     Short: m.shortRail,
@@ -107,7 +174,7 @@ export function buildSteps(scene: Scene, lang: Lang = 'en'): BuildStep[] {
 
   // Everything above the plates, in the order a builder reaches its height.
   type Item = { kind: 'tile' | 'layer' | 'pillar' | 'wall'; index: number; level: number };
-  const items: Item[] = [
+  let items: Item[] = [
     ...scene.tiles.map((t, index) => ({ kind: 'tile' as const, index, level: t.level })),
     ...scene.pillars.map((p, index) => ({ kind: 'pillar' as const, index, level: p.upper - 0.5 })),
     ...scene.walls.map((w, index) => ({ kind: 'wall' as const, index, level: w.base })),
@@ -116,9 +183,21 @@ export function buildSteps(scene: Scene, lang: Lang = 'en'): BuildStep[] {
       .filter(({ l }) => l.kind !== 'BaseLayerPiece' && l.kind !== 'BaseLayer')
       .map(({ l, index }) => ({ kind: 'layer' as const, index, level: l.lower + 0.5 }))
   ].sort((a, b) => a.level - b.level || a.index - b.index);
+  if (near)
+    items = byNeighbourhood(items, ({ kind, index }) =>
+      kind === 'tile'
+        ? scene.tiles[index].cell
+        : kind === 'pillar'
+          ? scene.pillars[index].cell
+          : kind === 'layer'
+            ? scene.layers[index].cell
+            : null
+    );
 
   const placedCells = new Map<string, number>();
   const railDone = new Set<number>();
+  const placedTiles = new Set<number>();
+  const attached = near ? scene.rails.map((_, i) => railTiles(scene, i)) : [];
   let current = empty('');
   let count = 0;
   const flush = () => {
@@ -151,7 +230,7 @@ export function buildSteps(scene: Scene, lang: Lang = 'en'): BuildStep[] {
       parts.set(label, (parts.get(label) ?? 0) + 1);
     }
     current.parts = sorted(parts);
-    current.placements = current.tiles
+    const tiles: Placement[] = current.tiles
       .filter((i) => family(scene.tiles[i].kind) !== 'stacker' || isTower(scene.tiles[i].kind))
       .map((i) => ({
         tile: i,
@@ -159,14 +238,13 @@ export function buildSteps(scene: Scene, lang: Lang = 'en'): BuildStep[] {
         stack:
           stackLabel(scene.tiles[i].stackers, lang) ||
           supportLabel(scene, scene.tiles[i].holder, lang)
-      }))
-      .concat(
-        current.pillars.map((i) => ({
-          tile: -1 - i,
-          label: m.pillar,
-          stack: stackLabel(scene.pillars[i].upper - scene.pillars[i].lower, lang)
-        }))
-      );
+      }));
+    const pillars: Placement[] = current.pillars.map((i) => ({
+      tile: -1 - i,
+      label: m.pillar,
+      stack: stackLabel(scene.pillars[i].upper - scene.pillars[i].lower, lang)
+    }));
+    current.placements = near ? [...pillars, ...tiles] : [...tiles, ...pillars];
     const top = Math.max(
       ...current.tiles.map((i) => scene.tiles[i].level),
       ...current.layers.map((i) => scene.layers[i].upper),
@@ -185,9 +263,10 @@ export function buildSteps(scene: Scene, lang: Lang = 'en'): BuildStep[] {
   };
 
   for (const item of items) {
-    if (count >= STEP_SIZE) flush();
+    if (count >= size || (near && current.layers.length && item.kind !== 'layer')) flush();
     if (item.kind === 'tile') {
       current.tiles.push(item.index);
+      placedTiles.add(item.index);
       const t = scene.tiles[item.index];
       placedCells.set(
         `${t.cell[0]},${t.cell[1]}`,
@@ -201,6 +280,14 @@ export function buildSteps(scene: Scene, lang: Lang = 'en'): BuildStep[] {
     // Rails whose two ends now both have a tile.
     scene.rails.forEach((r, i) => {
       if (railDone.has(i)) return;
+      if (near) {
+        if (item.kind !== 'tile' || !attached[i].includes(item.index)) return;
+        if (!attached[i].every((tile) => tile < 0 || placedTiles.has(tile))) return;
+        railDone.add(i);
+        current.rails.push(i);
+        count += 1;
+        return;
+      }
       const ready = r.ends.every((e) => placedCells.has(`${e.cell[0]},${e.cell[1]}`));
       if (!ready) return;
       const highest = Math.max(...r.ends.map((e) => (e.point ? e.point[1] : 0)));
@@ -213,9 +300,138 @@ export function buildSteps(scene: Scene, lang: Lang = 'en'): BuildStep[] {
   }
   // Rails left over end the build.
   scene.rails.forEach((_, i) => {
-    if (!railDone.has(i)) current.rails.push(i);
+    if (railDone.has(i)) return;
+    if (near && count >= size) flush();
+    current.rails.push(i);
+    if (near) count += 1;
   });
   if (current.rails.length && count === 0) count = 1;
   flush();
   return steps;
+}
+
+/** One thing to put down in the build mode, to be ticked off. */
+export interface StepItem {
+  /** Stays the same in every language. */
+  key: string;
+  /** Number of the piece in the 3D view, for tiles and pillars. */
+  number: number | null;
+  label: string;
+  /** Where it goes: the stack it stands on, or the pieces a rail joins. */
+  detail: string;
+  /** How many pieces the row stands for. */
+  count: number;
+  /** Columns to point out in the 3D view, in small stackers. */
+  spots: { cell: [number, number]; lower: number; upper: number }[];
+}
+
+/**
+ * What a step puts down, in building order: pillars, the layers they carry,
+ * walls, tiles, then rails. All base plates are one row.
+ */
+export function stepItems(scene: Scene, step: BuildStep, lang: Lang = 'en'): StepItem[] {
+  const m = t(lang).steps;
+  const items: StepItem[] = [];
+  const isPlate = (i: number) => /^BaseLayer/.test(scene.layers[i].kind);
+  const numberOf = new Map(step.placements.map((p, i) => [p.tile, i + 1]));
+
+  const plates = step.layers.filter(isPlate);
+  if (plates.length)
+    items.push({
+      key: 'plates',
+      number: null,
+      label: m.basePlate,
+      detail: '',
+      count: plates.length,
+      spots: []
+    });
+
+  const placed: StepItem[] = step.placements.map((p, i) => {
+    const onStack = p.stack ? `${p.tile < 0 ? m.of : m.on} ${p.stack}` : '';
+    const spot =
+      p.tile < 0
+        ? scene.pillars[-1 - p.tile]
+        : {
+            cell: scene.tiles[p.tile].cell,
+            lower: scene.tiles[p.tile].level - scene.tiles[p.tile].stackers,
+            upper: scene.tiles[p.tile].level + 3
+          };
+    return {
+      key: p.tile < 0 ? `p${-1 - p.tile}` : `t${p.tile}`,
+      number: i + 1,
+      label: p.label,
+      detail: onStack,
+      count: 1,
+      spots: [{ cell: spot.cell, lower: spot.lower, upper: spot.upper }]
+    };
+  });
+  items.push(...placed.filter((i) => i.key.startsWith('p')));
+
+  for (const i of step.layers.filter((l) => !isPlate(l))) {
+    const layer = scene.layers[i];
+    items.push({
+      key: `l${i}`,
+      number: null,
+      label: layer.kind === 'SmallLayer' ? m.smallLayer : m.largeLayer,
+      detail: m.onPillars,
+      count: 1,
+      spots: layerCells(layer.kind, layer.cell, new Set()).cells.map((cell) => ({
+        cell,
+        lower: layer.lower,
+        upper: layer.upper
+      }))
+    });
+  }
+  for (const i of step.walls) {
+    const balconies = scene.walls[i].balconies.length;
+    items.push({
+      key: `w${i}`,
+      number: null,
+      label: m.wall,
+      detail: balconies ? m.withBalconies(balconies) : '',
+      count: 1 + balconies,
+      spots: []
+    });
+  }
+  items.push(...placed.filter((i) => i.key.startsWith('t')));
+
+  for (const i of step.rails) {
+    const rail = scene.rails[i];
+    const lengths: Record<string, string> = {
+      Short: m.shortRail,
+      Medium: m.mediumRail,
+      Long: m.longRail
+    };
+    const length = rail.length ? lengths[rail.length] : undefined;
+    const ends = railTiles(scene, i);
+    const name = (n: number) => {
+      if (n < 0) return '?';
+      const number = numberOf.get(n);
+      const label = pieceLabel(scene.tiles[n].kind, lang);
+      return number ? `${label} (${number})` : label;
+    };
+    items.push({
+      key: `r${i}`,
+      number: null,
+      label: length ?? pieceLabel(rail.kind, lang),
+      detail: ends.length === 2 ? m.between(name(ends[0]), name(ends[1])) : '',
+      count: 1,
+      spots: ends
+        .filter((n) => n >= 0)
+        .map((n) => ({
+          cell: scene.tiles[n].cell,
+          lower: scene.tiles[n].level,
+          upper: scene.tiles[n].level + 3
+        }))
+    });
+  }
+  return items;
+}
+
+/** All parts of a course, added up over its steps. */
+export function allParts(steps: BuildStep[]): { label: string; count: number }[] {
+  const parts = new Map<string, number>();
+  for (const s of steps)
+    for (const p of s.parts) parts.set(p.label, (parts.get(p.label) ?? 0) + p.count);
+  return sorted(parts);
 }

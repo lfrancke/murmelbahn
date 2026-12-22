@@ -4,6 +4,8 @@
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import CourseView from '$lib/components/CourseView.svelte';
+  import BuildMode from '$lib/components/BuildMode.svelte';
+  import { generatedKey } from '$lib/build-progress';
   import BuildSteps from '$lib/components/BuildSteps.svelte';
   import { loadInventory, partLabel, totalParts, type Inventory } from '$lib/inventory';
   import { pieceLabel } from '$lib/scene/names';
@@ -304,6 +306,14 @@
             <p class="meta">{m.generate.labelNote}</p>
           </div>
           <div class="course-actions">
+            {#key current.code}
+              <BuildMode
+                data={view}
+                course={generatedKey(result.params, chosen + 1)}
+                title={m.generate.suggestion(chosen + 1)}
+                primary
+              />
+            {/key}
             <button type="button" class="pill" onclick={copyLink}>
               {copied ? m.generate.copied : m.generate.copy}
             </button>

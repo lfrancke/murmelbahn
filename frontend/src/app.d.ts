@@ -7,7 +7,10 @@ declare global {
       lang: import('$lib/i18n/lang').Lang;
     }
     // interface PageData {}
-    // interface PageState {}
+    interface PageState {
+      /** The build mode is open over the page; going back closes it. */
+      building?: boolean;
+    }
     // interface Platform {}
   }
 }

@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { untrack } from 'svelte';
   import type { SceneResponse } from '$lib/scene/types';
   import type { CourseView, HoverInfo, RenderStats } from '$lib/scene/render';
   import { marbleGroups, routeSummary, statusText } from '$lib/scene/route';
   import { MARBLE_COLOURS, css } from '$lib/scene/palette';
   import { pieceLabel } from '$lib/scene/names';
+  import { buildMode } from '$lib/build-mode.svelte';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
@@ -49,7 +50,12 @@
     view?.highlightRoute(highlighted);
   }
 
-  onMount(() => {
+  // Gives the WebGL context back while the build mode covers the page.
+  $effect(() => {
+    if (!buildMode.open) return untrack(start);
+  });
+
+  function start() {
     const flag = new URL(window.location.href).searchParams.get('debug');
     debug = flag !== null && flag !== '0' && flag !== 'false';
     // `?debug=perf` shows the rendering numbers without the piece labels,
@@ -82,8 +88,9 @@
     return () => {
       disposed = true;
       created?.dispose();
+      view = null;
     };
-  });
+  }
 </script>
 
 <figure class="course-view" class:featured={hero}>

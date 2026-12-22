@@ -887,10 +887,14 @@ function numberSprite(n: number, print = false): THREE.Sprite {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(n), size / 2, size / 2 + 4);
+  const map = new THREE.CanvasTexture(canvas);
+  if (!print) map.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({
-      map: new THREE.CanvasTexture(canvas),
+      map,
       depthTest: false,
+      // On screen the badges keep the colour they have in the list.
+      toneMapped: print,
       // On a printed picture every badge gets the same size, however large
       // the course.
       sizeAttenuation: !print
@@ -898,7 +902,8 @@ function numberSprite(n: number, print = false): THREE.Sprite {
   );
   if (print) sprite.scale.set(0.05, 0.05, 1);
   else sprite.scale.set(2.6, 2.6, 1);
-  sprite.renderOrder = 10;
+  // Above the highlight, so a pointed-out piece keeps its number.
+  sprite.renderOrder = 30;
   return sprite;
 }
 
@@ -1012,6 +1017,8 @@ export interface CourseView {
   restart(): void;
   /** Emphasises the route of marble `index` and fades the others, or resets for null. */
   highlightRoute(index: number | null): void;
+  /** Points out places, each a cell from one height to another, or none. */
+  pointOut(spots: { cell: [number, number]; lower: number; upper: number }[]): void;
   pause(): void;
   readonly playing: boolean;
   resetCamera(): void;
@@ -1066,6 +1073,8 @@ export function createCourseView(
     /** White table and light pieces, for printing. */
     light?: boolean;
     steps?: BuildStep[];
+    /** The view fills the screen, with no page to scroll behind it. */
+    fullscreen?: boolean;
     onPlayingChange?: (playing: boolean) => void;
     onHover?: (info: HoverInfo | null) => void;
     /** Called when the wheel scrolls past the model instead of zooming it. */
@@ -1165,6 +1174,11 @@ export function createCourseView(
   // scrolling off on their element, so it has to be allowed again.
   controls.touches = { ONE: -1 as THREE.TOUCH, TWO: THREE.TOUCH.DOLLY_PAN };
   renderer.domElement.style.touchAction = 'pan-y';
+  if (options.fullscreen) {
+    // Nothing to scroll past here, so one finger moves the course.
+    controls.touches.ONE = THREE.TOUCH.PAN;
+    renderer.domElement.style.touchAction = 'none';
+  }
   // The wheel scrolls the page until the model is clicked or focused, or
   // while Ctrl or Cmd is held, so scrolling past the view never gets stuck.
   controls.enableZoom = false;
@@ -1699,6 +1713,24 @@ export function createCourseView(
     requestRender();
   };
 
+  const pointed = new THREE.Group();
+  world.add(pointed);
+  const pointOut: CourseView['pointOut'] = (spots) => {
+    for (const mesh of pointed.children) if (mesh instanceof THREE.Mesh) mesh.geometry.dispose();
+    pointed.clear();
+    for (const s of spots) {
+      const [x, z] = cellCentre(s.cell);
+      const height = Math.max(levelHeight(s.upper) - levelHeight(s.lower), 0.3);
+      const column = new THREE.Mesh(hexPrism(CELL_RADIUS * 0.98, height), glowMat);
+      const foot = new THREE.Mesh(hexRing(CELL_RADIUS * 1.04, CELL_RADIUS * 0.88, 0.06), ringMat);
+      column.position.set(x, levelHeight(s.lower), z);
+      foot.position.set(x, levelHeight(s.upper), z);
+      column.renderOrder = foot.renderOrder = 20;
+      pointed.add(column, foot);
+    }
+    requestRender();
+  };
+
   let highlighted: number | null = null;
   function applyHighlight(index: number | null) {
     routeTubes.forEach((t, i) => {
@@ -1720,6 +1752,7 @@ export function createCourseView(
 
   return {
     setStep,
+    pointOut,
     highlightRoute(index: number | null) {
       highlighted = index;
       applyHighlight(index);

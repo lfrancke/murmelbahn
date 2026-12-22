@@ -1,0 +1,721 @@
+<script lang="ts">
+  import { onMount, tick, untrack } from 'svelte';
+  import { pushState, replaceState } from '$app/navigation';
+  import { page } from '$app/state';
+  import CoursePlan from '$lib/components/CoursePlan.svelte';
+  import { buildMode, keepAwake } from '$lib/build-mode.svelte';
+  import { clearProgress, loadProgress, saveProgress, stepsHash } from '$lib/build-progress';
+  import { t } from '$lib/i18n/messages';
+  import type { Lang } from '$lib/i18n/lang';
+  import type { CourseView } from '$lib/scene/render';
+  import { routeSummary } from '$lib/scene/route';
+  import { SMALL_STEPS, allParts, buildSteps, stepItems, type StepItem } from '$lib/scene/steps';
+  import type { SceneResponse } from '$lib/scene/types';
+
+  let {
+    data,
+    course,
+    title,
+    primary = false
+  }: {
+    data: SceneResponse;
+    /** Names the course in the browser's storage. */
+    course: string;
+    title: string;
+    primary?: boolean;
+  } = $props();
+
+  const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
+  const m = $derived(t(lang));
+  const steps = $derived(buildSteps(data.scene, lang, SMALL_STEPS));
+  const items = $derived(steps.map((s) => stepItems(data.scene, s, lang)));
+  const everything = $derived(allParts(steps));
+  const hash = $derived(stepsHash(items));
+  const total = $derived(items.flat().reduce((n, i) => n + i.count, 0));
+
+  let screen = $state<'gather' | 'step' | 'done'>('gather');
+  let step = $state(0);
+  let placed = $state<string[]>([]);
+  let gathered = $state<string[]>([]);
+  let resumable = $state(false);
+
+  const now = $derived(items[step] ?? []);
+  const placedCount = $derived(
+    items.flat().reduce((n, i) => n + (placed.includes(i.key) ? i.count : 0), 0)
+  );
+  const stepDone = $derived(now.every((i) => placed.includes(i.key)));
+  const openStep = $derived(items.findIndex((s) => s.some((i) => !placed.includes(i.key))));
+  const openCount = $derived(total - placedCount);
+  const canRoll = $derived(routeSummary(data, lang).rollable);
+
+  const builtTiles = $derived(new Set(steps.slice(0, step + 1).flatMap((s) => s.tiles)));
+  const builtRails = $derived(new Set(steps.slice(0, step + 1).flatMap((s) => s.rails)));
+  const newTiles = $derived(new Set(steps[step]?.tiles ?? []));
+
+  let dialog: HTMLDialogElement;
+  let host = $state<HTMLDivElement | null>(null);
+  let list = $state<HTMLElement | null>(null);
+  let view = $state.raw<CourseView | null>(null);
+  let noModel = $state(false);
+  let plan = $state(false);
+  let playing = $state(false);
+  let isOpen = $state(false);
+  // Opened from the page, so going back in the browser returns to it.
+  let pushed = false;
+
+  function remember() {
+    saveProgress(course, hash, { step, placed: [...placed], gathered: [...gathered] });
+    resumable = true;
+  }
+
+  function restore() {
+    const saved = loadProgress(course, hash);
+    step = Math.min(saved?.step ?? 0, steps.length - 1);
+    placed = saved?.placed ?? [];
+    gathered = saved?.gathered ?? [];
+    resumable = !!saved && (saved.step > 0 || saved.placed.length > 0);
+  }
+
+  function address(open: boolean): URL {
+    const url = new URL(window.location.href);
+    if (open) url.searchParams.set('build', '1');
+    else url.searchParams.delete('build');
+    return url;
+  }
+
+  export function open() {
+    if (isOpen) return;
+    pushed = true;
+    pushState(address(true), { ...page.state, building: true });
+    show();
+  }
+
+  function show() {
+    restore();
+    screen = resumable ? 'step' : 'gather';
+    plan = false;
+    isOpen = true;
+    buildMode.open = true;
+    dialog.showModal();
+  }
+
+  /** Closes through the browser's history, so Back never reopens the mode. */
+  function close() {
+    if (pushed) history.back();
+    else {
+      replaceState(address(false), {});
+      hide();
+    }
+  }
+
+  function hide() {
+    if (!isOpen) return;
+    isOpen = false;
+    pushed = false;
+    buildMode.open = false;
+    dialog.close();
+  }
+
+  onMount(() => {
+    restore();
+    // A reload keeps the address, and with it the mode.
+    if (new URL(window.location.href).searchParams.has('build')) {
+      // The router takes state changes only once it has started.
+      tick().then(show);
+    }
+    return () => {
+      buildMode.open = false;
+    };
+  });
+
+  $effect(() => {
+    // Going back changes one of the two: the state after opening from the
+    // page, the address after a reload.
+    const building = page.state.building;
+    const query = page.url.search;
+    untrack(() => {
+      const named = new URLSearchParams(window.location.search).has('build');
+      if (isOpen && !building && !named && query !== null) hide();
+    });
+  });
+
+  $effect(() => {
+    if (!isOpen) return;
+    return keepAwake();
+  });
+
+  $effect(() => {
+    if (!isOpen || !host) return;
+    const target = host;
+    return untrack(() => {
+      let gone = false;
+      let created: CourseView | null = null;
+      import('$lib/scene/render').then((render) => {
+        if (gone) return;
+        if (!render.webglAvailable()) {
+          noModel = true;
+          plan = true;
+          return;
+        }
+        created = render.createCourseView(target, data, {
+          autoplay: false,
+          fullscreen: true,
+          steps,
+          onPlayingChange: (p) => (playing = p)
+        });
+        view = created;
+        showInModel();
+      });
+      return () => {
+        gone = true;
+        created?.dispose();
+        view = null;
+      };
+    });
+  });
+
+  function showInModel() {
+    view?.pointOut([]);
+    view?.setStep(screen === 'step' ? step : null);
+    if (screen !== 'step') view?.resetCamera();
+  }
+
+  function go(to: number) {
+    screen = 'step';
+    step = Math.max(0, Math.min(steps.length - 1, to));
+    remember();
+    showInModel();
+    list?.scrollTo({ top: 0 });
+  }
+
+  function next() {
+    // Whoever does not tick pieces off says with Next that the step is built.
+    // Once some are ticked, the open ones are left open on purpose.
+    if (!now.some((i) => placed.includes(i.key))) placed = [...placed, ...now.map((i) => i.key)];
+    if (step < steps.length - 1) return go(step + 1);
+    screen = 'done';
+    remember();
+    showInModel();
+  }
+
+  function back() {
+    if (screen === 'done') go(steps.length - 1);
+    else if (step > 0) go(step - 1);
+    else openGather();
+  }
+
+  function openGather() {
+    screen = 'gather';
+    showInModel();
+    list?.scrollTo({ top: 0 });
+  }
+
+  function toggle(item: StepItem) {
+    placed = placed.includes(item.key)
+      ? placed.filter((k) => k !== item.key)
+      : [...placed, item.key];
+    view?.pointOut(item.spots);
+    remember();
+  }
+
+  function toggleGathered(label: string) {
+    gathered = gathered.includes(label)
+      ? gathered.filter((l) => l !== label)
+      : [...gathered, label];
+    saveProgress(course, hash, { step, placed: [...placed], gathered: [...gathered] });
+  }
+
+  function startOver() {
+    clearProgress(course);
+    step = 0;
+    placed = [];
+    gathered = [];
+    resumable = false;
+    openGather();
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    // The model moves with the arrow keys while it has the focus.
+    if ((e.target as Element).tagName === 'CANVAS') return;
+    if (screen === 'step' && e.key === 'ArrowRight') next();
+    else if (screen === 'step' && e.key === 'ArrowLeft') back();
+    else return;
+    e.preventDefault();
+  }
+</script>
+
+<button type="button" class="pill launch" class:primary onclick={open}>
+  {resumable ? m.mode.resume(step + 1) : m.mode.open}
+</button>
+
+<dialog
+  bind:this={dialog}
+  class="mode"
+  aria-label={m.mode.dialog(title)}
+  onkeydown={onKey}
+  oncancel={(e) => {
+    e.preventDefault();
+    close();
+  }}
+  onclose={() => {
+    // The browser may close a dialog on its own on a second Esc.
+    if (isOpen) close();
+  }}
+>
+  {#if isOpen}
+    <header>
+      <p class="how-far">
+        <strong>{title}</strong>
+        <span>{m.mode.placed(placedCount, total)}</span>
+      </p>
+      {#if screen === 'step'}
+        <button type="button" class="tool" onclick={openGather}>{m.mode.parts}</button>
+      {/if}
+      <button type="button" class="tool" onclick={close}>{m.mode.close}</button>
+      <div class="bar" aria-hidden="true">
+        <span style:width={`${(100 * placedCount) / Math.max(total, 1)}%`}></span>
+      </div>
+    </header>
+
+    <div class="stage">
+      <div
+        class="model"
+        class:away={plan}
+        bind:this={host}
+        role="img"
+        aria-label={screen === 'step' ? m.steps.stageAria(step + 1) : title}
+      ></div>
+      {#if plan}
+        <div class="flat">
+          <CoursePlan
+            {data}
+            built={screen === 'step' ? builtTiles : undefined}
+            builtRails={screen === 'step' ? builtRails : undefined}
+            marked={screen === 'step' ? newTiles : undefined}
+            compact
+          />
+          {#if noModel}<p>{m.mode.noModel}</p>{/if}
+        </div>
+      {/if}
+      {#if !noModel}
+        <div class="switch" role="group" aria-label={m.mode.viewLabel}>
+          <button type="button" aria-pressed={!plan} onclick={() => (plan = false)}>
+            {m.mode.view3d}
+          </button>
+          <button type="button" aria-pressed={plan} onclick={() => (plan = true)}>
+            {m.mode.viewPlan}
+          </button>
+        </div>
+      {/if}
+    </div>
+
+    <section class="work" bind:this={list}>
+      <p class="sr-only" role="status">
+        {screen === 'step'
+          ? `${m.steps.stepOf(step + 1, steps.length)}: ${steps[step].title}`
+          : screen === 'done'
+            ? m.mode.doneTitle
+            : m.mode.gatherTitle}
+      </p>
+      {#if screen === 'gather'}
+        <h2>{m.mode.gatherTitle}</h2>
+        <p class="lead">{m.mode.gatherLead}</p>
+        <ul class="rows">
+          {#each everything as p (p.label)}
+            <li>
+              <label class:ticked={gathered.includes(p.label)}>
+                <input
+                  type="checkbox"
+                  checked={gathered.includes(p.label)}
+                  onchange={() => toggleGathered(p.label)}
+                />
+                <span class="count">{p.count}×</span>
+                <strong>{p.label}</strong>
+              </label>
+            </li>
+          {/each}
+        </ul>
+      {:else if screen === 'step'}
+        <h2>{steps[step].title}</h2>
+        <ul class="rows">
+          {#each now as item (item.key)}
+            <li>
+              <label class:ticked={placed.includes(item.key)}>
+                <input
+                  type="checkbox"
+                  checked={placed.includes(item.key)}
+                  onchange={() => toggle(item)}
+                />
+                {#if item.number}<span class="badge">{item.number}</span>{/if}
+                <span class="what">
+                  <strong>
+                    {item.count > 1 && item.key === 'plates' ? `${item.count}× ` : ''}{item.label}
+                  </strong>
+                  {#if item.detail}<small>{item.detail}</small>{/if}
+                </span>
+              </label>
+            </li>
+          {/each}
+        </ul>
+        <p class="need">
+          <strong>{m.mode.forStep}:</strong>
+          {steps[step].parts.map((p) => `${p.count}× ${p.label}`).join(', ')}
+        </p>
+      {:else}
+        <h2>{m.mode.doneTitle}</h2>
+        {#if openStep >= 0}
+          <p class="lead">
+            {m.mode.left(openCount)}
+            <button type="button" class="inline" onclick={() => go(openStep)}>
+              {m.mode.toStep(openStep + 1)}
+            </button>
+          </p>
+        {:else}
+          <p class="lead">{m.mode.doneLead}</p>
+        {/if}
+        <div class="after">
+          {#if canRoll && view}
+            <button
+              type="button"
+              class="pill"
+              onclick={() => {
+                plan = false;
+                if (playing) view?.pause();
+                else view?.play();
+              }}
+            >
+              {playing ? m.view.pause : m.mode.roll}
+            </button>
+          {/if}
+          <button type="button" class="pill" onclick={startOver}>{m.mode.again}</button>
+        </div>
+      {/if}
+    </section>
+
+    <footer>
+      {#if screen === 'gather'}
+        <button type="button" class="go next" onclick={() => go(step)}>
+          {resumable ? m.mode.backToStep(step + 1) : m.mode.start}
+        </button>
+      {:else}
+        <button type="button" class="go" onclick={back}>{m.common.back}</button>
+        {#if screen === 'step'}
+          <p class="where">{m.mode.stepShort(step + 1, steps.length)}</p>
+          <button type="button" class="go next" class:ready={stepDone} onclick={next}>
+            {step === steps.length - 1 ? m.mode.finish : m.common.next}
+          </button>
+        {:else}
+          <button type="button" class="go next ready" onclick={close}>{m.mode.close}</button>
+        {/if}
+      {/if}
+    </footer>
+  {/if}
+</dialog>
+
+<style>
+  .mode {
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    overflow: hidden;
+  }
+  .mode[open] {
+    display: grid;
+    grid-template:
+      'head' auto
+      'stage' minmax(9rem, 40%)
+      'work' minmax(0, 1fr)
+      'foot' auto / minmax(0, 1fr);
+  }
+  :global(html:has(dialog.mode[open])) {
+    overflow: hidden;
+  }
+
+  header {
+    grid-area: head;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: env(safe-area-inset-top) max(0.5rem, env(safe-area-inset-right)) 0
+      max(1rem, env(safe-area-inset-left));
+  }
+  .how-far {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    display: grid;
+    line-height: 1.25;
+  }
+  .how-far > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .how-far span {
+    color: var(--color-ink-soft);
+    font-size: 0.85rem;
+  }
+  .tool {
+    min-height: 48px;
+    padding: 0 0.7rem;
+    border: 0;
+    background: none;
+    color: var(--color-ink);
+    font: 650 0.98rem var(--font-sans);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+  }
+  .bar {
+    position: absolute;
+    inset: auto 0 0;
+    height: 4px;
+    background: var(--color-line);
+  }
+  .bar span {
+    display: block;
+    height: 100%;
+    background: var(--color-accent);
+  }
+
+  .stage {
+    grid-area: stage;
+    position: relative;
+    background: var(--color-table);
+    overflow: hidden;
+  }
+  .model,
+  .flat {
+    position: absolute;
+    inset: 0;
+  }
+  .model :global(canvas) {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .model.away {
+    visibility: hidden;
+  }
+  .flat {
+    display: grid;
+    place-items: center;
+    padding: 0.5rem;
+    background: var(--color-table);
+    color: var(--color-table-ink);
+  }
+  .flat :global(figure) {
+    display: contents;
+  }
+  .flat :global(svg) {
+    position: absolute;
+    inset: 0.5rem;
+    width: calc(100% - 1rem);
+    height: calc(100% - 1rem);
+    max-height: none;
+  }
+  .switch {
+    position: absolute;
+    right: calc(0.5rem + env(safe-area-inset-right));
+    bottom: 0.5rem;
+    display: flex;
+    background: rgb(17 20 23 / 0.75);
+    border-radius: 2px;
+  }
+  .switch button {
+    min-width: 48px;
+    min-height: 44px;
+    padding: 0 0.8rem;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: var(--color-table-ink);
+    font: 600 0.9rem var(--font-sans);
+    cursor: pointer;
+  }
+  .switch button[aria-pressed='true'] {
+    border-color: var(--color-accent);
+    font-weight: 800;
+  }
+
+  .work {
+    grid-area: work;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.7rem max(1rem, env(safe-area-inset-right)) 1rem max(1rem, env(safe-area-inset-left));
+  }
+  h2 {
+    margin: 0 0 0.35rem;
+    font-size: 1.15rem;
+    line-height: 1.2;
+  }
+  .lead {
+    margin: 0 0 0.6rem;
+    color: var(--color-ink-soft);
+  }
+  .rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .rows li + li {
+    border-top: 1px solid var(--color-line);
+  }
+  .rows label {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-height: 48px;
+    padding: 0.25rem 0;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .rows input {
+    appearance: none;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin: 0;
+    border: 2px solid var(--color-ink);
+    border-radius: 2px;
+    background: var(--color-card);
+    cursor: pointer;
+  }
+  .rows input:checked {
+    background: var(--color-ink);
+  }
+  .rows input:checked::after {
+    content: '';
+    width: 0.5rem;
+    height: 0.95rem;
+    margin-top: -0.2rem;
+    border: solid #fff;
+    border-width: 0 3px 3px 0;
+    transform: rotate(45deg);
+  }
+  .badge {
+    flex-shrink: 0;
+    display: inline-grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    background: var(--color-brass);
+    color: var(--color-ink);
+    font: 750 1rem var(--font-display);
+  }
+  .count {
+    min-width: 2.4rem;
+    font-weight: 700;
+  }
+  .what {
+    display: grid;
+    min-width: 0;
+    line-height: 1.25;
+  }
+  .what small {
+    color: var(--color-ink-soft);
+    font-size: 0.92rem;
+  }
+  .ticked strong {
+    text-decoration: line-through;
+    text-decoration-thickness: 1.5px;
+    font-weight: 500;
+  }
+  .ticked .badge {
+    background: var(--color-line);
+  }
+  .need {
+    margin: 0.75rem 0 0;
+    padding-top: 0.6rem;
+    border-top: 2px solid var(--color-rule);
+    color: var(--color-ink-soft);
+    font-size: 0.95rem;
+  }
+  .need strong {
+    color: var(--color-ink);
+  }
+  .after {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+  .after .pill {
+    min-height: 48px;
+  }
+  .inline {
+    border: 0;
+    padding: 0.4rem 0.2rem;
+    background: none;
+    color: var(--color-ink);
+    font: inherit;
+    font-weight: 650;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  footer {
+    grid-area: foot;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem max(1rem, env(safe-area-inset-right)) calc(0.5rem + env(safe-area-inset-bottom))
+      max(1rem, env(safe-area-inset-left));
+    border-top: 2px solid var(--color-rule);
+    background: var(--color-paper);
+  }
+  .where {
+    margin: 0;
+    min-width: 4.5rem;
+    text-align: center;
+    font: 800 1.05rem var(--font-display);
+  }
+  .go {
+    flex: 1;
+    min-height: 54px;
+    border: 2px solid var(--color-rule);
+    border-radius: 2px;
+    background: transparent;
+    color: var(--color-ink);
+    font: 700 1.1rem var(--font-sans);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .go.next {
+    flex: 1.6;
+  }
+  .go.ready,
+  .go.next:only-child {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+  }
+
+  /* Beside each other wherever the screen is wide enough, or too low. */
+  @media (min-width: 860px), (orientation: landscape) and (max-height: 560px) {
+    .mode[open] {
+      grid-template:
+        'head head' auto
+        'stage work' minmax(0, 1fr)
+        'stage foot' auto / minmax(0, 1fr) minmax(18rem, 38%);
+    }
+  }
+  @media (min-width: 1200px) {
+    .mode[open] {
+      grid-template-columns: minmax(0, 1fr) 27rem;
+    }
+    h2 {
+      font-size: 1.4rem;
+    }
+  }
+</style>
