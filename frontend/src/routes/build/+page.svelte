@@ -601,7 +601,7 @@
     flex: 1;
   }
   .incoming {
-    margin: 0 0 1.5rem;
+    margin: 1.25rem 0 1.5rem;
     padding: 1rem 1.25rem 1.25rem;
     border: 3px solid var(--color-accent);
   }

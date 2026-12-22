@@ -950,7 +950,7 @@ const de: Messages = {
   build: {
     kicker: 'Meine Kästen',
     title: 'Was kann ich bauen?',
-    lead: 'Zähl die Kästen, die du hast. Rechts erscheint jede gespeicherte Bahn, die du bauen kannst, und auch die, bei denen nur wenige Teile fehlen. Deine Liste bleibt in diesem Browser.',
+    lead: 'Zähl die Kästen, die du hast. Hier erscheint jede gespeicherte Bahn, die du bauen kannst, und auch die, bei denen nur wenige Teile fehlen. Deine Liste bleibt in diesem Browser.',
     boxes: 'Kästen',
     summary: (boxes, pieces) => `${boxes} ${plural(boxes, 'Kasten', 'Kästen')}, ${pieces} Teile`,
     find: 'Kasten suchen',
