@@ -7,6 +7,7 @@
   import BuildSteps from '$lib/components/BuildSteps.svelte';
   import CanIBuild from '$lib/components/CanIBuild.svelte';
   import { t } from '$lib/i18n/messages';
+  import { localPath } from '$lib/i18n/links';
   import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
   const m = $derived(t(page.data.lang));
@@ -22,7 +23,8 @@
     '@type': 'CreativeWork',
     name: data.title,
     identifier: data.code,
-    url: `${page.data.origin}/course/${data.code}`
+    url: `${page.data.origin}${localPath(`/course/${data.code}`, page.data.lang)}`,
+    inLanguage: page.data.lang
   });
 </script>
 
@@ -65,7 +67,9 @@
       <a class="pill" href="#build">{m.course.buildIt}</a>
       <a class="pill" href="#parts">{m.course.parts}</a>
       {#if data.scene}
-        <a class="pill" href={`/course/${data.code}/print`}>{m.print.link}</a>
+        <a class="pill" href={localPath(`/course/${data.code}/print`, page.data.lang)}>
+          {m.print.link}
+        </a>
       {/if}
     </div>
     <CanIBuild code={data.code} />
@@ -98,7 +102,7 @@
               {#each section.rows as row (row.label)}
                 <li>
                   <span class="n">{row.count}</span>
-                  <a href={`/pieces/${pieceSlug(row.label)}`}>
+                  <a href={localPath(`/pieces/${pieceSlug(row.label)}`, page.data.lang)}>
                     {localPieceName(row.label, page.data.lang)}
                   </a>
                 </li>
@@ -110,7 +114,7 @@
     {/if}
     <p class="downloads">
       {m.course.download}:
-      <a href={`/course/${data.code}/print`}>{m.print.link}</a> ·
+      <a href={localPath(`/course/${data.code}/print`, page.data.lang)}>{m.print.link}</a> ·
       <a href={`/api/course/${data.code}/bom?format=csv`}>{m.course.csv}</a> ·
       <a href={`/api/course/${data.code}/bom`}>{m.course.json}</a> ·
       <a href={`/api/course/${data.code}/dump`}>{m.course.dump}</a> ·

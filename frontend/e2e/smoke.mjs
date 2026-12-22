@@ -4,6 +4,8 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import puppeteer from 'puppeteer-core';
 
 const FE = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -244,7 +246,7 @@ await bothWidths(
 console.log('German');
 {
   const de = { cookie: 'lang=de' };
-  await bothWidths('home de', await render('/', 'home-de', de), {}, async (page, width) => {
+  await bothWidths('home de', await render('/de', 'home-de', de), {}, async (page, width) => {
     if (width !== 1440) return;
     const lang = await page.evaluate(() => document.documentElement.lang);
     check('home de: html lang is de', lang === 'de', lang);
@@ -255,7 +257,7 @@ console.log('German');
   });
   await bothWidths(
     'course de',
-    await render('/course/TESTFINISH', 'finish-de', de),
+    await render('/de/course/TESTFINISH', 'finish-de', de),
     {},
     async (page, width) => {
       if (width !== 1440) return;
@@ -265,9 +267,6 @@ console.log('German');
       check('course de: German build steps', /Schritt 1 von/.test(steps), steps.slice(0, 120));
     }
   );
-  const accept = await render('/', 'home-accept', { 'accept-language': 'de-DE,de;q=0.9' });
-  const html = readFileSync(accept, 'utf8');
-  check('Accept-Language de renders German', html.includes('<html lang="de"'));
 }
 
 console.log('build steps');
@@ -471,6 +470,126 @@ console.log('Touch');
   check('touch: twisting two fingers turns the model', (await shot()) !== still);
   check('touch: two fingers leave the page in place', (await scrollY()) === top);
   await page.close();
+}
+
+console.log('languages, on the running server');
+{
+  const backend = createServer((req, res) => {
+    const body = apiAnswer(new URL(req.url, 'http://x').pathname);
+    res.writeHead(body === null ? 404 : 200, { 'content-type': 'application/json' });
+    res.end(body ?? 'not found');
+  });
+  const listening = (server) =>
+    new Promise((r) => server.listen(0, '127.0.0.1', () => r(server.address().port)));
+  const probe = createServer();
+  const port = await listening(probe);
+  await new Promise((r) => probe.close(r));
+  const origin = `http://127.0.0.1:${port}`;
+  const app = spawn(process.execPath, [join(FE, 'build', 'index.js')], {
+    env: {
+      ...process.env,
+      INTERNAL_API: `http://127.0.0.1:${await listening(backend)}`,
+      HOST: '127.0.0.1',
+      PORT: String(port),
+      ORIGIN: origin
+    },
+    stdio: 'ignore'
+  });
+  const german = { 'accept-language': 'de-DE,de;q=0.9,en;q=0.5' };
+  const get = (path, headers = {}) =>
+    realFetch(origin + path, { redirect: 'manual', headers: { accept: 'text/html', ...headers } });
+  for (let k = 0; k < 50; k++) {
+    if (await get('/about').catch(() => null)) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  const goesTo = async (path, headers) => {
+    const res = await get(path, headers);
+    return `${res.status} ${(res.headers.get('location') ?? '').replace(origin, '')}`.trim();
+  };
+  const english = { 'accept-language': 'en-GB,en' };
+  for (const [name, path, headers, expected] of [
+    ['German browser', '/courses?max=40', german, '302 /de/courses?max=40'],
+    ['German browser, home', '/', german, '302 /de'],
+    ['German choice', '/sets', { ...english, cookie: 'lang=de' }, '302 /de/sets'],
+    ['English choice in a German browser', '/sets', { ...german, cookie: 'lang=en' }, '200'],
+    ['no language named', '/sets', {}, '200'],
+    ['German address in an English browser', '/de/sets', english, '200'],
+    ['trailing slash', '/de/', english, '308 /de'],
+    ['doubled prefix', '/de/de/sets', german, '404'],
+    ['lowercase code', '/de/course/testfinish', {}, '301 /de/course/TESTFINISH'],
+    ['unknown page', '/de/nothing', {}, '404'],
+    ['data', '/api/set/list', german, '200'],
+    ['data under the prefix', '/de/api/set/list', german, '404'],
+    ['file', '/robots.txt', german, '200'],
+    ['file under the prefix', '/de/sitemap.xml', german, '404'],
+    ['page data', '/sets/__data.json', german, '200'],
+    ['lookup on a German page', '/lookup?code=abc-123&lang=de', english, '303 /de/course/ABC123'],
+    ['switch', '/lang?set=en&to=%2Fsets', german, '303 /sets']
+  ]) {
+    const got = await goesTo(path, headers);
+    check(`${name}: ${path}`, got === expected, got);
+  }
+  const vary = (await get('/sets')).headers.get('vary') ?? '';
+  check('bare pages vary by language', /Accept-Language/i.test(vary) && /Cookie/i.test(vary), vary);
+  const html = await (await get('/de/course/TESTFINISH', english)).text();
+  const has = (s) => html.includes(s);
+  check('German page: html lang', has('<html lang="de"'));
+  check(
+    'German page: canonical and alternates',
+    has(`rel="canonical" href="${origin}/de/course/TESTFINISH"`) &&
+      has(`hreflang="en" href="${origin}/course/TESTFINISH"`) &&
+      has(`hreflang="de" href="${origin}/de/course/TESTFINISH"`) &&
+      has(`hreflang="x-default" href="${origin}/course/TESTFINISH"`)
+  );
+  const map = await (await get('/sitemap.xml')).text();
+  check(
+    'sitemap: both languages',
+    map.includes('/de/courses</loc>') && map.includes('/courses</loc>')
+  );
+
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setExtraHTTPHeaders({ 'accept-language': 'de-DE,de' });
+  await page.setViewport({ width: 1440, height: 900 });
+  const at = () => new URL(page.url()).pathname + new URL(page.url()).search;
+  const h1 = () => page.$eval('h1', (e) => e.textContent.trim());
+  const settle = () => new Promise((r) => setTimeout(r, 1000));
+  await page.goto(`${origin}/`, { waitUntil: 'load' });
+  await settle();
+  check('browser: German home', at() === '/de', at());
+  await page.evaluate(() => (window.stayed = true));
+  await page.click('#primary-links a[href="/de/pieces"]');
+  await settle();
+  check(
+    'browser: a link stays German without a reload',
+    at() === '/de/pieces' && (await page.evaluate(() => window.stayed === true)),
+    `${at()} ${await h1()}`
+  );
+  await page.goto(`${origin}/de/courses?max=100`, { waitUntil: 'load' });
+  await settle();
+  await page.type('input[name=min]', '5');
+  await new Promise((r) => setTimeout(r, 1500));
+  check(
+    'browser: filters stay German',
+    at().startsWith('/de/courses?') && at().includes('min=5'),
+    at()
+  );
+  await page.click('.langs a[hreflang=en]');
+  await settle();
+  check(
+    'browser: switching keeps the page and its filter',
+    at().startsWith('/courses?') && at().includes('min=5') && at().includes('max=100'),
+    at()
+  );
+  await page.click('#primary-links a[href="/sets"]');
+  await settle();
+  await page.reload({ waitUntil: 'load' });
+  check('browser: English stays chosen', at() === '/sets', at());
+  check('browser: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await page.close();
+  app.kill();
+  backend.close();
 }
 
 await browser.close();

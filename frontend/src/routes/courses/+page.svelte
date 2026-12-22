@@ -20,6 +20,7 @@
   } from '$lib/inventory';
 
   import { t } from '$lib/i18n/messages';
+  import { localPath } from '$lib/i18n/links';
   import type { Lang } from '$lib/i18n/lang';
 
   let { data } = $props();
@@ -82,7 +83,11 @@
       let query = filterQuery(current());
       if (mineValue) query += `${query ? '&' : '?'}mine=${mineValue}`;
       shown = PAGE_SIZE;
-      goto(`/courses${query}`, { replaceState: true, keepFocus: true, noScroll: true });
+      goto(localPath(`/courses${query}`, page.data.lang), {
+        replaceState: true,
+        keepFocus: true,
+        noScroll: true
+      });
     }, delay);
   }
 
@@ -143,7 +148,7 @@
   const pageHref = (p: number) => {
     let query = filterQuery(data.filter, p);
     if (mine) query += `${query ? '&' : '?'}mine=${mine}`;
-    return `/courses${query}`;
+    return localPath(`/courses${query}`, page.data.lang);
   };
 </script>
 
@@ -156,7 +161,7 @@
   <form
     class="filters sheet"
     method="get"
-    action="/courses"
+    action={localPath('/courses', page.data.lang)}
     onsubmit={(e) => (e.preventDefault(), apply())}
   >
     <details bind:open={filtersOpen}>
@@ -285,7 +290,8 @@
             {/each}
           {:else}
             <p class="note">
-              <a href="/build">{m.courses.countBoxes}</a>{m.courses.toFilter}
+              <a href={localPath('/build', page.data.lang)}>{m.courses.countBoxes}</a>{m.courses
+                .toFilter}
             </p>
           {/if}
         </fieldset>
@@ -301,7 +307,7 @@
         <div class="actions">
           <noscript><button class="pill primary" type="submit">{m.courses.apply}</button></noscript>
           {#if filtered}
-            <a class="pill" href="/courses">{m.courses.clear}</a>
+            <a class="pill" href={localPath('/courses', page.data.lang)}>{m.courses.clear}</a>
           {/if}
         </div>
       </div>
@@ -317,7 +323,7 @@
     {:else if list.length === 0}
       <div class="empty sheet">
         <p>{m.courses.noMatch}</p>
-        <a class="pill" href="/courses">{m.courses.showAll}</a>
+        <a class="pill" href={localPath('/courses', page.data.lang)}>{m.courses.showAll}</a>
       </div>
     {:else}
       <ul class="cards">
@@ -325,7 +331,12 @@
           {@const sim = simulationLabel(c, lang)}
           {@const missing = short(c)}
           <li class="card">
-            <a class="thumb" href={`/course/${c.code}`} tabindex="-1" aria-hidden="true">
+            <a
+              class="thumb"
+              href={localPath(`/course/${c.code}`, page.data.lang)}
+              tabindex="-1"
+              aria-hidden="true"
+            >
               <img
                 src={`/course/${c.code}/preview.png?size=card`}
                 alt=""
@@ -336,7 +347,9 @@
               />
             </a>
             {#if c.title}<span class="code article-no">{c.code}</span>{/if}
-            <a class="title" href={`/course/${c.code}`}>{c.title || c.code}</a>
+            <a class="title" href={localPath(`/course/${c.code}`, page.data.lang)}>
+              {c.title || c.code}
+            </a>
             <p class="meta">{metaLine(c)}</p>
             <p class="marks">
               {#if missing === 0}

@@ -3,6 +3,7 @@
   import { groupSets } from '$lib/sets';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
+  import { localPath } from '$lib/i18n/links';
   import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
   const m = $derived(t(page.data.lang));
@@ -37,7 +38,7 @@
               {#each set.pieces as piece (piece.label)}
                 <tr>
                   <td>
-                    <a href={`/pieces/${pieceSlug(piece.label)}`}>
+                    <a href={localPath(`/pieces/${pieceSlug(piece.label)}`, page.data.lang)}>
                       {localPieceName(piece.label, page.data.lang)}
                     </a>
                   </td>

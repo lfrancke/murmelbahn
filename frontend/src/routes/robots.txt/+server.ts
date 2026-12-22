@@ -1,4 +1,5 @@
 import type { RequestHandler } from './$types';
+import { localPath } from '$lib/i18n/links';
 
 const CACHE_HEADERS = {
   'Content-Type': 'text/plain; charset=utf-8',
@@ -24,7 +25,12 @@ const TRAINING_CRAWLERS = [
 ];
 
 /** Paths that are expensive to render or not worth indexing for anyone. */
-const EXPENSIVE = ['/api/', '/course/*/print', '/generate?', '/lookup'];
+const EXPENSIVE = [
+  '/api/',
+  '/lookup',
+  '/lang',
+  ...['/course/*/print', '/generate?'].flatMap((p) => [p, localPath(p, 'de')])
+];
 
 export const GET: RequestHandler = ({ url }) => {
   const everyone = EXPENSIVE.map((path) => `Disallow: ${path}`).join('\n');

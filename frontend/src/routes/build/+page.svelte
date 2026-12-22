@@ -18,6 +18,7 @@
   import { groupSets } from '$lib/sets';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
+  import { localPath } from '$lib/i18n/links';
   import type { Lang } from '$lib/i18n/lang';
 
   let { data } = $props();
@@ -263,7 +264,7 @@
           <ul class="courses">
             {#each listed.slice(0, 200) as c (c.course.code)}
               <li>
-                <a href={`/course/${c.course.code}`}>{c.course.title || c.course.code}</a>
+                <a href={localPath(`/course/${c.course.code}`, page.data.lang)}>{c.course.title || c.course.code}</a>
                 <small>{c.course.code} · {m.common.pieces(c.course.pieces)}</small>
                 {@render outcome(c.course)}
                 {#if c.swaps.length}
@@ -292,7 +293,7 @@
           <ul class="courses">
             {#each listed.slice(0, 200) as c (c.course.code)}
               <li>
-                <a href={`/course/${c.course.code}`}>{c.course.title || c.course.code}</a>
+                <a href={localPath(`/course/${c.course.code}`, page.data.lang)}>{c.course.title || c.course.code}</a>
                 <small>{c.course.code} · {m.common.pieces(c.course.pieces)}</small>
                 {@render outcome(c.course)}
                 <span class="missing">

@@ -1,6 +1,7 @@
 import type { Handle, HandleFetch, RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { LANG_COOKIE, pickLang } from '$lib/i18n/lang';
+import { localPath, pathLang } from '$lib/i18n/links';
 import { withClientAddress } from '$lib/forward';
 
 const BASE = env.INTERNAL_API ?? 'http://localhost:8080';
@@ -56,12 +57,13 @@ function logRequest(event: RequestEvent, status: number, ms: number) {
 
 /**
  * adapter-node serves prebuilt files compressed but not rendered pages, and a
- * big course page is about 1 MB of HTML.
+ * big course page is about 1 MB of HTML, the sitemap about as much.
  */
 function compressed(request: Request, response: Response): Response {
-  const html = response.headers.get('content-type')?.startsWith('text/html');
+  const type = response.headers.get('content-type') ?? '';
+  const text = type.startsWith('text/html') || type.startsWith('application/xml');
   const gzip = request.headers.get('accept-encoding')?.includes('gzip');
-  if (!html || !gzip || !response.body || response.headers.has('content-encoding')) {
+  if (!text || !gzip || !response.body || response.headers.has('content-encoding')) {
     return response;
   }
   const headers = new Headers(response.headers);
@@ -136,14 +138,45 @@ const route: Handle = async ({ event, resolve }) => {
     }
     return new Response(upstream.body, { status: upstream.status, headers: out });
   }
-  event.locals.lang = pickLang(
+  const wanted = pickLang(
     event.cookies.get(LANG_COOKIE),
     event.request.headers.get('accept-language')
   );
-  return resolve(event, {
+  // A page's language is the one its address names. Files and actions that
+  // have no address per language go by the visitor.
+  const named = pathLang(path);
+  const german = localPath(path, 'de');
+  const shared = german === path && !named;
+  event.locals.lang = named ?? (shared ? wanted : 'en');
+
+  if (!named && !shared && wanted === 'de' && isNavigation(event)) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location: german + event.url.search,
+        vary: PAGE_VARY,
+        'cache-control': 'private, no-store'
+      }
+    });
+  }
+  const response = await resolve(event, {
     transformPageChunk: ({ html }) => html.replace('%lang%', event.locals.lang)
   });
+  if (!named && !shared) response.headers.append('vary', PAGE_VARY);
+  return response;
 };
+
+/** What decides whether a page's bare address leads to its German one. */
+const PAGE_VARY = 'Accept-Language, Cookie';
+
+/** A browser opening a page, as opposed to loading data for one. */
+function isNavigation({ request, isDataRequest }: RequestEvent): boolean {
+  return (
+    (request.method === 'GET' || request.method === 'HEAD') &&
+    !isDataRequest &&
+    !!request.headers.get('accept')?.includes('text/html')
+  );
+}
 
 // Page loads call the backend directly, past `handle`, so without this every
 // visitor would share the backend's "unknown" rate-limit bucket.

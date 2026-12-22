@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
+  import { localPath } from '$lib/i18n/links';
   const m = $derived(t(page.data.lang));
 </script>
 
@@ -9,7 +10,7 @@
     <div class="row">
       <span>{m.site.footer}</span>
       <a href="https://github.com/lfrancke/murmelbahn" rel="noopener">GitHub</a>
-      <a href="/about">{m.nav.about}</a>
+      <a href={localPath('/about', page.data.lang)}>{m.nav.about}</a>
       <span class="note">{m.site.notAffiliated}</span>
     </div>
   </div>

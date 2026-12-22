@@ -21,6 +21,10 @@ describe('sitemap', () => {
       ]
     });
     expect(xml).toContain('<loc>https://x.test/course/TITLED</loc><lastmod>2026-12-13</lastmod>');
+    expect(xml).toContain(
+      '<loc>https://x.test/de/course/TITLED</loc><lastmod>2026-12-13</lastmod>'
+    );
+    expect(xml).toContain('hreflang="de" href="https://x.test/de"/>');
     expect(xml).toContain('/course/RUNS<');
     expect(xml).not.toContain('/course/TEST<');
     expect(xml).toContain('<loc>https://x.test/pieces/curve</loc>');

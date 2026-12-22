@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
+  import { localPath } from '$lib/i18n/links';
   const m = $derived(t(page.data.lang));
   const missing = $derived(page.status === 404);
   // SvelteKit's own messages are English and say little.
@@ -17,6 +18,7 @@
 </header>
 
 <form class="lookup" action="/lookup" method="get">
+  <input type="hidden" name="lang" value={page.data.lang} />
   <label for="error-code">{m.error.another}</label>
   <div>
     <input
@@ -33,8 +35,8 @@
 </form>
 
 <p class="ways">
-  <a class="pill" href="/courses">{m.error.browse}</a>
-  <a class="pill" href="/">{m.error.home}</a>
+  <a class="pill" href={localPath('/courses', page.data.lang)}>{m.error.browse}</a>
+  <a class="pill" href={localPath('/', page.data.lang)}>{m.error.home}</a>
 </p>
 
 <style>

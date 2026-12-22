@@ -4,6 +4,7 @@
   import { page } from '$app/state';
   import CourseView from '$lib/components/CourseView.svelte';
   import { t } from '$lib/i18n/messages';
+  import { localPath } from '$lib/i18n/links';
   let { data } = $props();
   const m = $derived(t(page.data.lang));
   const origin = $derived(page.data.origin as string | undefined);
@@ -12,7 +13,8 @@
     '@type': 'WebSite',
     name: SITE_NAME,
     description: m.site.defaultDescription,
-    url: origin
+    url: `${origin}${localPath('/', page.data.lang)}`,
+    inLanguage: page.data.lang
   });
   const orgJsonLd = $derived({
     '@context': 'https://schema.org',
@@ -34,6 +36,7 @@
     <h1>{m.home.title}</h1>
     <p class="lead">{m.home.lead}</p>
     <form action="/lookup" method="get" role="search" class="lookup">
+      <input type="hidden" name="lang" value={page.data.lang} />
       <label for="code">{m.home.codeLabel}</label>
       <div class="field">
         <input
@@ -50,7 +53,7 @@
     </form>
     {#if data.courseCount}
       <p class="count">
-        <a href="/courses">{m.home.savedLink(data.courseCount)}</a>
+        <a href={localPath('/courses', page.data.lang)}>{m.home.savedLink(data.courseCount)}</a>
       </p>
     {/if}
   </div>
@@ -58,7 +61,9 @@
     <figure class="stage">
       <CourseView data={data.scene} hero />
       <figcaption>
-        <a href={`/course/${data.scene.code}`}>{data.scene.title || data.scene.code}</a>
+        <a href={localPath(`/course/${data.scene.code}`, page.data.lang)}>
+          {data.scene.title || data.scene.code}
+        </a>
         <span class="article-no">{data.scene.code}</span>
         <span class="note">{m.home.caption}</span>
       </figcaption>
@@ -70,28 +75,30 @@
   <h2>{m.home.pathsLabel}</h2>
   <ol>
     <li>
-      <a href="/build">
+      <a href={localPath('/build', page.data.lang)}>
         <span class="what">{m.home.path1Title}</span>
         <span class="why">{m.home.path1Text}</span>
         <span class="where">{m.nav.build}</span>
       </a>
     </li>
     <li>
-      <a href={data.scene ? `/course/${data.scene.code}#build` : '/build'}>
+      <a
+        href={localPath(data.scene ? `/course/${data.scene.code}#build` : '/build', page.data.lang)}
+      >
         <span class="what">{m.home.path2Title}</span>
         <span class="why">{m.home.path2Text}</span>
         <span class="where">{data.scene?.title || m.nav.courses}</span>
       </a>
     </li>
     <li>
-      <a href="/courses">
+      <a href={localPath('/courses', page.data.lang)}>
         <span class="what">{m.home.path3Title}</span>
         <span class="why">{m.home.path3Text}</span>
         <span class="where">{m.nav.courses}</span>
       </a>
     </li>
     <li>
-      <a href="/pieces">
+      <a href={localPath('/pieces', page.data.lang)}>
         <span class="what">{m.home.path4Title}</span>
         <span class="why">{m.home.path4Text}</span>
         <span class="where">{m.nav.pieces}</span>

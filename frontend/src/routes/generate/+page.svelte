@@ -20,6 +20,7 @@
   } from '$lib/generator';
   import type { SceneResponse } from '$lib/scene/types';
   import { t } from '$lib/i18n/messages';
+  import { localPath } from '$lib/i18n/links';
   import type { Lang } from '$lib/i18n/lang';
 
   let { data } = $props();
@@ -136,7 +137,7 @@
     event.preventDefault();
     if (!inv) return;
     const p = encodeParams(paramsFromInventory(inv, required, size, randomSeed()));
-    await goto(`/generate?p=${p}`, { noScroll: true });
+    await goto(localPath(`/generate?p=${p}`, page.data.lang), { noScroll: true });
   }
 
   function toggle(kind: string) {
@@ -181,11 +182,13 @@
 
 <form class="sheet form" method="get" onsubmit={generate}>
   <noscript>
-    <p class="notice">{m.generate.noscript} <a href="/build">{m.nav.build}</a></p>
+    <p class="notice">
+      {m.generate.noscript} <a href={localPath('/build', page.data.lang)}>{m.nav.build}</a>
+    </p>
   </noscript>
   {#if inv && !hasInventory}
     <p class="notice">
-      {m.generate.noBoxes} <a href="/build">{m.generate.addBoxes}</a>
+      {m.generate.noBoxes} <a href={localPath('/build', page.data.lang)}>{m.generate.addBoxes}</a>
       {m.generate.thenBack}
     </p>
   {/if}

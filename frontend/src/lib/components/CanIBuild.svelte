@@ -11,6 +11,7 @@
 
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
+  import { localPath } from '$lib/i18n/links';
   import type { Lang } from '$lib/i18n/lang';
 
   let { code }: { code: string } = $props();
@@ -52,7 +53,7 @@
 
 <div class="can" aria-live="polite">
   {#if state.kind === 'no-inventory'}
-    <p><a href="/build">{m.can.countBoxes}</a>{m.can.toSee}</p>
+    <p><a href={localPath('/build', page.data.lang)}>{m.can.countBoxes}</a>{m.can.toSee}</p>
   {:else if state.kind === 'checked' && state.check.missingTotal === 0}
     <p class="yes"><span class="circled">{m.can.yes}</span></p>
   {:else if state.kind === 'checked'}
@@ -64,7 +65,7 @@
         .join(', ')}{state.check.missing.length > 6
         ? m.can.more(state.check.missing.length - 6)
         : ''}.
-      <a href="/build">{m.can.help}</a>
+      <a href={localPath('/build', page.data.lang)}>{m.can.help}</a>
     </p>
   {/if}
 </div>

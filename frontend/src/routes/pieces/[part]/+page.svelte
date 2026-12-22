@@ -1,13 +1,14 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
+  import { localPath } from '$lib/i18n/links';
   import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
   const m = $derived(t(page.data.lang));
 </script>
 
 <header class="head">
-  <p class="back"><a href="/pieces">← {m.pieces.title}</a></p>
+  <p class="back"><a href={localPath('/pieces', page.data.lang)}>← {m.pieces.title}</a></p>
   <h1 class="page-title">{localPieceName(data.label ?? '', page.data.lang)}</h1>
   <p class="page-lead">{m.pieces.usedIn(data.courses.length)}</p>
 </header>
@@ -15,7 +16,7 @@
 <ol class="course-list">
   {#each data.courses as c (c.code)}
     <li>
-      <a href={`/course/${c.code}`}>{c.title || c.code}</a>
+      <a href={localPath(`/course/${c.code}`, page.data.lang)}>{c.title || c.code}</a>
       <span class="count">{c.count}×</span>
       <small>{c.code} · {m.pieces.inTotal(c.pieces)}</small>
     </li>

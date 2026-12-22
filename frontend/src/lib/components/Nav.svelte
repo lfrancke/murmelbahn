@@ -2,12 +2,19 @@
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
+  import { barePath, localPath } from '$lib/i18n/links';
   import { LANGS, type Lang } from '$lib/i18n/lang';
-  const path = $derived(page.url.pathname);
+  const path = $derived(barePath(page.url.pathname));
   const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
   const m = $derived(t(lang));
-  const switchHref = (to: Lang) =>
-    `/lang?set=${to}&to=${encodeURIComponent(page.url.pathname + page.url.search)}`;
+  const switchHref = (to: Lang, from = page.url.pathname + page.url.search) =>
+    `/lang?set=${to}&to=${encodeURIComponent(localPath(from, to))}`;
+  // The build step and the generator's suggestion change the address without
+  // a navigation, so the link takes the address at the time of the click.
+  function refresh(e: MouseEvent, to: Lang) {
+    const { pathname, search, hash } = window.location;
+    (e.currentTarget as HTMLAnchorElement).href = switchHref(to, pathname + search + hash);
+  }
   // On phones the links fold behind a menu button. Without JavaScript they
   // stay visible, so the menu only folds once the page is running.
   let open = $state(false);
@@ -33,7 +40,9 @@
 
 <header>
   <nav class="wrap" aria-label={m.nav.primary}>
-    <a href="/" class="brand"><span class="marble" aria-hidden="true"></span>Murmelbahn</a>
+    <a href={localPath('/', page.data.lang)} class="brand">
+      <span class="marble" aria-hidden="true"></span>Murmelbahn
+    </a>
     {#if running}
       <button
         type="button"
@@ -48,7 +57,10 @@
     <ul id="primary-links" class:folded={running && !open}>
       {#each links as link (link.href)}
         <li>
-          <a href={link.href} aria-current={path.startsWith(link.href) ? 'page' : undefined}>
+          <a
+            href={localPath(link.href, lang)}
+            aria-current={path.startsWith(link.href) ? 'page' : undefined}
+          >
             {link.label}
           </a>
         </li>
@@ -58,6 +70,7 @@
           {#each LANGS as l (l)}
             <a
               href={switchHref(l)}
+              onclick={(e) => refresh(e, l)}
               hreflang={l}
               lang={l}
               data-sveltekit-reload

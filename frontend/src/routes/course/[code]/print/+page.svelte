@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
   import { t } from '$lib/i18n/messages';
+  import { localPath } from '$lib/i18n/links';
   import type { Lang } from '$lib/i18n/lang';
   import { localPieceName } from '$lib/scene/names';
   import { buildSteps } from '$lib/scene/steps';
@@ -105,7 +106,7 @@
   </header>
 
   <div class="controls" aria-live="polite">
-    <a href={`/course/${data.code}`}>{m.print.back}</a>
+    <a href={localPath(`/course/${data.code}`, page.data.lang)}>{m.print.back}</a>
     <button type="button" class="pill primary" disabled={!ready} onclick={() => window.print()}>
       {m.print.print}
     </button>

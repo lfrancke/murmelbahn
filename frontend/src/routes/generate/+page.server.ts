@@ -3,6 +3,7 @@ import type { PageServerLoad } from './$types';
 import { fetchPlaceable, fetchSets, type PlaceablePiece } from '$lib/api';
 import { decodeParams, encodeParams, randomSeed } from '$lib/generator';
 import { generatorEnabled } from '$lib/server/flags';
+import { localPath } from '$lib/i18n/links';
 import { t } from '$lib/i18n/messages';
 
 // The server only renders the form. Generating happens in the browser, so
@@ -27,7 +28,8 @@ export const load: PageServerLoad = async ({ url, fetch, locals }) => {
   }
   // A link without a seed gets one, so the address always reproduces the result.
   if (params.seed === undefined) {
-    throw redirect(303, `/generate?p=${encodeParams({ ...params, seed: randomSeed() })}`);
+    const p = encodeParams({ ...params, seed: randomSeed() });
+    throw redirect(303, localPath(`/generate?p=${p}`, locals.lang));
   }
   return { placeable, setContents, params, error: null, seo };
 };

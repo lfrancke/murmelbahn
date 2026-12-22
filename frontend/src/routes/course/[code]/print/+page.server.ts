@@ -2,12 +2,15 @@ import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { fetchSavedCourse, fetchBom, fetchScene, RateLimitedError, BusyError } from '$lib/api';
 import { bomSections } from '$lib/bom';
+import { localPath } from '$lib/i18n/links';
 import { t } from '$lib/i18n/messages';
 
 export const load: PageServerLoad = async ({ params, fetch, locals }) => {
   const code = params.code.trim().toUpperCase();
   // One address per course, so links and search engines agree on it.
-  if (code !== params.code) throw redirect(301, `/course/${encodeURIComponent(code)}/print`);
+  if (code !== params.code) {
+    throw redirect(301, localPath(`/course/${encodeURIComponent(code)}/print`, locals.lang));
+  }
   const m = t(locals.lang);
   let saved, bom, scene;
   try {

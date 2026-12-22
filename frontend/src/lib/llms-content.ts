@@ -9,6 +9,8 @@ export function buildLlmsTxt(origin: string): string {
 
 ## Pages
 
+Addresses are in English. The German version of a page is at the same address under ${origin}/de, for example ${origin}/de/courses.
+
 - [Home and course lookup](${origin}/)
 - [Courses](${origin}/courses): every saved course, with filters by size, plates, pieces and your boxes.
 - [What can I build?](${origin}/build): enter the sets you own to find the courses you can build.

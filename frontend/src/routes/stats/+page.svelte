@@ -2,6 +2,7 @@
   import { pieceSlug } from '$lib/pieces';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
+  import { localPath } from '$lib/i18n/links';
   import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
   const m = $derived(t(page.data.lang));
@@ -18,7 +19,7 @@
   <ol class="bars">
     {#each data.popular as p (p.label)}
       <li>
-        <a class="bar-label" href={`/pieces/${pieceSlug(p.label)}`}>
+        <a class="bar-label" href={localPath(`/pieces/${pieceSlug(p.label)}`, page.data.lang)}>
           {localPieceName(p.label, page.data.lang)}
         </a>
         <span class="bar" style:width={`${(p.courses / top) * 100}%`}></span>
@@ -33,7 +34,7 @@
   <ol class="biggest">
     {#each data.biggest as c (c.code)}
       <li>
-        <a href={`/course/${c.code}`}>{c.title || c.code}</a>
+        <a href={localPath(`/course/${c.code}`, page.data.lang)}>{c.title || c.code}</a>
         <small>{c.code} · {m.common.pieces(c.pieces)}</small>
       </li>
     {/each}
