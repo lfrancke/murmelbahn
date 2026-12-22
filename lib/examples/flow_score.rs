@@ -3,7 +3,11 @@
 //! purpose, why the others stop, and which unmodelled pieces block the most
 //! courses.
 //!
-//! Usage: `cargo run --release -p murmelbahn-lib --example flow_score [DIR]`
+//! The share of courses that run counts a course once a single marble ends on
+//! purpose. The strict share wants every marble to finish, rest on purpose or
+//! set off a release. Courses without a start are in neither.
+//!
+//! Usage: `cargo run --release -p murmelbahn-lib --example flow_score [DIR]...`
 
 use murmelbahn_lib::app::course::SavedCourse;
 use murmelbahn_lib::app::layer::TileKind;
@@ -12,9 +16,6 @@ use murmelbahn_lib::generate::flow::{Board, Outcome, Stop, routes};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 fn main() {
-    let dir = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/tests/test-data").to_string());
     // BOUNCES="Catch:0,Cascade:0" tries bounce-back rules without editing
     // data/tile_catches.json.
     let mut catalogue = Catalogue::load();
@@ -48,8 +49,18 @@ fn main() {
             }
         }
     }
-    let cat = &catalogue;
-    let mut paths: Vec<_> = std::fs::read_dir(&dir)
+    let mut dirs: Vec<String> = std::env::args().skip(1).collect();
+    if dirs.is_empty() {
+        dirs.push(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/test-data").to_string());
+    }
+    for dir in &dirs {
+        println!("== {dir}");
+        score(dir, &catalogue);
+    }
+}
+
+fn score(dir: &str, cat: &Catalogue) {
+    let mut paths: Vec<_> = std::fs::read_dir(dir)
         .expect("corpus dir")
         .flatten()
         .map(|e| e.path())
@@ -57,7 +68,7 @@ fn main() {
         .collect();
     paths.sort();
 
-    let (mut courses, mut with_start, mut course_ok) = (0, 0, 0);
+    let (mut courses, mut with_start, mut course_ok, mut strict) = (0, 0, 0, 0);
     let (mut starts, mut finished, mut resting, mut triggering) = (0, 0, 0, 0);
     let (mut freed, mut freed_finished) = (0, 0);
     let (mut marbles, mut marbles_finished) = (0, 0);
@@ -78,6 +89,10 @@ fn main() {
             continue;
         }
         with_start += 1;
+        strict += usize::from(
+            runs.iter()
+                .all(|(_, r)| r.ends_on_purpose() || r.outcome == Outcome::Released),
+        );
 
         // Share of pieces with exits that any marble passes, for the first
         // marble of each start (with what it releases) and for all marbles.
@@ -186,6 +201,12 @@ fn main() {
     }
     println!(
         "{courses} courses, {with_start} with a start, {course_ok} where a marble finishes or rests on purpose"
+    );
+    let share = |n: usize| n as f64 / with_start.max(1) as f64 * 100.0;
+    println!(
+        "of courses with a start: {:.1}% run, {strict} ({:.1}%) with every marble ending on purpose",
+        share(course_ok),
+        share(strict)
     );
     println!(
         "{starts} starts: {finished} finish, {resting} come to rest on purpose, {triggering} set off a release"
