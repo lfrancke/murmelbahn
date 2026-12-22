@@ -698,6 +698,42 @@ console.log('languages, on the running server');
   check('browser: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await page.close();
 
+  // Pieces come from their models, and stay simple shapes when those are missing.
+  const modelsOf = async (blocked) => {
+    const p = await browser.newPage();
+    p.on('pageerror', (err) => errors.push(err.message));
+    let stopped = 0;
+    if (blocked) {
+      await p.setRequestInterception(true);
+      p.on('request', async (req) => {
+        const name = new URL(req.url()).pathname;
+        const file = join(CLIENT, name);
+        const model =
+          name.endsWith('.js') && readFileSync(file, 'utf8').includes('data:application/octet');
+        if (model) stopped += 1;
+        return model ? req.abort() : req.continue();
+      });
+    }
+    await p.goto(`${origin}/course/TESTFINISH`, { waitUntil: 'load' });
+    await new Promise((r) => setTimeout(r, 2500));
+    const state = await p.$eval('.course-view canvas', (c) => c.dataset.models);
+    const picture = await drawn(p, '.course-view canvas');
+    await p.close();
+    return { state, picture, stopped };
+  };
+  const withModels = await modelsOf(false);
+  check(
+    'models: pieces are drawn from their models',
+    withModels.state === 'loaded' && withModels.picture,
+    JSON.stringify(withModels)
+  );
+  const without = await modelsOf(true);
+  check(
+    'models: simple shapes stand in when they cannot be loaded',
+    without.stopped > 0 && without.state === 'simple' && without.picture,
+    JSON.stringify(without)
+  );
+
   // One device shares its boxes, another with a German browser takes them.
   const device = async (language, inventory) => {
     const context = await browser.createBrowserContext();

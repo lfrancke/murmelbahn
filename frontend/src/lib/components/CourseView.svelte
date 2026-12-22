@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loadModels } from '$lib/scene/models';
   import { untrack } from 'svelte';
   import type { SceneResponse } from '$lib/scene/types';
   import type { CourseView, HoverInfo, RenderStats } from '$lib/scene/render';
@@ -72,6 +73,8 @@
     perfOnly = flag === 'perf';
     let disposed = false;
     let created: CourseView | null = null;
+    // Starts here so the pieces' models arrive about when the renderer does.
+    loadModels(data.scene).catch(() => {});
     import('$lib/scene/render').then((render) => {
       if (disposed) return;
       if (!render.webglAvailable()) {

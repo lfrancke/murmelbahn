@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   CELL_RADIUS,
+  EXIT_DISTANCE,
   MARBLE_RADIUS,
   SMALL_STACKER,
   TOWER_STACKERS,
+  arcPoints,
   type Vec3,
   cellCentre,
   exitPoint,
@@ -21,6 +24,7 @@ import {
 } from './geometry';
 import type { Scene, SceneExit, SceneResponse, SceneTile } from './types';
 import { COLOURS, FAMILY_COLOURS, LIGHT_COLOURS, MARBLE_COLOURS, type Palette } from './palette';
+import { loadModels, loadedModels, STRAIGHT_RAILS, type Model, type Role } from './models';
 import { pieceLabel } from './names';
 import type { BuildStep } from './steps';
 
@@ -29,6 +33,10 @@ const MARBLE_SPEED = 10;
 /** Distance between one marble arriving and the next leaving the same start. */
 const MARBLE_GAP = 6;
 const GROOVE_WIDTH = 0.62;
+/** Height of a plain tile, as tools/tiles builds it. */
+const TILE_TOP = 0.72;
+/** Between the middles of two neighbouring cells. */
+const CELL_STEP = CELL_RADIUS * Math.sqrt(3);
 
 function hexPrism(radius: number, height: number): THREE.BufferGeometry {
   const g = new THREE.CylinderGeometry(radius, radius, height, 6, 1);
@@ -121,20 +129,6 @@ function ribbon(points: Vec3[], width: number, offset = 0): THREE.BufferGeometry
   return g;
 }
 
-function curvePoints(a: Vec3, c: Vec3, b: Vec3, steps = 10): Vec3[] {
-  const out: Vec3[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const u = 1 - t;
-    out.push([
-      u * u * a[0] + 2 * u * t * c[0] + t * t * b[0],
-      u * u * a[1] + 2 * u * t * c[1] + t * t * b[1],
-      u * u * a[2] + 2 * u * t * c[2] + t * t * b[2]
-    ]);
-  }
-  return out;
-}
-
 function lighten(colour: number, amount: number): number {
   return new THREE.Color(colour).lerp(new THREE.Color(0xffffff), amount).getHex();
 }
@@ -142,10 +136,17 @@ function lighten(colour: number, amount: number): number {
 class Materials {
   private cache = new Map<string, THREE.Material>();
 
+  /** What shiny materials reflect. */
+  environment: THREE.Texture | null = null;
+
   constructor(readonly c: Palette = COLOURS) {}
 
+  shiny(colour: number, opts: Partial<THREE.MeshStandardMaterialParameters> = {}) {
+    return this.standard(colour, { envMap: this.environment, envMapIntensity: 0.18, ...opts });
+  }
+
   standard(colour: number, opts: Partial<THREE.MeshStandardMaterialParameters> = {}) {
-    const key = `${colour}:${JSON.stringify(opts)}`;
+    const key = `${colour}:${JSON.stringify({ ...opts, envMap: !!opts.envMap })}`;
     let m = this.cache.get(key);
     if (!m) {
       m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.55, ...opts });
@@ -229,6 +230,135 @@ class Batch {
   }
 }
 
+const modelGeometry = new WeakMap<Model, Map<Role, THREE.BufferGeometry>[]>();
+
+/** A model's shapes per role, at one of its levels of detail. */
+function geometryOf(model: Model, level: number): Map<Role, THREE.BufferGeometry> {
+  let levels = modelGeometry.get(model);
+  if (!levels) {
+    levels = model.levels.map(
+      (parts) =>
+        new Map(
+          parts.map((p) => {
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.BufferAttribute(p.positions, 3));
+            g.setAttribute('normal', new THREE.BufferAttribute(p.normals, 3));
+            g.setIndex(new THREE.BufferAttribute(p.index, 1));
+            return [p.role, g] as const;
+          })
+        )
+    );
+    modelGeometry.set(model, levels);
+  }
+  return levels[level];
+}
+
+/** Collects the pieces drawn from models. */
+class Crowd {
+  private groups = new Map<
+    string,
+    { geometry: THREE.BufferGeometry; mat: THREE.Material; at: THREE.Matrix4[]; shadow: boolean }
+  >();
+
+  constructor(
+    readonly models: Map<string, Model>,
+    /** The level of detail in use. */
+    readonly level: number,
+    /** Outlines for print, where shading alone does not separate pieces. */
+    private outlines: Batch | null
+  ) {}
+
+  has(name: string): boolean {
+    return this.models.has(name);
+  }
+
+  add(
+    name: string,
+    at: THREE.Matrix4,
+    paint: (role: Role) => THREE.Material,
+    { shadow = true, outline = true } = {}
+  ) {
+    const model = this.models.get(name)!;
+    for (const [role, geometry] of geometryOf(model, this.level)) {
+      const mat = paint(role);
+      const key = `${name}:${role}:${mat.id}`;
+      let group = this.groups.get(key);
+      if (!group) this.groups.set(key, (group = { geometry, mat, at: [], shadow }));
+      group.at.push(at);
+    }
+    if (this.outlines && outline)
+      for (const g of geometryOf(model, model.levels.length - 1).values())
+        this.outlines.edges(g, at);
+  }
+
+  /** One mesh per material, however many kinds of pieces there are. */
+  flush(group: THREE.Group) {
+    const byMat = new Map<THREE.Material, { shadow: boolean; list: Placed[] }>();
+    for (const { geometry, mat, at, shadow } of this.groups.values()) {
+      const entry = byMat.get(mat) ?? { shadow, list: [] };
+      entry.list.push({ geometry, at });
+      byMat.set(mat, entry);
+    }
+    for (const [mat, { shadow, list }] of byMat) {
+      const mesh = new THREE.Mesh(placed(list), mat);
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  }
+}
+
+interface Placed {
+  geometry: THREE.BufferGeometry;
+  at: THREE.Matrix4[];
+}
+
+/** All of `groups` placed and put into one shape. */
+function placed(groups: Placed[]): THREE.BufferGeometry {
+  let points = 0;
+  let corners = 0;
+  for (const { geometry, at } of groups) {
+    points += geometry.getAttribute('position').count * at.length;
+    corners += geometry.index!.count * at.length;
+  }
+  const positions = new Float32Array(points * 3);
+  const normals = new Float32Array(points * 3);
+  const index = new Uint32Array(corners);
+  let p = 0;
+  let c = 0;
+  for (const { geometry, at } of groups) {
+    const from = geometry.getAttribute('position').array;
+    const normal = geometry.getAttribute('normal').array;
+    const order = geometry.index!.array;
+    for (const { elements: m } of at) {
+      const first = p / 3;
+      for (let i = 0; i < from.length; i += 3, p += 3) {
+        const [x, y, z] = [from[i], from[i + 1], from[i + 2]];
+        positions[p] = m[0] * x + m[4] * y + m[8] * z + m[12];
+        positions[p + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+        positions[p + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+        // Pieces are only turned, and rails hardly slanted, so the matrix
+        // does for the normals too.
+        const [u, v, w] = [normal[i], normal[i + 1], normal[i + 2]];
+        normals[p] = m[0] * u + m[4] * v + m[8] * w;
+        normals[p + 1] = m[1] * u + m[5] * v + m[9] * w;
+        normals[p + 2] = m[2] * u + m[6] * v + m[10] * w;
+      }
+      for (let i = 0; i < order.length; i++) index[c++] = first + order[i];
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  return g;
+}
+
+/** Courses with more track pieces than this use the light models. */
+const DETAILED_PIECES = 160;
+/** More stackers than this are drawn as plain columns. */
+const DETAILED_STACKERS = 700;
+
 const at = (x: number, y: number, z: number) => new THREE.Matrix4().makeTranslation(x, y, z);
 
 export interface Built {
@@ -249,9 +379,19 @@ export interface PieceFilter {
   rails: Set<number>;
 }
 
-export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): Built {
+export function buildCourse(
+  scene: Scene,
+  mats: Materials,
+  only?: PieceFilter,
+  /** Draws pieces from these; without them every piece is a simple shape. */
+  models: Map<string, Model> | null = null,
+  outlines = false
+): Built {
   const group = new THREE.Group();
   const batch = new Batch();
+  const crowd = models
+    ? new Crowd(models, scene.tiles.length > DETAILED_PIECES ? 1 : 0, outlines ? batch : null)
+    : null;
   const edgeMat = new THREE.LineBasicMaterial({
     color: mats.c.edge,
     transparent: true,
@@ -265,6 +405,7 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
   );
   const used = new Set(scene.tiles.map((t) => t.holder));
   const plateMat = mats.standard(mats.c.plate, { roughness: 0.85 });
+  const rimMat = mats.standard(mats.c.plateRim, { roughness: 0.8 });
   const slotMat = mats.standard(mats.c.plateSlot, { roughness: 0.9 });
   const fadedPlate = mats.standard(mats.c.plate, {
     roughness: 0.85,
@@ -291,8 +432,17 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
     const pos = (c: [number, number]) => cellCentre([layer.cell[0] + c[0], layer.cell[1] + c[1]]);
     if (layer.kind === 'BaseLayerPiece' || layer.kind === 'BaseLayer') {
       const empty = !used.has(layer.id);
+      const seat = empty ? fadedPlate : plateMat;
+      const rim = empty ? fadedPlate : rimMat;
       for (const c of cells) {
         const [x, z] = pos(c);
+        if (crowd?.has('PlateCell')) {
+          crowd.add('PlateCell', at(x, y, z), (role) => (role === 'dark' ? seat : rim), {
+            shadow: false,
+            outline: false
+          });
+          continue;
+        }
         batch.add(sheet, empty ? fadedPlate : plateMat, at(x, y, z), false);
         if (!empty) batch.add(slot, slotMat, at(x, y + SMALL_STACKER, z), false);
       }
@@ -303,6 +453,13 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
     } else {
       for (const c of cells) {
         const [x, z] = pos(c);
+        if (crowd?.has('LayerCell')) {
+          crowd.add('LayerCell', at(x, y, z), (role) => (role === 'dark' ? glassMat : glassEdge), {
+            shadow: false,
+            outline: false
+          });
+          continue;
+        }
         batch.add(hexPrism(CELL_RADIUS * 0.985, SMALL_STACKER), glassMat, at(x, y, z), false);
         batch.add(
           flatRing(CELL_RADIUS * 0.985, CELL_RADIUS * 0.93, 0.03),
@@ -322,10 +479,22 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
   });
   // One prism per column, with a line where two stackers meet: big courses
   // have ten thousand stackers, and a prism each cost most of the triangles.
+  const columnMat = mats.standard(mats.c.column, { roughness: 0.5 });
+  const stackers =
+    scene.tiles.reduce((n, t) => n + t.stackers, 0) / 2 +
+    scene.pillars.reduce((n, p) => n + p.upper - p.lower, 0) / 2;
   const column = (cell: [number, number], from: number, to: number) => {
     const [x, z] = cellCentre(cell);
+    if (crowd?.has('Stacker') && crowd.has('StackerSmall') && stackers <= DETAILED_STACKERS) {
+      for (let h = from; h < to;) {
+        const small = (to - h) % 2 === 1;
+        crowd.add(small ? 'StackerSmall' : 'Stacker', at(x, levelHeight(h), z), () => columnMat);
+        h += small ? 1 : 2;
+      }
+      return;
+    }
     const height = levelHeight(to - from) - 0.04;
-    batch.add(hexPrism(1.15, height), stackerMat, at(x, levelHeight(from), z));
+    batch.add(hexPrism(1.15, height), crowd ? columnMat : stackerMat, at(x, levelHeight(from), z));
     const seams: number[] = [];
     let h = from + ((to - from) % 2 === 1 ? 1 : 2);
     for (; h < to; h += 2) seams.push(levelHeight(h));
@@ -348,7 +517,7 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
   const heights: number[] = [];
   scene.tiles.forEach((tile, i) => {
     if (only && !only.tiles.has(i)) return;
-    const height = addTile(scene, tile, mats, batch);
+    const height = addTile(scene, tile, mats, batch, crowd);
     heights[i] = height;
     const [x, z] = cellCentre(tile.cell);
     pick.setMatrixAt(
@@ -389,7 +558,7 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
   for (const [ri, rail] of scene.rails.entries()) {
     if (only && !only.rails.has(ri)) continue;
     const [a, b] = rail.ends.map((e) => e.point);
-    if (a && b) addRail(rail.kind, a, b, mats, batch);
+    if (a && b) addRail(rail.kind, a, b, mats, batch, crowd);
   }
 
   // Bridges, drawn fully unfolded: a deck with rails from the bridge piece
@@ -398,7 +567,7 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
     if (only && !only.tiles.has(span.tile)) continue;
     const [a, b] = span.ends.map((e) => e.point);
     if (!a || !b) continue;
-    addRail('Straight', a, b, mats, batch);
+    addRail('Straight', a, b, mats, batch, null);
     const deckMat = mats.standard(FAMILY_COLOURS.switch, {
       roughness: 0.45,
       side: THREE.DoubleSide
@@ -433,17 +602,50 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
     );
   }
 
+  crowd?.flush(group);
   batch.flush(group, edgeMat);
   return { group, pick, heights };
 }
 
 /** Adds a tile and returns its height above its underside, in world units. */
-function addTile(scene: Scene, tile: SceneTile, mats: Materials, batch: Batch): number {
+function addTile(
+  scene: Scene,
+  tile: SceneTile,
+  mats: Materials,
+  batch: Batch,
+  crowd: Crowd | null
+): number {
   const [cx, cz] = cellCentre(tile.cell);
   const base = levelHeight(tile.level);
   const fam = family(tile.kind);
   const colour = FAMILY_COLOURS[fam];
   const exits = scene.exits[tile.kind] ?? [];
+
+  const model = crowd?.models.get(tile.kind);
+  if (crowd && model) {
+    const looks: Record<Role, () => THREE.Material> = {
+      body: () => mats.standard(mats.c.body, { roughness: 0.42 }),
+      dark: () => mats.standard(mats.c.groove, { roughness: 0.55 }),
+      accent: () => mats.shiny(colour, { roughness: 0.38 }),
+      pale: () =>
+        isTower(tile.kind)
+          ? mats.standard(mats.c.column, { roughness: 0.5 })
+          : mats.standard(mats.c.pale, { roughness: 0.4 }),
+      steel: () => mats.shiny(0xaab0b6, { roughness: 0.22, metalness: 1, envMapIntensity: 0.7 }),
+      post: () => mats.standard(mats.c.post, { roughness: 0.5 })
+    };
+    crowd.add(
+      tile.kind,
+      at(cx, base, cz).multiply(new THREE.Matrix4().makeRotationY((tile.rotation * Math.PI) / 3)),
+      (role) => looks[role]()
+    );
+    if (model.whole) return model.height;
+    const highest = exits.length ? Math.max(...exits.map((e) => e.height)) : 0.27;
+    const feature = tile.kind.startsWith('Zipline')
+      ? addZipline(scene, tile, base + model.height, colour, mats, batch)
+      : addMechanism(tile, exits, fam, cx, cz, base, model.height, highest, colour, mats, batch);
+    return Math.max(model.height, feature - base);
+  }
 
   if (isTower(tile.kind)) {
     const h = TOWER_STACKERS * SMALL_STACKER;
@@ -464,7 +666,7 @@ function addTile(scene: Scene, tile: SceneTile, mats: Materials, batch: Batch): 
   // base; their raised part is drawn as a mechanism.
   const top = low > 1 ? 0.32 : Math.max(0.32, low + 0.1);
   const body = hexPrism(TILE_RADIUS, top);
-  const bodyColour = fam === 'holder' ? mats.c.balcony : mats.c.tile;
+  const bodyColour = fam === 'holder' ? mats.c.balcony : mats.c.body;
   batch.add(body, mats.standard(bodyColour, { roughness: 0.6 }), at(cx, base, cz));
   batch.edges(body, at(cx, base, cz));
   if (fam !== 'holder') {
@@ -495,7 +697,7 @@ function addTile(scene: Scene, tile: SceneTile, mats: Materials, batch: Batch): 
     paired.add(b);
     const pa = exitPoint(tile.cell, worldSide(a, tile.rotation), y);
     const pb = exitPoint(tile.cell, worldSide(b, tile.rotation), y);
-    groove(curvePoints(pa, [cx, y, cz], pb));
+    groove(arcPoints(pa, pb, [cx, y, cz], 10));
   }
   const spokes = [...new Set(exits.filter((e) => e.height < 1).map((e) => e.side))].filter(
     (s) => !paired.has(s)
@@ -527,8 +729,8 @@ function addZipline(
   mats: Materials,
   batch: Batch
 ): number {
-  const mat = mats.standard(lighten(colour, 0.25), { roughness: 0.35 });
-  const dark = mats.standard(mats.c.tile, { roughness: 0.5 });
+  const mat = mats.standard(colour, { roughness: 0.35 });
+  const dark = mats.standard(mats.c.post, { roughness: 0.5 });
   const steel = mats.standard(0x8a9096, { roughness: 0.3, metalness: 0.7 });
   const [tx, ty, tz] = zipMastTop(scene, tile);
   const h = ty - y;
@@ -569,8 +771,8 @@ function addMechanism(
   mats: Materials,
   batch: Batch
 ): number {
-  const mat = mats.standard(lighten(colour, 0.25), { roughness: 0.35 });
-  const dark = mats.standard(mats.c.tile, { roughness: 0.5 });
+  const mat = mats.standard(colour, { roughness: 0.35 });
+  const dark = mats.standard(mats.c.post, { roughness: 0.5 });
   const put = (geo: THREE.BufferGeometry, m: THREE.Material, dy = 0) =>
     batch.add(geo, m, at(x, y + dy, z));
   const y = base + top;
@@ -608,7 +810,6 @@ function addMechanism(
     const lift = Math.max(base + matHeight - y, 0.05);
     if (setting > 0) put(new THREE.CylinderGeometry(0.4, 0.5, lift, 10), dark, lift / 2);
     const frame = new THREE.CylinderGeometry(2.1, 2.2, 0.36, 6, 1, true);
-    frame.rotateY(Math.PI / 6);
     const rim = flatRing(2.2, 1.6, 0.18);
     rim.rotateY(Math.PI / 6);
     const sheet = new THREE.CircleGeometry(1.6, 6);
@@ -619,7 +820,7 @@ function addMechanism(
       .makeTranslation(x, y + lift, z)
       .multiply(new THREE.Matrix4().makeRotationY(-angle))
       .multiply(new THREE.Matrix4().makeRotationZ(-tilt));
-    const frameMat = mats.standard(lighten(colour, 0.25), {
+    const frameMat = mats.standard(colour, {
       roughness: 0.35,
       side: THREE.DoubleSide
     });
@@ -645,7 +846,7 @@ function addMechanism(
     const m = new THREE.Matrix4()
       .makeTranslation(x, y, z)
       .multiply(new THREE.Matrix4().makeRotationY(-angle));
-    const solid = mats.standard(lighten(colour, 0.25), { roughness: 0.35, side: THREE.DoubleSide });
+    const solid = mats.standard(colour, { roughness: 0.35, side: THREE.DoubleSide });
     batch.add(pivot, dark, m);
     batch.add(stick, solid, m);
     batch.add(bowl, solid, m);
@@ -685,7 +886,7 @@ function addMechanism(
   }
   // Open shapes need both faces drawn, or the near wall disappears and only
   // the inside of the far wall shows.
-  const shell = mats.standard(lighten(colour, 0.25), { roughness: 0.35, side: THREE.DoubleSide });
+  const shell = mats.standard(colour, { roughness: 0.35, side: THREE.DoubleSide });
   const rim = (radius: number, dy: number) =>
     put(new THREE.TorusGeometry(radius, 0.07, 5, 24).rotateX(Math.PI / 2), mat, dy);
   /** An open vessel standing on the tile, `closed` adding a floor. */
@@ -776,11 +977,7 @@ function addMechanism(
     pointer.translate(0.7, 0.24, 0);
     put(pointer, dark);
     const ring = new THREE.CylinderGeometry(1.45, 0.9, 0.45, 24, 1, true);
-    put(
-      ring,
-      mats.standard(lighten(colour, 0.25), { roughness: 0.35, side: THREE.DoubleSide }),
-      topY + 0.2
-    );
+    put(ring, mats.standard(colour, { roughness: 0.35, side: THREE.DoubleSide }), topY + 0.2);
     const sides = [...new Set(exits.filter((e) => e.height > 1).map((e) => e.side))];
     for (const local of sides) {
       const [dx, dz] = sideDirection(worldSide(local, tile.rotation));
@@ -815,7 +1012,30 @@ function addMechanism(
   return y;
 }
 
-function addRail(kind: string, a: Vec3, b: Vec3, mats: Materials, batch: Batch) {
+function addRail(
+  kind: string,
+  a: Vec3,
+  b: Vec3,
+  mats: Materials,
+  batch: Batch,
+  crowd: Crowd | null
+) {
+  if (crowd && /^(Straight|Narrow|Slow)$/.test(kind) && crowd.has(STRAIGHT_RAILS[0])) {
+    // The model that fits best, stretched the last bit and slanted. It keeps
+    // standing upright, as the pieces at its ends do.
+    const flat = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    const cells = Math.max(2, Math.min(4, Math.round((flat + 2 * EXIT_DISTANCE) / CELL_STEP)));
+    const own = cells * CELL_STEP - 2 * EXIT_DISTANCE;
+    const along = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).divideScalar(own);
+    const across = new THREE.Vector3(-(b[2] - a[2]) / flat, 0, (b[0] - a[0]) / flat);
+    const m = new THREE.Matrix4()
+      .makeBasis(along, new THREE.Vector3(0, 1, 0), across)
+      .setPosition(a[0], a[1], a[2]);
+    const rods = mats.standard(mats.c.rail, { roughness: 0.3 });
+    const ties = mats.standard(mats.c.clip, { roughness: 0.5 });
+    crowd.add(STRAIGHT_RAILS[cells - 2], m, (role) => (role === 'pale' ? rods : ties));
+    return;
+  }
   const mid: Vec3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
   let control = mid;
   if (kind !== 'Straight' && kind !== 'Narrow' && kind !== 'Slow') {
@@ -1109,14 +1329,28 @@ export function createCourseView(
   const mats = new Materials(options.light ? LIGHT_COLOURS : COLOURS);
   scene3.background = options.transparent ? null : new THREE.Color(mats.c.table);
 
+  // A plain room for steel and coloured plastic to reflect. The other pieces
+  // do without: reflections on every surface would double the drawing time.
+  const room = new RoomEnvironment();
+  const reflections = new THREE.PMREMGenerator(renderer);
+  const environment = reflections.fromScene(room, 0.06, 0.1, 100, { size: 64 });
+  room.dispose();
+  reflections.dispose();
+  mats.environment = environment.texture;
+
   // The app shows courses mirrored relative to the save format's axes.
   const world = new THREE.Group();
   world.scale.z = -1;
   scene3.add(world);
   const buildStart = performance.now();
-  const built = buildCourse(data.scene, mats);
-  const buildMs = performance.now() - buildStart;
+  // Pieces are simple shapes until their models are there. They stay that way
+  // if the models cannot be loaded.
+  let models = loadedModels(data.scene);
+  let built = buildCourse(data.scene, mats, undefined, models, !!options.light);
+  let buildMs = performance.now() - buildStart;
   world.add(built.group);
+  // For tests: whether the pieces' models are in use.
+  renderer.domElement.dataset.models = models ? 'loaded' : 'simple';
   if (options.debug) {
     const labels = new THREE.Group();
     data.scene.tiles.forEach((t, id) => {
@@ -1661,16 +1895,36 @@ export function createCourseView(
     ...routeTubes.filter(Boolean).map((t) => t.route),
     ...tracks.map((t) => t.mesh)
   ];
+  const stepModel = (s: BuildStep) =>
+    buildCourse(
+      data.scene,
+      mats,
+      {
+        layers: new Set(s.layers),
+        tiles: new Set(s.tiles),
+        pillars: new Set(s.pillars),
+        walls: new Set(s.walls),
+        rails: new Set(s.rails)
+      },
+      models,
+      print
+    ).group;
+  let shownStep: number | null = null;
+  /** Shows and fades the pieces for the current step. */
+  const showPieces = () => {
+    const step = shownStep;
+    built.group.visible = step === null;
+    stepGroups?.forEach((g, i) => {
+      g.model.visible = step !== null && i <= step;
+      g.mark.visible = step === i;
+      setDimmed(g.model, step !== null && i < step, print);
+    });
+  };
   const setStep = (step: number | null) => {
+    shownStep = step;
     if (step !== null && !stepGroups) {
       stepGroups = (options.steps ?? []).map((s) => {
-        const model = buildCourse(data.scene, mats, {
-          layers: new Set(s.layers),
-          tiles: new Set(s.tiles),
-          pillars: new Set(s.pillars),
-          walls: new Set(s.walls),
-          rails: new Set(s.rails)
-        }).group;
+        const model = stepModel(s);
         const mark = new THREE.Group();
         for (const i of s.tiles) {
           const t = data.scene.tiles[i];
@@ -1679,7 +1933,14 @@ export function createCourseView(
             hexRing(CELL_RADIUS * (print ? 1.08 : 1.02), CELL_RADIUS * (print ? 0.84 : 0.9), 0.08),
             markMat
           );
-          ring.position.set(x, levelHeight(t.level) + 0.02, z);
+          // On top of the tile, but under a mechanism standing on it.
+          ring.position.set(
+            x,
+            levelHeight(t.level) +
+              (isTower(t.kind) ? 0 : Math.min(built.heights[i], TILE_TOP)) +
+              0.01,
+            z
+          );
           mark.add(ring);
         }
         const around = new THREE.Box3();
@@ -1727,16 +1988,11 @@ export function createCourseView(
         return { model, mark, around: s.placements.length ? around : null };
       });
     }
-    built.group.visible = step === null;
+    showPieces();
     for (const o of routes()) o.visible = step === null;
     // Released marbles stay hidden until their trigger arrives.
     if (step === null) place();
     applyHighlight(step === null ? highlighted : null);
-    stepGroups?.forEach((g, i) => {
-      g.model.visible = step !== null && i <= step;
-      g.mark.visible = step === i;
-      setDimmed(g.model, step !== null && i < step, print);
-    });
     // Keep the view direction and show all of the step's new pieces, with
     // some of their surroundings.
     const around = step !== null ? stepGroups?.[step]?.around : null;
@@ -1789,6 +2045,36 @@ export function createCourseView(
   place();
   if (options.autoplay) setPlaying(true);
 
+  let disposed = false;
+  if (!models)
+    loadModels(data.scene).then(
+      () => {
+        models = loadedModels(data.scene);
+        if (disposed || !models) return;
+        const from = performance.now();
+        const discard = (g: THREE.Group) => {
+          world.remove(g);
+          g.traverse((o) => {
+            if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
+          });
+        };
+        discard(built.group);
+        built = buildCourse(data.scene, mats, undefined, models, print);
+        buildMs = performance.now() - from;
+        world.add(built.group);
+        stepGroups?.forEach((g, i) => {
+          discard(g.model);
+          g.model = stepModel((options.steps ?? [])[i]);
+          world.add(g.model);
+        });
+        showPieces();
+        renderer.domElement.dataset.models = 'loaded';
+        requestRender();
+      },
+      // The simple shapes stay.
+      () => {}
+    );
+
   return {
     setStep,
     pointOut,
@@ -1822,6 +2108,7 @@ export function createCourseView(
       return renderer.domElement.toDataURL('image/jpeg', 0.85);
     },
     dispose() {
+      disposed = true;
       if (frame) cancelAnimationFrame(frame);
       observer.disconnect();
       controls.dispose();
@@ -1838,6 +2125,7 @@ export function createCourseView(
         if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
       });
       mats.dispose();
+      environment.dispose();
       renderer.dispose();
       el.remove();
     }

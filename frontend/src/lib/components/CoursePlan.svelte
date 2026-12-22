@@ -183,7 +183,7 @@
           <title>{m.plan.tileTitle(pieceLabel(t.kind, lang), t.level)}</title>
           <polygon
             points={hex(t.x, t.z, CELL_RADIUS * 0.9)}
-            fill={css(colours.tile)}
+            fill={css(colours.post)}
             stroke={tileFill(t.fam)}
             stroke-width="0.32"
           />

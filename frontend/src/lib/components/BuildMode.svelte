@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loadModels } from '$lib/scene/models';
   import { onMount, tick, untrack } from 'svelte';
   import { pushState, replaceState } from '$app/navigation';
   import { page } from '$app/state';
@@ -150,6 +151,7 @@
     return untrack(() => {
       let gone = false;
       let created: CourseView | null = null;
+      loadModels(data.scene).catch(() => {});
       import('$lib/scene/render').then((render) => {
         if (gone) return;
         if (!render.webglAvailable()) {

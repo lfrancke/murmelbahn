@@ -172,6 +172,33 @@ export function layerCells(
     : { cells: BASE_PLATE_SLOTS, half: BASE_PLATE_HALF_SLOTS };
 }
 
+/**
+ * The way through a tile between two exits: the arc that leaves both sides at
+ * a right angle, or a straight line between opposite sides.
+ */
+export function arcPoints(a: Vec3, b: Vec3, centre: Vec3, steps: number): Vec3[] {
+  const [ax, az, bx, bz] = [a[0] - centre[0], a[2] - centre[2], b[0] - centre[0], b[2] - centre[2]];
+  const between = Math.acos(
+    Math.max(-1, Math.min(1, (ax * bx + az * bz) / (Math.hypot(ax, az) * Math.hypot(bx, bz))))
+  );
+  if (between > Math.PI - 0.01) return [a, [centre[0], (a[1] + b[1]) / 2, centre[2]], b];
+  // The arc turns by what is missing to a half turn, around a point on the
+  // line that halves the angle between the exits.
+  const away = Math.hypot(ax, az) / Math.cos(between / 2) / Math.hypot(ax + bx, az + bz);
+  const mx = centre[0] + (ax + bx) * away;
+  const mz = centre[2] + (az + bz) * away;
+  const radius = Math.hypot(a[0] - mx, a[2] - mz);
+  const first = Math.atan2(a[2] - mz, a[0] - mx);
+  let turn = Math.atan2(b[2] - mz, b[0] - mx) - first;
+  if (turn > Math.PI) turn -= 2 * Math.PI;
+  if (turn < -Math.PI) turn += 2 * Math.PI;
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps;
+    const angle = first + turn * t;
+    return [mx + radius * Math.cos(angle), a[1] + (b[1] - a[1]) * t, mz + radius * Math.sin(angle)];
+  });
+}
+
 function bezier(a: Vec3, c: Vec3, b: Vec3, steps: number): Vec3[] {
   const out: Vec3[] = [];
   for (let i = 1; i <= steps; i++) {
@@ -249,8 +276,10 @@ export function marblePath(scene: Scene, marble: Marble): Vec3[] {
     }
     const to = at(step.left);
     const mid: Vec3 = [cx, (from[1] + to[1]) / 2, cz];
-    const opposite = step.entered !== null && (step.entered + 3) % 6 === step.left;
-    points.push(...(opposite ? [mid, to] : bezier(from, mid, to, 12)));
+    const through = step.entered !== null && step.entered !== step.left;
+    points.push(
+      ...(through ? arcPoints(from, to, centre, 12).slice(1) : bezier(from, mid, to, 12))
+    );
     if (step.flight) launch = to;
   });
   return points;

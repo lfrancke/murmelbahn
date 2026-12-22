@@ -138,8 +138,10 @@ server.middlewares.use('/picture', (_req, res) => {
     canvas{display:block;width:100%;height:100%}</style><div id="v"></div>
     <script type="module">
       import { createCourseView } from '/src/lib/scene/render.ts';
+      import { loadModels } from '/src/lib/scene/models.ts';
       let view;
       window.draw = async (scene) => {
+        await loadModels(scene);
         view?.dispose();
         view = createCourseView(document.getElementById('v'), { code: '', title: '', scene, marbles: [] },
           { autoplay: false, transparent: true, closeUp: true });

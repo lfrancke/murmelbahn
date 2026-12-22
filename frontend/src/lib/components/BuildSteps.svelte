@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loadModels } from '$lib/scene/models';
   import { onMount, untrack } from 'svelte';
   import type { SceneResponse } from '$lib/scene/types';
   import type { CourseView } from '$lib/scene/render';
@@ -56,6 +57,7 @@
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
         observer.disconnect();
+        loadModels(data.scene).catch(() => {});
         import('$lib/scene/render').then((render) => {
           if (disposed || !render.webglAvailable()) return;
           created = render.createCourseView(host, data, { autoplay: false, steps });

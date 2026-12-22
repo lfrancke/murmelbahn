@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loadModels } from '$lib/scene/models';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
@@ -35,7 +36,14 @@
 
   async function prepare() {
     if (!data.scene || steps.length === 0) return;
-    const render = await import('$lib/scene/render');
+    const [render] = await Promise.all([
+      import('$lib/scene/render'),
+      // Pictures cannot improve later, so they wait for the models a moment.
+      Promise.race([
+        loadModels(data.scene.scene).catch(() => {}),
+        new Promise((r) => setTimeout(r, 8000))
+      ])
+    ]);
     if (!render.webglAvailable()) {
       noWebgl = true;
       return;

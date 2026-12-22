@@ -348,3 +348,68 @@ describe('flights', () => {
       expect(heights[k]).toBeLessThanOrEqual(heights[k - 1] + 1e-6);
   });
 });
+
+describe('piece models', () => {
+  it('are built to the measures the site draws with', async () => {
+    const { readFileSync } = await import('node:fs');
+    const geometry = await import('./geometry');
+    const dimensions = JSON.parse(readFileSync('../tools/tiles/dimensions.json', 'utf8'));
+    expect(dimensions).toMatchObject({
+      cellRadius: geometry.CELL_RADIUS,
+      exitDistance: geometry.EXIT_DISTANCE,
+      smallStacker: geometry.SMALL_STACKER,
+      marbleRadius: geometry.MARBLE_RADIUS,
+      towerStackers: geometry.TOWER_STACKERS
+    });
+  });
+
+  it('decode to closed, sensible shapes', async () => {
+    const { readFileSync, readdirSync } = await import('node:fs');
+    const { decodeModel } = await import('./models');
+    const dir = 'src/lib/scene/models';
+    const files = readdirSync(dir);
+    expect(files.length).toBeGreaterThan(100);
+    let bytes = 0;
+    for (const file of files) {
+      const data = readFileSync(`${dir}/${file}`);
+      bytes += data.length;
+      const model = decodeModel(new Uint8Array(data));
+      expect(model.levels, file).toHaveLength(2);
+      expect(model.height, file).toBeGreaterThan(0.1);
+      for (const parts of model.levels)
+        for (const p of parts) {
+          expect(p.role, file).toBeDefined();
+          expect(Math.max(...p.index), file).toBeLessThan(p.positions.length / 3);
+          // Rails lie along x, every other piece stays in its cell.
+          if (!file.startsWith('Rail'))
+            for (let i = 0; i < p.positions.length; i += 3)
+              expect(Math.hypot(p.positions[i], p.positions[i + 2]), file).toBeLessThan(2.51);
+        }
+    }
+    expect(bytes).toBeLessThan(1_300_000);
+  });
+});
+
+describe('arcPoints', () => {
+  it('leaves both sides of a tile at a right angle', async () => {
+    const { arcPoints, exitPoint, sideDirection } = await import('./geometry');
+    for (const [a, b] of [
+      [0, 1],
+      [0, 2],
+      [5, 1]
+    ]) {
+      const from = exitPoint([2, -1], a, 0.3);
+      const to = exitPoint([2, -1], b, 0.6);
+      const [cx, , cz] = exitPoint([2, -1], 0, 0).map(
+        (v, i) => v - [...sideDirection(0)][i ? 1 : 0] * (i === 1 ? 0 : 2.1)
+      );
+      const points = arcPoints(from, to, [cx, 0, cz], 24);
+      points[0].forEach((v, i) => expect(v).toBeCloseTo(from[i]));
+      points[24].forEach((v, i) => expect(v).toBeCloseTo(to[i]));
+      const [dx, dz] = sideDirection(a);
+      const step = [points[1][0] - points[0][0], points[1][2] - points[0][2]];
+      const inwards = -(step[0] * dx + step[1] * dz) / Math.hypot(...step);
+      expect(inwards).toBeGreaterThan(0.99);
+    }
+  });
+});
