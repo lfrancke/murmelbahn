@@ -3,7 +3,11 @@
   "names": [
     {
       "language_code": "en",
-      "name": "Elevation Action Set"
+      "name": "Elevation Action Set (G-Force)"
+    },
+    {
+      "language_code": "de",
+      "name": "Action-Set Elevation"
     }
   ],
   "content": {
