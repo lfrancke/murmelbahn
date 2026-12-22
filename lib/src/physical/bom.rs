@@ -89,6 +89,10 @@ impl TryFrom<AppBillOfMaterials> for BillOfMaterials {
             *elements.entry(Element::Balcony).or_insert(0) += bom.balconies;
         }
 
+        if bom.connectors > 0 {
+            *elements.entry(Element::Connector).or_insert(0) += bom.connectors;
+        }
+
         for (tile_kind, tile_count) in bom.tiles.iter() {
             let converted_element = Element::elements_for_tilekind(tile_kind);
             for element in converted_element {

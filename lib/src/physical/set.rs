@@ -116,6 +116,8 @@ impl SetRepo {
 #[cfg(test)]
 mod tests {
     use super::SetRepo;
+    use crate::app::layer::TileKind;
+    use crate::physical::Element;
     use std::path::PathBuf;
 
     /// Every committed set definition parses, including its element names.
@@ -131,5 +133,34 @@ mod tests {
             "expected the full set catalogue, got {}",
             repo.sets.len()
         );
+    }
+
+    /// A box holds what its own inserts need: a tile from the box can be
+    /// built with nothing but the box.
+    #[test]
+    fn every_set_can_place_its_own_inserts() {
+        let mut repo = SetRepo::new();
+        repo.read_directory(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/sets"))
+            .expect("all sets in data/sets parse");
+        for set in repo.sets.values() {
+            for (insert, kind) in [
+                (Element::Catch, TileKind::Catch),
+                (Element::Drop, TileKind::Drop),
+                (Element::Splash, TileKind::Splash),
+                (Element::StraightTunnel, TileKind::StraightTunnel),
+                (Element::CurveTunnel, TileKind::CurveTunnel),
+                (Element::SwitchTunnel, TileKind::SwitchTunnel),
+            ] {
+                let owned = set.content.get(&insert).copied().unwrap_or(0);
+                for part in Element::elements_for_tilekind(&kind) {
+                    let have = set.content.get(&part).copied().unwrap_or(0);
+                    assert!(
+                        have >= owned,
+                        "{}: {owned} {insert:?} but only {have} {part:?}",
+                        set.id
+                    );
+                }
+            }
+        }
     }
 }

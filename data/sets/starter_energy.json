@@ -25,6 +25,8 @@
 
     "Stacker": 40,
     "StackerSmall": 12,
+    "LightStacker": 12,
+    "LightStackerSmall": 6,
     "StackerAngled": 0,
     "StackerTowerClosed": 0,
     "StackerTowerOpened": 0,

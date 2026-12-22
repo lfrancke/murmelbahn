@@ -493,6 +493,12 @@ mod tests {
                 expected,
                 "{code}"
             );
+            // Q6WRN7X9OU has a tower on a double balcony, which is one small
+            // stacker thick.
+            if code == "Q6WRN7X9OU" {
+                assert_eq!(bom.tile_kind(TileKind::Stacker), Some(244));
+                assert_eq!(bom.tile_kind(TileKind::StackerSmall), Some(16));
+            }
         }
     }
 }

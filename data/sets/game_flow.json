@@ -11,31 +11,25 @@
     }
   ],
   "content": {
-    "MiniBaseLayer": 4,
+    "MiniBaseLayer": 2,
     "SmallClearLayer": 1,
 
     "MarbleRed": 1,
-    "MarbleBlue": 1,
 
-    "Stacker": 6,
+    "Stacker": 11,
+    "StackerSmall": 1,
 
     "StraightSmall": 3,
     "StraightMedium": 2,
-    "StraightLarge": 2,
+    "StraightLarge": 1,
 
     "Starter": 1,
-    "CurveCrossing": 1,
-    "StraightCurveCrossing": 1,
-    "DoubleSmallCurve": 1,
-    "RibbonCurve": 1,
-    "FlexibleTwoInOneA": 1,
-    "FlexibleTwoInOneB": 1,
-    "TwoInOneSmallCurveA": 1,
-    "TwoInOneSmallCurveB": 1,
-    "ThreeWay": 1,
-    "TwoWay": 1,
-    "SwitchInsert": 1,
+    "Curve": 7,
     "GoalBasin": 1,
-    "BasicOpen": 1
+    "Catch": 1,
+    "BasicOpen": 2,
+    "Cross": 1,
+    "TwoEntranceFunnel": 1,
+    "FlexTube": 2
   }
 }

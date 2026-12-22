@@ -4,7 +4,7 @@ use serde::Serialize;
 use crate::app::course::{CourseSaveDataVersion, HexVector};
 use crate::app::layer::CellConstructionData;
 
-#[derive(Debug, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize)]
 pub enum WallKind {
     StraightSmall,
     StraightMedium,

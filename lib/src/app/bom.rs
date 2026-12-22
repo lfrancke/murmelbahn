@@ -24,7 +24,7 @@ const LIGHT_DISTANCE_IN_STACKERS: i32 = 8;
 /// That is not very useful if you want to check whether you can build a course with your parts
 /// as it includes things like `SwitchLeft` and `SwitchRight` which are the same physical tile,
 /// just placed in a different configuration.
-#[derive(Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct BillOfMaterials {
     pub layers: HashMap<LayerKind, i32>,
     pub tiles: HashMap<TileKind, i32>,
@@ -426,7 +426,20 @@ fn process_tree_node_data(
                 );
                 current_height += data.construction_data.height_in_small_stacker + 4;
             }
-            // Other retainers, such as a double balcony, are one small stacker tall.
+            // A double balcony is one small stacker tall, and what stands on it
+            // starts that much higher.
+            TileKind::DoubleBalcony => {
+                context.retainer_heights.insert(
+                    retainer_id,
+                    RetainerHeight::new(
+                        current_height,
+                        current_height + data.construction_data.height_in_small_stacker + 1,
+                    ),
+                );
+                current_height += data.construction_data.height_in_small_stacker + 1;
+            }
+            // The other retainers are one small stacker tall too. The placement
+            // code adds the height of their top cells to the tiles on them.
             _ => {
                 context.retainer_heights.insert(
                     retainer_id,

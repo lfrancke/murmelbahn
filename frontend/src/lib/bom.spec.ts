@@ -15,6 +15,21 @@ const empty: Bom = {
 };
 
 describe('bomSections', () => {
+  it('lists the parts in the box when they are known', () => {
+    const sections = bomSections({
+      ...empty,
+      tiles: { Catch: 1, Stacker: 4 },
+      elements: { Catch: 1, BasicOpen: 1, Stacker: 4, StraightSmall: 2, WallLarge: 1, Connector: 3 }
+    });
+    expect(sections.map((s) => [s.title, s.rows.map((r) => `${r.count} ${r.label}`)])).toEqual([
+      ['Track and action pieces', ['1 Basic Tile', '1 Catch']],
+      ['Height', ['4 Stacker']],
+      ['Rails', ['2 Short Rail']],
+      ['Walls and balconies', ['1 Long Wall']],
+      ['Connectors', ['3 SkyTrax Connector']]
+    ]);
+  });
+
   it('sorts track pieces by count and keeps stackers in their own group', () => {
     const bom: Bom = {
       ...empty,

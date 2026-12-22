@@ -26,6 +26,11 @@ export interface Bom {
   rails_medium: number;
   rails_large: number;
   connectors: number;
+  /**
+   * The same course in parts as they lie in the box. Missing when the course
+   * has a piece without a known part.
+   */
+  elements?: Record<string, number>;
 }
 
 export interface SavedCourse {

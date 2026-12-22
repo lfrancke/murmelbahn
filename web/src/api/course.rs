@@ -14,8 +14,10 @@ use murmelbahn_lib::generate::catalogue::Catalogue;
 use murmelbahn_lib::generate::flow::{Board, Run, routes};
 use murmelbahn_lib::generate::verdict::{Verdict, verdict};
 use murmelbahn_lib::gravisheet::GraviSheetOutput;
+use murmelbahn_lib::physical::{BillOfMaterials as PhysicalBom, Element};
 use serde::{Deserialize, Serialize};
 use snafu::prelude::*;
+use std::collections::HashMap;
 use std::string::FromUtf8Error;
 use std::sync::Arc;
 use tracing::debug;
@@ -165,9 +167,22 @@ pub(crate) async fn course_bom(
             let bytes = wtr.into_inner()?;
             String::from_utf8(bytes)?.into_response()
         }
-        None | Some(BomFormat::Json) => Json(bom).into_response(),
+        None | Some(BomFormat::Json) => {
+            let elements = PhysicalBom::try_from(bom.clone()).ok().map(|p| p.elements);
+            Json(BomResponse { bom, elements }).into_response()
+        }
         Some(BomFormat::Rust) => format!("{bom:#?}").into_response(),
     })
+}
+
+#[derive(Serialize)]
+struct BomResponse {
+    #[serde(flatten)]
+    bom: BillOfMaterials,
+    /// The same course in parts as they lie in the box: a tunnel, say, is an
+    /// insert and the basic tile it sits in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    elements: Option<HashMap<Element, i32>>,
 }
 
 #[derive(Serialize)]

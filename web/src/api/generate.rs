@@ -28,11 +28,11 @@ use tracing::warn;
 /// Bumped whenever the generator, its checks or the flow model change what a
 /// given set of parameters produces, so old permalinks are recognisable. The
 /// golden test below fails when the output changes without a bump.
-pub const GENERATOR_VERSION: u32 = 5;
+pub const GENERATOR_VERSION: u32 = 6;
 
 /// Like [`GENERATOR_VERSION`], for the v6 engine. Its own golden test below
 /// fails when its output changes without a bump.
-pub const V6_VERSION: u32 = 7;
+pub const V6_VERSION: u32 = 8;
 
 /// Most suggestions one request returns.
 const SUGGESTIONS: usize = 3;
@@ -913,11 +913,11 @@ mod tests {
     #[test]
     fn v6_output_matches_its_version() {
         const GOLDEN: [(u32, &str); 5] = [
-            (7, "32ad60c722f35c84"),
-            (7, "3c88da9c701d404d"),
-            (7, "7371d3d29e354955"),
-            (7, "d7b60446c9d0e4fd"),
-            (7, "6d06bfeee29ee419"),
+            (8, "32ad60c722f35c84"),
+            (8, "3c88da9c701d404d"),
+            (8, "cdb1f9231fd2dcf0"),
+            (8, "77cbbaf9b198baa3"),
+            (8, "dd3d4ddc9c43bb32"),
         ];
         let mut cases = [
             params(&[("starter", 1)], &[], 1, Size::Small),
@@ -961,11 +961,11 @@ mod tests {
     #[test]
     fn generator_output_matches_its_version() {
         const GOLDEN: [(u32, &str); 5] = [
-            (5, "6307ccd1de058d48"),
-            (5, "2ddd64d05271b1ca"),
-            (5, "0ba3dec158fbc603"),
-            (5, "56d974c8ab5a6050"),
-            (5, "012507efcfc7275f"),
+            (6, "6307ccd1de058d48"),
+            (6, "2e9f39759ffaf5c3"),
+            (6, "0ba3dec158fbc603"),
+            (6, "56d974c8ab5a6050"),
+            (6, "012507efcfc7275f"),
         ];
         let cases = [
             params(&[("starter", 1)], &[], 1, Size::Small),

@@ -245,13 +245,13 @@ impl Element {
             TileKind::Queue => vec![Element::Queue],
             TileKind::Lever => vec![Element::Lever],
             TileKind::Elevator => vec![Element::Elevator],
-            TileKind::Catch => vec![Element::Catch, Element::BasicClosed],
+            TileKind::Catch => vec![Element::Catch, Element::BasicOpen],
             TileKind::GoalBasin => {
                 vec![Element::GoalBasin, Element::BasicClosed]
             }
             TileKind::Drop => vec![Element::Drop, Element::BasicOpen],
             TileKind::TwoWay => vec![Element::TwoWay],
-            TileKind::Splash => vec![Element::Splash],
+            TileKind::Splash => vec![Element::Splash, Element::BasicOpen],
             TileKind::Stacker => vec![Element::Stacker],
             TileKind::StackerSmall => vec![Element::StackerSmall],
             TileKind::SwitchLeft => {
@@ -262,8 +262,8 @@ impl Element {
             }
             TileKind::StackerBatch => vec![],
             TileKind::StraightTunnel => vec![Element::StraightTunnel, Element::BasicStraight],
-            TileKind::CurveTunnel => vec![Element::CurveTunnel, Element::BasicClosed],
-            TileKind::SwitchTunnel => vec![Element::SwitchTunnel, Element::BasicClosed],
+            TileKind::CurveTunnel => vec![Element::CurveTunnel, Element::BasicOpen],
+            TileKind::SwitchTunnel => vec![Element::SwitchTunnel, Element::BasicOpen],
             TileKind::Trampolin0 => vec![Element::Trampoline],
             TileKind::Trampolin1 => vec![Element::Trampoline, Element::StackerAngled],
             TileKind::Trampolin2 => vec![
@@ -299,10 +299,10 @@ impl Element {
                 }
                 vec
             }
-            TileKind::MixerOffsetExits => vec![Element::Mixer],
+            TileKind::MixerOffsetExits => vec![Element::Mixer, Element::ThreeEntranceFunnel],
             TileKind::StackerTowerClosed => vec![Element::StackerTowerClosed],
             TileKind::StackerTowerOpened => vec![Element::StackerTowerOpened],
-            TileKind::MixerSameExits => vec![Element::Mixer],
+            TileKind::MixerSameExits => vec![Element::Mixer, Element::ThreeEntranceFunnel],
             TileKind::DipperLeft => vec![Element::Dipper],
             TileKind::DipperRight => vec![Element::Dipper],
             TileKind::ColorSwapEmpty => vec![Element::ColorSwap],
@@ -314,7 +314,7 @@ impl Element {
             TileKind::None => Vec::new(),
             TileKind::LightBase => vec![Element::LightBase],
             TileKind::LightStacker => vec![Element::LightStacker],
-            TileKind::LightStackerSmall => vec![Element::StackerSmall],
+            TileKind::LightStackerSmall => vec![Element::LightStackerSmall],
             TileKind::LightStackerBatch => Vec::new(),
             TileKind::Releaser1 => vec![Element::Releaser],
             TileKind::Releaser2 => vec![Element::Releaser],

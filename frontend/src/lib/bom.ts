@@ -48,6 +48,59 @@ function pick(map: Record<string, number>, keep: (kind: string) => boolean) {
   return Object.fromEntries(Object.entries(map).filter(([kind]) => keep(kind)));
 }
 
+const PLATES = new Set([
+  'BaseLayer',
+  'SmallClearLayer',
+  'LargeClearLayer',
+  'MiniBaseLayer',
+  'HalfMiniBaseLayer',
+  'MicroBaseLayer'
+]);
+
+const RAILS = new Set([
+  'StraightSmall',
+  'StraightMedium',
+  'StraightLarge',
+  'Bernoulli',
+  'BernoulliSmallLeft',
+  'BernoulliSmallRight',
+  'BernoulliSmallStraight',
+  'Catcher',
+  'DropHill',
+  'DropValley',
+  'FlexTube',
+  'Narrow',
+  'Slow',
+  'UTurn',
+  'KstBernoulliL',
+  'KstBernoulliR',
+  'KstSlide60L',
+  'KstSlide60R',
+  'KstSlide120L',
+  'KstSlide120R'
+]);
+
+const WALLS = new Set(['WallSmall', 'WallMedium', 'WallLarge', 'Balcony', 'DoubleBalcony']);
+
+/** The groups of `bomSections`, for a list of physical parts. */
+function elementSections(elements: Record<string, number>, lang: Lang): BomSection[] {
+  const m = t(lang).parts;
+  const { Connector: connectors = 0, ...parts } = elements;
+  const groups = [HEIGHT, PLATES, RAILS, WALLS];
+  const sections: BomSection[] = [
+    { title: m.track, rows: rows(pick(parts, (k) => !groups.some((g) => g.has(k)))) },
+    { title: m.height, rows: rows(pick(parts, (k) => HEIGHT.has(k))) },
+    { title: m.plates, rows: rows(pick(parts, (k) => PLATES.has(k))) },
+    { title: m.rails, rows: rows(pick(parts, (k) => RAILS.has(k))) },
+    { title: m.walls, rows: rows(pick(parts, (k) => WALLS.has(k))) },
+    {
+      title: m.connectors,
+      rows: connectors > 0 ? [{ label: 'SkyTrax Connector', count: connectors }] : []
+    }
+  ];
+  return sections.filter((s) => s.rows.length > 0);
+}
+
 /**
  * The parts list in the groups a builder sorts the box by: track and action
  * pieces, what gives height, plates and layers, rails, walls and balconies.
@@ -55,6 +108,7 @@ function pick(map: Record<string, number>, keep: (kind: string) => boolean) {
  * pages translate it on display.
  */
 export function bomSections(bom: Bom, lang: Lang = 'en'): BomSection[] {
+  if (bom.elements) return elementSections(bom.elements, lang);
   const m = t(lang).parts;
   const sections: BomSection[] = [];
   const add = (title: string, r: BomRow[]) => {
