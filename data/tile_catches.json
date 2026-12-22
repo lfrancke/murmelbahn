@@ -160,7 +160,12 @@
       2,
       4
     ],
-    "transitions": []
+    "transitions": [],
+    "triggers": [
+      0,
+      2,
+      4
+    ]
   },
   "SwitchRight": {
     "start_state": 0
@@ -650,6 +655,287 @@
         "to": 2,
         "state": 2,
         "next": 2
+      }
+    ]
+  },
+  "Splitter": {
+    "start_state": 0,
+    "hatch": {
+      "sides": [
+        1,
+        2,
+        4,
+        5
+      ],
+      "speed": 10.7,
+      "height": 2.79
+    },
+    "transitions": [
+      {
+        "from": 0,
+        "to": 3
+      },
+      {
+        "from": 3,
+        "to": 0
+      },
+      {
+        "from": 1,
+        "to": 0,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "state": 1,
+        "next": 0
+      },
+      {
+        "from": 2,
+        "to": 0,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": 2,
+        "to": 3,
+        "state": 1,
+        "next": 0
+      },
+      {
+        "from": 4,
+        "to": 0,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": 4,
+        "to": 3,
+        "state": 1,
+        "next": 0
+      },
+      {
+        "from": 5,
+        "to": 0,
+        "state": 0,
+        "next": 1
+      },
+      {
+        "from": 5,
+        "to": 3,
+        "state": 1,
+        "next": 0
+      }
+    ]
+  },
+  "Helix": {
+    "decks": [
+      {
+        "from": 0,
+        "to": 3,
+        "enter": 2.79,
+        "leave": 0.27
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "enter": 2.79,
+        "leave": 0.27
+      },
+      {
+        "from": 2,
+        "to": 5,
+        "enter": 2.79,
+        "leave": 0.27
+      },
+      {
+        "from": 3,
+        "to": 0,
+        "enter": 2.79,
+        "leave": 0.27
+      },
+      {
+        "from": 4,
+        "to": 1,
+        "enter": 2.79,
+        "leave": 0.27
+      },
+      {
+        "from": 5,
+        "to": 2,
+        "enter": 2.79,
+        "leave": 0.27
+      }
+    ],
+    "bounces": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "transitions": [
+      {
+        "from": 0,
+        "to": 3
+      },
+      {
+        "from": 1,
+        "to": 4
+      },
+      {
+        "from": 2,
+        "to": 5
+      },
+      {
+        "from": 3,
+        "to": 0
+      },
+      {
+        "from": 4,
+        "to": 1
+      },
+      {
+        "from": 5,
+        "to": 2
+      }
+    ]
+  },
+  "CarouselSameExits": {
+    "decks": [
+      {
+        "from": 0,
+        "to": 5,
+        "enter": 0.63,
+        "leave": 0.27
+      },
+      {
+        "from": 2,
+        "to": 1,
+        "enter": 0.63,
+        "leave": 0.27
+      },
+      {
+        "from": 4,
+        "to": 3,
+        "enter": 0.63,
+        "leave": 0.27
+      },
+      {
+        "from": 0,
+        "to": 5,
+        "enter": 3.15,
+        "leave": 2.79
+      },
+      {
+        "from": 2,
+        "to": 1,
+        "enter": 3.15,
+        "leave": 2.79
+      },
+      {
+        "from": 4,
+        "to": 3,
+        "enter": 3.15,
+        "leave": 2.79
+      }
+    ],
+    "transitions": [
+      {
+        "from": 0,
+        "to": 5
+      },
+      {
+        "from": 2,
+        "to": 1
+      },
+      {
+        "from": 4,
+        "to": 3
+      }
+    ]
+  },
+  "CarouselOffsetExits": {
+    "decks": [
+      {
+        "from": 0,
+        "to": 5,
+        "enter": 0.63,
+        "leave": 0.27
+      },
+      {
+        "from": 2,
+        "to": 1,
+        "enter": 0.63,
+        "leave": 0.27
+      },
+      {
+        "from": 4,
+        "to": 3,
+        "enter": 0.63,
+        "leave": 0.27
+      },
+      {
+        "from": 1,
+        "to": 0,
+        "enter": 3.15,
+        "leave": 2.79
+      },
+      {
+        "from": 3,
+        "to": 2,
+        "enter": 3.15,
+        "leave": 2.79
+      },
+      {
+        "from": 5,
+        "to": 4,
+        "enter": 3.15,
+        "leave": 2.79
+      }
+    ],
+    "transitions": [
+      {
+        "from": 0,
+        "to": 5
+      },
+      {
+        "from": 1,
+        "to": 0
+      },
+      {
+        "from": 2,
+        "to": 1
+      },
+      {
+        "from": 3,
+        "to": 2
+      },
+      {
+        "from": 4,
+        "to": 3
+      },
+      {
+        "from": 5,
+        "to": 4
+      }
+    ]
+  },
+  "DipperLeft": {
+    "transitions": [
+      {
+        "from": 1,
+        "to": 2
+      }
+    ]
+  },
+  "DipperRight": {
+    "transitions": [
+      {
+        "from": 1,
+        "to": 0
       }
     ]
   }

@@ -64,6 +64,26 @@ const KNOWN_GAPS: &[(&str, &str)] = &[
         "a marble entering at the bottom level is not modelled (Lars: probably stops or bounces back)",
     ),
     (
+        "Splitter",
+        "which side the first slow marble drops to and the speed that carries a fast one over are derived, not confirmed",
+    ),
+    (
+        "DipperLeft",
+        "needs a run-up: too slow a marble is turned back and a very fast one is thrown; no speed limits modelled",
+    ),
+    (
+        "DipperRight",
+        "needs a run-up: too slow a marble is turned back and a very fast one is thrown; no speed limits modelled",
+    ),
+    (
+        "CarouselSameExits",
+        "a marble rolling into one of the lower exits (sides 1, 3, 5) is not modelled; no turning time",
+    ),
+    (
+        "CarouselOffsetExits",
+        "a marble rolling into an exit is not modelled; no turning time",
+    ),
+    (
         "MixerSameExits",
         "a marble rolling into a low exit also takes the rotating path; the model cannot tell exit heights apart on one side",
     ),

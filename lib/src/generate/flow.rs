@@ -671,7 +671,9 @@ impl Marble {
             (Some(l), None) => l.from_height.or(exit_height),
             (None, None) => exit_height,
         };
-        let on_deck = cat.get(&t.kind).is_some_and(|s| s.upper.is_some());
+        let on_deck = cat
+            .get(&t.kind)
+            .is_some_and(|s| s.upper.is_some() || !s.decks.is_empty() || s.hatch.is_some());
         if lifted.is_some() && !on_deck {
             energy = physics.lift;
         } else if let (Some(h), Some(l)) = (inside, leave) {
@@ -926,9 +928,10 @@ impl Marble {
                 .as_ref()
                 .is_some_and(|r| r.from == local_side(in_side, n.rotation));
         if fires || zips || (forced.is_some() && !spec.releases.is_empty()) {
+            // A marble that came in from above entered through no side.
             steps.push(Step {
                 tile: idx,
-                entered: Some(in_side),
+                entered: forced.is_none().then_some(in_side),
                 left: None,
                 flight: false,
                 time: rounded(time),
@@ -939,7 +942,34 @@ impl Marble {
             .get(&idx)
             .copied()
             .unwrap_or_else(|| start_state(cat, &board.tiles[idx].kind));
+        let base = n.height as f32 * SMALL_STACKER_HEIGHT;
+        let local_in = local_side(in_side, n.rotation);
+        // A fast marble rolls over a hatch, and on a piece with two levels
+        // the height it comes in at decides where it goes.
+        let over_hatch = spec.hatch.as_ref().filter(|h| {
+            forced.is_none()
+                && h.sides.contains(&local_in)
+                && energy >= h.speed * h.speed / (2.0 * GRAVITY)
+        });
+        let deck = arrive.filter(|_| forced.is_none()).and_then(|y| {
+            spec.decks
+                .iter()
+                .find(|d| d.from == local_in && (y - base - d.enter).abs() < SMALL_STACKER_HEIGHT)
+        });
+        let across = Port::Side((local_in + 3) % 6);
         let options: Vec<Transition> = match forced {
+            None if over_hatch.is_some() || arrive.is_some() && !spec.decks.is_empty() => {
+                over_hatch
+                    .map(|_| across)
+                    .or(deck.map(|d| Port::Side(d.to)))
+                    .into_iter()
+                    .map(|to| Transition {
+                        from: Port::Side(local_in),
+                        to,
+                        switch: None,
+                    })
+                    .collect()
+            }
             Some(to) => vec![Transition {
                 from: Port::Side(local_side(in_side, n.rotation)),
                 to,
@@ -951,7 +981,6 @@ impl Marble {
                 .cloned()
                 .collect(),
         };
-        let local_in = local_side(in_side, n.rotation);
         if options.is_empty() && spec.bounces.contains(&local_in) {
             energy *= physics.bounce_keep;
             current = idx;
@@ -992,13 +1021,10 @@ impl Marble {
             .lifts
             .iter()
             .find(|l| l.from == local_in && chosen.to == Port::Side(l.to))
-            .map(|l| n.height as f32 * SMALL_STACKER_HEIGHT + l.height)
-            .or_else(|| {
-                let across = chosen.to == Port::Side((local_in + 3) % 6);
-                spec.upper
-                    .filter(|_| across)
-                    .map(|u| n.height as f32 * SMALL_STACKER_HEIGHT + u)
-            });
+            .map(|l| base + l.height)
+            .or_else(|| spec.upper.filter(|_| chosen.to == across).map(|u| base + u))
+            .or_else(|| over_hatch.map(|h| base + h.height))
+            .or_else(|| deck.map(|d| base + d.leave));
         current = idx;
         entered = Some(in_side);
         out = chosen.to;
@@ -1051,6 +1077,7 @@ fn fly(
                 range(groove).map(|r| (i, n, groove, r))
             })
             .max_by(|a, b| a.2.total_cmp(&b.2));
+        let clears = range;
         let Some((i, n, groove, range)) = landing else {
             continue;
         };
@@ -1060,6 +1087,21 @@ fn fly(
         let spec = cat.get(&n.kind)?;
         if spec.trampoline.is_some() {
             return Some((i, groove, trampoline_out(spec, n, side), None));
+        }
+        // A finish basin keeps whatever comes down in it.
+        if spec
+            .transitions
+            .iter()
+            .any(|t| matches!(t.from, Port::Side(_)) && t.to == Port::Outside)
+        {
+            return Some((i, groove, Port::Outside, None));
+        }
+        // A catch takes what clears its rim and lets it out through its exit.
+        if let Some(c) = spec.catches.first().filter(|_| spec.releases.is_empty()) {
+            let rim = n.height as f32 * SMALL_STACKER_HEIGHT + CATCH_RIM;
+            return clears(rim)
+                .is_some_and(|r| r >= CATCH_RIM_DISTANCE)
+                .then_some((i, groove, Port::Side(c.to), None));
         }
         let local_in = local_side(back, n.rotation);
         let state = states
@@ -1078,6 +1120,12 @@ fn fly(
     }
     None
 }
+
+/// Height of a catch's rim a marble has to clear, above the catch's underside
+/// and measured like an exit height, and how far beyond the exit it flies off
+/// the rim is. Both come from rolling a ball over the piece's shape.
+const CATCH_RIM: f32 = 1.0;
+const CATCH_RIM_DISTANCE: f32 = 0.8;
 
 /// The side a trampoline throws a marble on over that arrives flying towards
 /// world side `side`: the same way on a flat mat, local side 0 on a tilted
@@ -1435,7 +1483,21 @@ fn simulate(
                     });
                     let (sides, energy) = fired.unwrap_or_else(|| {
                         (
-                            spec.map(|s| s.releases.clone()).unwrap_or_default(),
+                            // A marble rolling in keeps the one waiting at
+                            // that side from getting out.
+                            spec.map(|s| {
+                                let blocked = run
+                                    .steps
+                                    .last()
+                                    .and_then(|s| s.entered)
+                                    .map(|e| local_side(e, placed.rotation));
+                                s.releases
+                                    .iter()
+                                    .copied()
+                                    .filter(|r| Some(*r) != blocked)
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
                             cat.physics.release,
                         )
                     });
@@ -2056,6 +2118,157 @@ mod tests {
             .filter(|r| r.outcome == Outcome::Finished)
             .count();
         assert_eq!(finished, 1);
+    }
+
+    /// Rolls a marble into `kind` at the origin, unrotated, through world side
+    /// `side` from a cross `height` small stackers up, and returns the side
+    /// it leaves the piece through and its height there.
+    fn roll_into(
+        kind: TileKind,
+        side: u8,
+        height: i32,
+        energy: f32,
+        states: &mut HashMap<usize, i32>,
+    ) -> (Run, Option<u8>) {
+        let out = (side + 3) % 6;
+        let b = board(vec![
+            tile(
+                TileKind::Cross,
+                neighbour((0, 0), side),
+                i32::from(6 - out) % 6,
+                height,
+            ),
+            tile(kind, (0, 0), 0, 0),
+        ]);
+        let run = roll_from(&b, Catalogue::shared(), 0, Port::Side(0), energy, states);
+        let left = run.steps.iter().find(|s| s.tile == 1).and_then(|s| s.left);
+        (run, left)
+    }
+
+    #[test]
+    fn a_splitter_drops_slow_marbles_to_alternating_sides() {
+        let mut states = HashMap::new();
+        for (side, expected) in [(1, 0), (4, 3), (2, 0), (5, 3)] {
+            let (_, left) = roll_into(TileKind::Splitter, side, 7, 1.2, &mut states);
+            assert_eq!(left, Some(expected), "in at {side}");
+        }
+    }
+
+    #[test]
+    fn a_fast_marble_rolls_over_a_splitters_hatch() {
+        // It leaves the hatch as it was for the next marble.
+        let mut states = HashMap::new();
+        for (side, energy, expected) in [(1, 8.0, 4), (1, 1.2, 0), (2, 8.0, 5), (2, 1.2, 3)] {
+            let (_, left) = roll_into(TileKind::Splitter, side, 7, energy, &mut states);
+            assert_eq!(left, Some(expected), "in at {side} with {energy}");
+        }
+        // Level with the upper lane a neighbour takes it.
+        let b = board(vec![
+            tile(TileKind::Cross, (0, -1), 3, 7),
+            tile(TileKind::Splitter, (0, 0), 1, 0),
+            tile(TileKind::GoalBasin, (0, 1), 0, 7),
+        ]);
+        let run = roll_from(
+            &b,
+            Catalogue::shared(),
+            0,
+            Port::Side(0),
+            8.0,
+            &mut HashMap::new(),
+        );
+        assert_eq!(run.outcome, Outcome::Finished);
+    }
+
+    #[test]
+    fn a_helix_leads_a_marble_down_and_straight_on() {
+        for side in 0..6 {
+            let (_, left) = roll_into(TileKind::Helix, side, 7, 1.2, &mut HashMap::new());
+            assert_eq!(left, Some((side + 3) % 6), "in at {side} above");
+            let (_, left) = roll_into(TileKind::Helix, side, 0, 1.2, &mut HashMap::new());
+            assert_eq!(left, Some(side), "in at {side} below rolls back out");
+        }
+    }
+
+    #[test]
+    fn a_carousel_turns_a_marble_one_side_on_the_deck_it_came_in_on() {
+        // The entries are one small stacker higher than the exits.
+        for (side, expected) in [(0, 5), (2, 1), (4, 3)] {
+            for height in [1, 8] {
+                let kind = TileKind::CarouselSameExits;
+                let (_, left) = roll_into(kind, side, height, 1.2, &mut HashMap::new());
+                assert_eq!(left, Some(expected), "in at {side}, {height} up");
+            }
+        }
+        let offset = |side, height| {
+            let kind = TileKind::CarouselOffsetExits;
+            roll_into(kind, side, height, 1.2, &mut HashMap::new()).1
+        };
+        assert_eq!(offset(1, 8), Some(0));
+        assert_eq!(offset(2, 1), Some(1));
+        assert_eq!(offset(1, 0), None, "an exit takes no marble in");
+    }
+
+    #[test]
+    fn a_dipper_scoops_a_marble_down_to_the_side_it_is_named_for() {
+        for (kind, expected) in [(TileKind::DipperLeft, 2), (TileKind::DipperRight, 0)] {
+            let (_, left) = roll_into(kind, 1, 7, 1.2, &mut HashMap::new());
+            assert_eq!(left, Some(expected));
+        }
+    }
+
+    #[test]
+    fn a_marble_rolling_into_a_splash_frees_the_two_marbles_at_the_other_sides() {
+        let b = board(vec![
+            tile(TileKind::Starter, (0, 0), 0, 0),
+            tile(TileKind::Splash, (0, -1), 1, 0),
+        ]);
+        // World side 3 of the splash is its local side 4.
+        let runs = routes(&b, Catalogue::shared());
+        assert_eq!(runs[0].1.outcome, Outcome::Released);
+        let mut freed: Vec<u8> = runs
+            .iter()
+            .filter(|(_, r)| r.released_by == Some(0))
+            .filter_map(|(_, r)| r.steps[0].left)
+            .collect();
+        freed.sort_unstable();
+        assert_eq!(freed, vec![1, 5]);
+    }
+
+    #[test]
+    fn a_marble_falling_into_a_finish_basin_finishes_from_any_side() {
+        for rotation in 0..6 {
+            let b = board(vec![
+                tile(TileKind::Cross, (0, 0), 0, 6),
+                tile(TileKind::GoalBasin, (0, -1), rotation, 0),
+            ]);
+            let mut states = HashMap::new();
+            let run = roll_from(&b, Catalogue::shared(), 0, Port::Side(0), 1.2, &mut states);
+            assert_eq!(run.outcome, Outcome::Finished, "rotation {rotation}");
+        }
+    }
+
+    #[test]
+    fn a_catch_takes_what_clears_its_rim() {
+        let caught = |height, energy| {
+            let b = board(vec![
+                tile(TileKind::Cross, (0, 0), 0, height),
+                tile(TileKind::Catch, (0, -1), 0, 0),
+            ]);
+            let mut states = HashMap::new();
+            let run = roll_from(
+                &b,
+                Catalogue::shared(),
+                0,
+                Port::Side(0),
+                energy,
+                &mut states,
+            );
+            run.steps.iter().any(|s| s.tile == 1)
+        };
+        assert!(caught(4, 1.2));
+        assert!(caught(5, 0.4));
+        assert!(!caught(4, 0.1), "a slow marble drops onto the rim");
+        assert!(!caught(2, 1.2), "too low to clear the rim");
     }
 
     #[test]

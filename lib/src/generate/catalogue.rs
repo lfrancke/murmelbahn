@@ -122,6 +122,28 @@ pub struct Trampoline {
     pub tilt: f32,
 }
 
+/// A way through a piece that depends on the height a marble comes in at: in
+/// through local side `from`, `enter` world units above the underside, and
+/// out through `to` at `leave`. Pieces with openings on two levels, such as
+/// a helix or a carousel, have several.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Deck {
+    pub from: u8,
+    pub to: u8,
+    pub enter: f32,
+    pub leave: f32,
+}
+
+/// A hatch in an upper lane: a marble of at least `speed` world units per
+/// second rolls over it, straight across at `height` above the underside.
+/// Slower ones drop through and follow the piece's transitions.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Hatch {
+    pub sides: Vec<u8>,
+    pub speed: f32,
+    pub height: f32,
+}
+
 /// Which marble the bridge carries across.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -179,7 +201,8 @@ pub struct TileSpec {
     /// the piece or falls into it. The arriving marble stays inside.
     pub releases: Vec<u8>,
     /// Sides a marble rolling in stops at and sets off `releases`, as in a
-    /// Volcano. The arriving marble stays inside.
+    /// Volcano. The arriving marble stays inside, and so does the marble
+    /// waiting at the side it came in through.
     pub triggers: Vec<u8>,
     /// Sides a marble rolling in stops at a magnet, so that one waiting
     /// marble shoots out of the opposite side, as in a Gauss cannon. The
@@ -205,6 +228,10 @@ pub struct TileSpec {
     /// in at, stays on the deck and leaves at this height, as on a
     /// turntable's top lane. Other paths drop to the lowest exit.
     pub upper: Option<f32>,
+    /// Ways through that depend on the height of the entry. A marble coming
+    /// in at a height none of them starts at finds no way on.
+    pub decks: Vec<Deck>,
+    pub hatch: Option<Hatch>,
     pub bridge: Option<Bridge>,
     pub rope: Option<Rope>,
     pub trampoline: Option<Trampoline>,
@@ -360,6 +387,12 @@ impl Catalogue {
             }
             if let Some(u) = entry.get("upper") {
                 spec.upper = u.as_f64().map(|u| u as f32);
+            }
+            if let Some(d) = entry.get("decks") {
+                spec.decks = serde_json::from_value(d.clone()).expect("decks are valid");
+            }
+            if let Some(h) = entry.get("hatch") {
+                spec.hatch = Some(serde_json::from_value(h.clone()).expect("hatch is valid"));
             }
             if let Some(b) = entry.get("boost") {
                 spec.boost = b.as_f64().map(|b| b as f32);
