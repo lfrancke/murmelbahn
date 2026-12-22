@@ -125,11 +125,31 @@ pub struct CourseRepo {
     /// One lock per code being fetched, so parallel requests for the same
     /// code wait for the first one's result instead of querying or
     /// downloading again, while other codes go ahead.
-    in_flight: std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    in_flight: InFlightLocks,
     guard: DownloadGuard,
     memory: std::sync::Mutex<ByteCache>,
     /// Course reads from the database, for tests and metrics.
     db_reads: std::sync::atomic::AtomicUsize,
+}
+
+type InFlightLocks = std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>;
+
+/// Removes a code's entry from the locks once no request uses it any more,
+/// also when a request is dropped halfway.
+struct InFlight<'a> {
+    entries: &'a InFlightLocks,
+    code: &'a str,
+    lock: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl Drop for InFlight<'_> {
+    fn drop(&mut self) {
+        let mut entries = self.entries.lock().expect("in-flight lock is not poisoned");
+        // The map holds one reference, this guard one, and its request one.
+        if Arc::strong_count(&self.lock) <= 3 {
+            entries.remove(self.code);
+        }
+    }
 }
 
 /// Longest course code looked up in the database at all.
@@ -199,13 +219,15 @@ impl CourseRepo {
             .entry(course_code.to_string())
             .or_default()
             .clone();
+        // Declared before the lock is held, so it goes last. A visitor who
+        // leaves drops this future at any await.
+        let _entry = InFlight {
+            entries: &self.in_flight,
+            code: course_code.as_str(),
+            lock: lock.clone(),
+        };
         let _held = lock.lock().await;
-        let result = self.fetch_once(course_code, client).await;
-        self.in_flight
-            .lock()
-            .expect("in-flight lock is not poisoned")
-            .remove(course_code.as_str());
-        result
+        self.fetch_once(course_code, client).await
     }
 
     async fn fetch_once(
@@ -269,14 +291,23 @@ impl CourseRepo {
         self.db_reads
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 
-        Ok(
-            sqlx::query_as("SELECT serialized_bytes FROM courses WHERE code = $1")
+        // Some rows were stored with spaces around the code. The first query
+        // uses the index, the second reads all codes and only runs without a
+        // match.
+        for query in [
+            "SELECT serialized_bytes FROM courses WHERE code = $1",
+            "SELECT serialized_bytes FROM courses WHERE btrim(code) = $1 LIMIT 1",
+        ] {
+            let row: Option<(Vec<u8>,)> = sqlx::query_as(query)
                 .bind(course_code.as_str())
                 .fetch_optional(&self.db)
                 .await
-                .map_err(database)?
-                .map(|x: (Vec<u8>,)| x.0),
-        )
+                .map_err(database)?;
+            if let Some((bytes,)) = row {
+                return Ok(Some(bytes));
+            }
+        }
+        Ok(None)
     }
 
     /// Downloads a course from the Ravensburger API and stores it. Returns
@@ -314,6 +345,13 @@ impl CourseRepo {
         let course = response.decode_base64_file().context(DownloadSnafu)?;
         debug!("Successfully downloaded {course_code}");
         counter!("murmelbahn.course.downloads.success").increment(1);
+
+        // A file that cannot be read is shown as damaged but not stored, so a
+        // later parser gets to download it again.
+        if let Err(e) = SavedCourse::from_bytes(&course) {
+            warn!("Not storing course {course_code}, it cannot be read: {e}");
+            return Ok(Some(course));
+        }
 
         sqlx::query("INSERT INTO courses (code, serialized_bytes) VALUES ($1, $2)")
             .bind(course_code.to_string())
@@ -466,8 +504,8 @@ impl CourseFacts {
 pub struct LoadedIndex {
     pub index: CourseIndex,
     pub facts: HashMap<String, CourseFacts>,
-    /// Every code offered to [`LoadedIndex::add`], kept or not, so a refresh
-    /// reads only courses stored since.
+    /// Every code offered to [`LoadedIndex::add`], kept or not and as stored,
+    /// so a refresh reads only courses stored since.
     pub seen: std::collections::HashSet<String>,
 }
 
@@ -478,6 +516,8 @@ impl LoadedIndex {
     /// left out instead of failing the whole index.
     pub fn add(&mut self, code: &str, bytes: &[u8], added: Option<String>) {
         self.seen.insert(code.to_string());
+        let code = CourseCode::new(code.to_string());
+        let code = code.as_str();
         let course = match SavedCourse::from_bytes(bytes) {
             Ok(course) => course,
             Err(e) => {
@@ -537,6 +577,30 @@ mod tests {
         assert!(cache.get("B").is_none());
         assert!(cache.get("A").is_some());
         assert!(cache.size() <= 100);
+    }
+
+    #[tokio::test]
+    async fn dropped_requests_leave_no_lock_behind() {
+        let locks: InFlightLocks = std::sync::Mutex::new(HashMap::new());
+        let request = async |ms: u64| {
+            let lock = locks.lock().unwrap().entry("A".into()).or_default().clone();
+            let _entry = InFlight {
+                entries: &locks,
+                code: "A",
+                lock: lock.clone(),
+            };
+            let _held = lock.lock().await;
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+        };
+        // One finishes, one is dropped while it holds the lock, one while it
+        // waits for it.
+        let limit = Duration::from_millis(20);
+        let _ = tokio::join!(
+            tokio::time::timeout(limit, request(500)),
+            tokio::time::timeout(limit, request(500)),
+            request(1),
+        );
+        assert!(locks.lock().unwrap().is_empty());
     }
 
     /// Needs a database with at least one stored course, so it runs only

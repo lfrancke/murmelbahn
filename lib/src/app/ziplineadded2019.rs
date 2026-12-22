@@ -1,3 +1,4 @@
+use crate::app::bounds::fits;
 use deku::prelude::*;
 use serde::Serialize;
 
@@ -31,23 +32,23 @@ pub enum RopeKind {
 pub struct Course {
     pub meta_data: CourseMetaData,
 
-    #[deku(temp)]
+    #[deku(temp, assert = "fits(*layer_construction_data_size, 8)")]
     layer_construction_data_size: u32,
     #[deku(count = "layer_construction_data_size")]
     pub layer_construction_data: Vec<LayerConstructionData>,
 
-    #[deku(temp)]
+    #[deku(temp, assert = "fits(*rail_construction_data_size, 8)")]
     rail_construction_data_size: u32,
     #[deku(ctx = "version")]
     #[deku(count = "rail_construction_data_size")]
     pub rail_construction_data: Vec<RailConstructionData>,
 
-    #[deku(temp)]
+    #[deku(temp, assert = "fits(*pillar_construction_data_size, 8)")]
     pillar_construction_data_size: u32,
     #[deku(count = "pillar_construction_data_size")]
     pub pillar_construction_data: Vec<PillarConstructionData>,
 
-    #[deku(temp)]
+    #[deku(temp, assert = "fits(*rope_construction_data_size, 8)")]
     rope_construction_data_size: u32,
     #[deku(count = "rope_construction_data_size")]
     pub rope_construction_data: Vec<RopeConstructionData>,
@@ -61,7 +62,7 @@ pub struct CellConstructionData {
     pub hex_rotation: i32,
     pub local_hex_position: HexVector,
 
-    #[deku(temp)]
+    #[deku(temp, assert = "fits(*tile_kind_size, 4)")]
     tile_kind_size: i32,
     #[deku(count = "tile_kind_size")]
     pub tile_kinds: Vec<TileKind>,
@@ -76,7 +77,7 @@ pub struct LayerConstructionData {
     pub layer_height: f32,
     pub hex_vector: HexVector,
 
-    #[deku(temp)]
+    #[deku(temp, assert = "fits(*cell_construction_data_size, 8)")]
     cell_construction_data_size: i32,
     #[deku(count = "cell_construction_data_size")]
     pub cell_construction_data: Vec<CellConstructionData>,

@@ -1,3 +1,4 @@
+use crate::app::bounds::{MAX_TREE_DEPTH, fits};
 use deku::prelude::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -333,7 +334,7 @@ pub struct LayerConstructionData {
     /// This position is also the reference point (0/0) for the `local_hex_positions` from the `CellConstructionData`.
     pub world_hex_position: HexVector,
 
-    #[deku(temp)]
+    #[deku(temp, assert = "fits(*cell_construction_datas_size, 8)")]
     cell_construction_datas_size: i32,
 
     #[deku(count = "cell_construction_datas_size")]
@@ -348,7 +349,7 @@ pub struct CellConstructionData {
     /// To make it absolute this needs to be added to the `world_hex_position` of the layer
     pub local_hex_position: HexVector,
 
-    #[deku(ctx = "version")]
+    #[deku(ctx = "version, 0")]
     pub tree_node_data: TileTowerTreeNodeData,
 }
 
@@ -360,18 +361,21 @@ impl CellConstructionData {
 
 #[deku_derive(DekuRead)]
 #[derive(Debug, Serialize)]
-#[deku(ctx = "version: CourseSaveDataVersion")]
+#[deku(ctx = "version: CourseSaveDataVersion, depth: u32")]
 pub struct TileTowerTreeNodeData {
     pub index: i32,
 
-    #[deku(temp)]
+    #[deku(
+        temp,
+        assert = "fits(*children_count, 8) && (depth < MAX_TREE_DEPTH || *children_count == 0)"
+    )]
     pub children_count: i32,
 
     #[deku(ctx = "version")]
     pub construction_data: TileTowerConstructionData,
 
     #[deku(count = "children_count")]
-    #[deku(ctx = "version")]
+    #[deku(ctx = "version, depth + 1")]
     pub children: Vec<TileTowerTreeNodeData>,
 }
 

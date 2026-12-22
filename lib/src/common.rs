@@ -4,8 +4,10 @@ use derive_more::{Deref, Display};
 pub struct CourseCode(String);
 
 impl CourseCode {
+    /// Codes are compared in capitals and without surrounding spaces, which a
+    /// pasted code easily has.
     pub fn new(code: String) -> CourseCode {
-        CourseCode(code.to_uppercase())
+        CourseCode(code.trim().to_uppercase())
     }
 
     /// Whether the code can be a GraviTrax share code: letters and digits
@@ -39,6 +41,14 @@ mod tests {
         assert!(!CourseCode::new("../x".into()).is_plausible());
         assert!(!CourseCode::new("ABC".into()).is_plausible());
         assert!(!CourseCode::new("Q6WRN7X9OU?x=1".into()).is_plausible());
+    }
+
+    #[test]
+    fn spaces_around_a_code_do_not_count() {
+        assert_eq!(
+            CourseCode::new(" z4whfvla9x  ".into()).to_string(),
+            "Z4WHFVLA9X"
+        );
     }
 
     #[test]

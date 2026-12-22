@@ -5,6 +5,7 @@
 //! integer count of small stackers rather than a float. The rail, pillar, wall,
 //! cell, and tile-tower structures are shared with the earlier format.
 
+use crate::app::bounds::fits;
 use deku::prelude::*;
 use serde::Serialize;
 
@@ -23,30 +24,30 @@ pub struct Course {
     pub meta_data: CourseMetaData,
     pub generation: CourseElementGeneration,
 
-    #[deku(temp)]
+    #[deku(temp, assert = "fits(*layer_count, 8)")]
     layer_count: i32,
     #[deku(ctx = "version")]
     #[deku(count = "layer_count")]
     pub layers: Vec<Layer>,
 
-    #[deku(temp)]
+    #[deku(temp, assert = "fits(*rail_count, 8)")]
     rail_count: i32,
     #[deku(ctx = "version")]
     #[deku(count = "rail_count")]
     pub rails: Vec<RailConstructionData>,
 
-    #[deku(temp)]
+    #[deku(temp, assert = "fits(*pillar_count, 8)")]
     pillar_count: i32,
     #[deku(count = "pillar_count")]
     pub pillars: Vec<PillarConstructionData>,
 
-    #[deku(temp)]
+    #[deku(temp, assert = "fits(*wall_count, 8)")]
     wall_count: i32,
     #[deku(ctx = "version")]
     #[deku(count = "wall_count")]
     pub walls: Vec<WallConstructionData>,
 
-    #[deku(temp)]
+    #[deku(temp, assert = "fits(*connector_count, 8)")]
     connector_count: i32,
     #[deku(count = "connector_count")]
     pub connectors: Vec<Connector>,
@@ -69,7 +70,7 @@ pub struct Layer {
     pub position: HexVector,
     pub small_stacker_height: i32,
 
-    #[deku(temp)]
+    #[deku(temp, assert = "fits(*cell_count, 8)")]
     cell_count: i32,
     #[deku(ctx = "version")]
     #[deku(count = "cell_count")]

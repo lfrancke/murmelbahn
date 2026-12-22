@@ -1,3 +1,4 @@
+use crate::app::bounds::fits;
 use deku::prelude::*;
 use serde::Serialize;
 
@@ -68,7 +69,7 @@ pub struct WallConstructionData {
     pub lower_stacker_tower_2_retainer_id: i32,
     pub lower_stacker_tower_2_local_hex_pos: HexVector,
 
-    #[deku(temp)]
+    #[deku(temp, assert = "fits(*balcony_construction_data_size, 8)")]
     balcony_construction_data_size: i32,
 
     #[deku(ctx = "version")]

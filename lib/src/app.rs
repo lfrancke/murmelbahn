@@ -4,6 +4,7 @@
 //!
 //! As such we use this module to process the data and then convert it into a more useful form.
 pub mod bom;
+pub(crate) mod bounds;
 pub mod course;
 pub mod download;
 pub mod layer;

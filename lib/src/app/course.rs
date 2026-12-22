@@ -213,9 +213,11 @@ impl SavedCourse {
     /// as damaged, so code working on the result can add heights and
     /// positions without overflowing.
     pub fn from_bytes(bytes: &[u8]) -> Result<SavedCourse, Error> {
-        let course = <SavedCourse as DekuContainerRead>::from_bytes((bytes, 0))
-            .context(DeserializationFailedSnafu)?
-            .1;
+        let course = crate::app::bounds::reading(bytes, || {
+            <SavedCourse as DekuContainerRead>::from_bytes((bytes, 0))
+        })
+        .context(DeserializationFailedSnafu)?
+        .1;
         if let Some(reason) = crate::app::plausible::problem(&course.course) {
             return ImplausibleSnafu { reason }.fail();
         }
