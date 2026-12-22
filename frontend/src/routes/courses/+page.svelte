@@ -7,7 +7,8 @@
     filterCourses,
     filterQuery,
     simulationLabel,
-    type CourseFilter
+    type CourseFilter,
+    countOf
   } from '$lib/courses';
   import {
     checkCourse,
@@ -27,9 +28,9 @@
 
   // Form state starts from the address and is sent back to it on change.
   let q = $state('');
-  let min = $state('');
-  let max = $state('');
-  let plates = $state('');
+  let min = $state<string | number | null>('');
+  let max = $state<string | number | null>('');
+  let plates = $state<string | number | null>('');
   let piece = $state('');
   let complete = $state(false);
   let why = $state<CourseFilter['why']>('any');
@@ -59,12 +60,11 @@
   const ALMOST = 3;
 
   function current(): CourseFilter {
-    const n = (v: string) => (v.trim() === '' ? null : Math.max(0, Math.trunc(Number(v))));
     return {
       q,
-      min: n(min),
-      max: n(max),
-      plates: n(plates),
+      min: countOf(min),
+      max: countOf(max),
+      plates: countOf(plates),
       piece,
       complete,
       why,

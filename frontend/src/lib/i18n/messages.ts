@@ -101,9 +101,9 @@ const en = {
   },
   view: {
     aria: (title: string) =>
-      `3D model of the course ${title}. Drag to move it, right-drag to turn, click and scroll or pinch with two fingers to zoom.`,
+      `3D model of the course ${title}. Drag to move it, right-drag to turn, click and scroll or pinch with two fingers to zoom, twist them to turn.`,
     hintFine: 'Drag to move · right-drag to turn · click, then scroll to zoom',
-    hintCoarse: 'Two fingers to move and zoom',
+    hintCoarse: 'Two fingers to move, zoom and turn',
     zoomHint: 'Click the model or hold Ctrl to zoom',
     perf: {
       title: 'Rendering',
@@ -577,9 +577,9 @@ const de: Messages = {
   },
   view: {
     aria: (title) =>
-      `3D-Modell der Bahn ${title}. Ziehen verschiebt, mit der rechten Maustaste drehen, klicken und scrollen oder mit zwei Fingern zoomen.`,
+      `3D-Modell der Bahn ${title}. Ziehen verschiebt, mit der rechten Maustaste drehen, klicken und scrollen oder mit zwei Fingern zoomen und drehen.`,
     hintFine: 'Ziehen verschiebt · rechte Maustaste dreht · klicken, dann scrollen zum Zoomen',
-    hintCoarse: 'Mit zwei Fingern verschieben und zoomen',
+    hintCoarse: 'Mit zwei Fingern verschieben, zoomen und drehen',
     zoomHint: 'Klick ins Modell oder halte Strg, um zu zoomen',
     perf: {
       title: 'Darstellung',

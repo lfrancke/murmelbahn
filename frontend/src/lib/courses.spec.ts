@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterCourses, filterQuery, parseFilter, simulationLabel } from './courses';
+import { filterCourses, filterQuery, parseFilter, simulationLabel, countOf } from './courses';
 import type { IndexedCourse } from './inventory';
 
 const course = (o: Partial<IndexedCourse>): IndexedCourse => ({
@@ -69,5 +69,14 @@ describe('simulation label', () => {
     expect(simulationLabel({ ...courses[2], ...facts })?.text).toMatch(
       /^Our simulation stops at the /
     );
+  });
+});
+
+describe('countOf', () => {
+  it('takes what a number input binds', () => {
+    expect(countOf(100)).toBe(100);
+    expect(countOf('40')).toBe(40);
+    expect(countOf(12.7)).toBe(12);
+    for (const empty of ['', ' ', null, undefined, NaN, -3]) expect(countOf(empty)).toBeNull();
   });
 });

@@ -1161,8 +1161,10 @@ export function createCourseView(
     RIGHT: THREE.MOUSE.ROTATE
   };
   // One finger is left to the page so it can scroll past the model; two
-  // fingers move and zoom it.
+  // fingers move, zoom and, twisted, turn it. The controls switch touch
+  // scrolling off on their element, so it has to be allowed again.
   controls.touches = { ONE: -1 as THREE.TOUCH, TWO: THREE.TOUCH.DOLLY_PAN };
+  renderer.domElement.style.touchAction = 'pan-y';
   // The wheel scrolls the page until the model is clicked or focused, or
   // while Ctrl or Cmd is held, so scrolling past the view never gets stuck.
   controls.enableZoom = false;
@@ -1172,15 +1174,70 @@ export function createCourseView(
   controls.listenToKeyEvents(renderer.domElement);
   renderer.domElement.tabIndex = 0;
 
+  const boxCorners = (b: THREE.Box3, top = b.max.y) => {
+    const corners: THREE.Vector3[] = [];
+    for (const x of [b.min.x, b.max.x])
+      for (const y of [b.min.y, top])
+        for (const z of [b.min.z, b.max.z]) corners.push(new THREE.Vector3(x, y, z));
+    return corners;
+  };
+
+  /**
+   * Places the camera along `dir` as close as it can get with all corners in
+   * the picture and centred in it. Returns the point it looks at.
+   */
+  const fit = (dir: THREE.Vector3, corners: THREE.Vector3[], fill: number) => {
+    const target = new THREE.Box3().setFromPoints(corners).getCenter(new THREE.Vector3());
+    const extent = () => {
+      camera.updateMatrixWorld();
+      const b = new THREE.Box2();
+      for (const c of corners) {
+        const p = c.clone().project(camera);
+        b.expandByPoint(new THREE.Vector2(p.x, p.y));
+      }
+      return b;
+    };
+    const place = (d: number) => {
+      camera.position.copy(target).addScaledVector(dir, d);
+      camera.lookAt(target);
+    };
+    // Fit the distance, then move the target so the pieces sit in the middle,
+    // and fit once more.
+    for (let round = 0; round < 3; round++) {
+      let lo = radius * 0.05;
+      let hi = radius * 20;
+      for (let k = 0; k < 40; k++) {
+        const mid = (lo + hi) / 2;
+        place(mid);
+        // Corners behind the camera project to misleading points.
+        const infront = corners.every(
+          (c) => c.clone().applyMatrix4(camera.matrixWorldInverse).z < -camera.near
+        );
+        const e = extent();
+        const fits =
+          infront &&
+          Math.max(Math.abs(e.min.x), Math.abs(e.max.x), Math.abs(e.min.y), Math.abs(e.max.y)) <=
+            fill;
+        if (fits) hi = mid;
+        else lo = mid;
+      }
+      place(hi);
+      const c = extent().getCenter(new THREE.Vector2());
+      if (round === 2) break;
+      // Shift by the off-centre amount in the camera plane.
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      const dist = camera.position.distanceTo(target);
+      const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * dist;
+      const halfW = halfH * camera.aspect;
+      target.addScaledVector(right, c.x * halfW).addScaledVector(up, c.y * halfH);
+    }
+    return target;
+  };
+
   const resetCamera = () => {
-    // Distance at which the bounding sphere fits the narrower field of view.
-    const sphere = box.getBoundingSphere(new THREE.Sphere());
-    const vfov = THREE.MathUtils.degToRad(camera.fov);
-    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
-    const d = (sphere.radius * 0.66) / Math.sin(Math.min(vfov, hfov) / 2);
     const dir = new THREE.Vector3(0.38, 0.72, 0.58).normalize();
-    camera.position.copy(sphere.center).addScaledVector(dir, d);
-    controls.target.copy(centre);
+    controls.target.copy(fit(dir, boxCorners(box), 0.94));
     controls.update();
     requestRender();
   };
@@ -1198,53 +1255,8 @@ export function createCourseView(
         ? new THREE.Vector3(0.62, 0.95, 0.18)
         : new THREE.Vector3(0.18, 0.95, 0.62)
     ).normalize();
-    const corners: THREE.Vector3[] = [];
     // The badges stand on leader lines above the highest pieces.
-    const top = box.max.y + Math.max(3, radius * 0.12) * 2;
-    for (const x of [box.min.x, box.max.x])
-      for (const y of [box.min.y, top])
-        for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
-    const target = centre.clone();
-    const extent = () => {
-      camera.updateMatrixWorld();
-      const b = new THREE.Box2();
-      for (const c of corners) {
-        const p = c.clone().project(camera);
-        b.expandByPoint(new THREE.Vector2(p.x, p.y));
-      }
-      return b;
-    };
-    const place = (d: number) => {
-      camera.position.copy(target).addScaledVector(dir, d);
-      camera.lookAt(target);
-    };
-    // Fit the distance, then move the target so the pieces sit in the middle,
-    // and fit once more.
-    for (let round = 0; round < 3; round++) {
-      let lo = 1;
-      let hi = radius * 20;
-      for (let k = 0; k < 40; k++) {
-        const mid = (lo + hi) / 2;
-        place(mid);
-        const e = extent();
-        const fits =
-          Math.max(Math.abs(e.min.x), Math.abs(e.max.x), Math.abs(e.min.y), Math.abs(e.max.y)) <=
-          0.9;
-        if (fits) hi = mid;
-        else lo = mid;
-      }
-      place(hi);
-      const e = extent();
-      const c = e.getCenter(new THREE.Vector2());
-      // Shift by the off-centre amount in the camera plane.
-      if (round === 2) break;
-      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-      const dist = camera.position.distanceTo(target);
-      const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * dist;
-      const halfW = halfH * camera.aspect;
-      target.addScaledVector(right, c.x * halfW).addScaledVector(up, c.y * halfH);
-    }
+    fit(dir, boxCorners(box, box.max.y + Math.max(3, radius * 0.12) * 2), 0.9);
     camera.near = 0.5;
     camera.far = radius * 40;
     camera.updateProjectionMatrix();
@@ -1448,6 +1460,33 @@ export function createCourseView(
   canvas.addEventListener('blur', disengage);
   canvas.addEventListener('wheel', onWheelCapture, { capture: true });
 
+  // Twisting two fingers turns the model with them, as on a map.
+  let twist: number | null = null;
+  const onTouch = (e: TouchEvent) => {
+    if (e.touches.length !== 2) {
+      twist = null;
+      return;
+    }
+    // Keeps the browser from scrolling or zooming the page with this gesture.
+    e.preventDefault();
+    const [a, b] = [e.touches[0], e.touches[1]];
+    const angle = Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX);
+    if (twist !== null && e.type === 'touchmove') {
+      let turn = angle - twist;
+      if (turn > Math.PI) turn -= 2 * Math.PI;
+      if (turn < -Math.PI) turn += 2 * Math.PI;
+      camera.position
+        .sub(controls.target)
+        .applyAxisAngle(new THREE.Vector3(0, 1, 0), turn)
+        .add(controls.target);
+      controls.update();
+      requestRender();
+    }
+    twist = angle;
+  };
+  const touchEvents = ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const;
+  for (const type of touchEvents) canvas.addEventListener(type, onTouch, { passive: false });
+
   const resize = () => {
     const w = container.clientWidth;
     const h = container.clientHeight;
@@ -1556,7 +1595,7 @@ export function createCourseView(
 
   // Build steps are built on first use, one merged group per step, plus a
   // brass outline on the tiles each step adds.
-  let stepGroups: { model: THREE.Group; mark: THREE.Group; centre: THREE.Vector3 | null }[] | null =
+  let stepGroups: { model: THREE.Group; mark: THREE.Group; around: THREE.Box3 | null }[] | null =
     null;
   // Print badges of each step, so a picture can move them apart.
   const stepBadges: { label: THREE.Sprite; leader: THREE.Line; base: THREE.Vector3 }[][] = [];
@@ -1590,7 +1629,7 @@ export function createCourseView(
           ring.position.set(x, levelHeight(t.level) + 0.02, z);
           mark.add(ring);
         }
-        const centre = new THREE.Vector3();
+        const around = new THREE.Box3();
         const badges: (typeof stepBadges)[number] = [];
         stepBadges.push(badges);
         s.placements.forEach((p, n) => {
@@ -1628,11 +1667,11 @@ export function createCourseView(
             badges.push({ label, leader, base: new THREE.Vector3(x, top, z) });
           }
           // The world group mirrors z.
-          centre.add(new THREE.Vector3(x, base, -z));
+          around.expandByPoint(new THREE.Vector3(x - CELL_RADIUS, base, -z - CELL_RADIUS));
+          around.expandByPoint(new THREE.Vector3(x + CELL_RADIUS, top + 2, -z + CELL_RADIUS));
         });
-        if (s.placements.length) centre.divideScalar(s.placements.length);
         world.add(model, mark);
-        return { model, mark, centre: s.placements.length ? centre : null };
+        return { model, mark, around: s.placements.length ? around : null };
       });
     }
     built.group.visible = step === null;
@@ -1645,12 +1684,15 @@ export function createCourseView(
       g.mark.visible = step === i;
       setDimmed(g.model, step !== null && i < step, print);
     });
-    // Keep the view direction and move it over the step's new pieces.
-    const focus = step !== null ? stepGroups?.[step]?.centre : null;
-    if (focus) {
-      const shift = focus.clone().sub(controls.target);
-      controls.target.add(shift);
-      camera.position.add(shift);
+    // Keep the view direction and show all of the step's new pieces, with
+    // some of their surroundings.
+    const around = step !== null ? stepGroups?.[step]?.around : null;
+    if (around) {
+      const dir = camera.position.clone().sub(controls.target).normalize();
+      const area = around
+        .clone()
+        .expandByVector(new THREE.Vector3(CELL_RADIUS * 3, 0, CELL_RADIUS * 3));
+      controls.target.copy(fit(dir, boxCorners(area), 0.94));
       controls.update();
     }
     if (step !== null) setPlaying(false);
@@ -1715,6 +1757,7 @@ export function createCourseView(
       canvas.removeEventListener('focus', engage);
       canvas.removeEventListener('blur', disengage);
       canvas.removeEventListener('wheel', onWheelCapture, { capture: true });
+      for (const type of touchEvents) canvas.removeEventListener(type, onTouch);
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointerup', onUp);

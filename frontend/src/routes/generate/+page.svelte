@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
+  import { goto, replaceState } from '$app/navigation';
   import { saveBlob } from '$lib/download';
   import { page } from '$app/state';
   import { onMount } from 'svelte';
@@ -101,7 +101,9 @@
       busy = false;
       if ('result' in outcome) {
         result = outcome.result;
-        chosen = 0;
+        // The address names the suggestion a shared link is about.
+        const n = Math.trunc(Number(page.url.searchParams.get('s')));
+        chosen = n >= 1 && n <= outcome.result.courses.length ? n - 1 : 0;
       } else {
         result = null;
         failure = outcome.failure;
@@ -142,8 +144,21 @@
     required = required.includes(kind) ? required.filter((k) => k !== kind) : [...required, kind];
   }
 
+  /** Address of the suggestion on show. The first one needs no number. */
+  function suggestionUrl(): URL {
+    const url = new URL(window.location.href);
+    if (chosen > 0) url.searchParams.set('s', String(chosen + 1));
+    else url.searchParams.delete('s');
+    return url;
+  }
+
+  function choose(i: number) {
+    chosen = i;
+    replaceState(suggestionUrl(), page.state);
+  }
+
   async function copyLink() {
-    await navigator.clipboard.writeText(page.url.href);
+    await navigator.clipboard.writeText(suggestionUrl().href);
     copied = true;
     setTimeout(() => (copied = false), 2000);
   }
@@ -266,7 +281,7 @@
             class="pill"
             class:primary={i === chosen}
             aria-selected={i === chosen}
-            onclick={() => (chosen = i)}
+            onclick={() => choose(i)}
           >
             {m.generate.suggestion(i + 1)}
           </button>

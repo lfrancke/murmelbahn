@@ -320,6 +320,9 @@ await bothWidths(
   }
 );
 
+// The generate page and its parameters, for the shared link check below.
+let generatePage, generateParams;
+
 console.log('generate');
 {
   const params = Buffer.from(
@@ -332,6 +335,8 @@ console.log('generate');
     })
   ).toString('base64url');
   const file = await render(`/generate?p=${params}`, 'generate');
+  generatePage = file;
+  generateParams = params;
   await bothWidths(
     'generate',
     file,
@@ -367,6 +372,65 @@ console.log('generate');
       );
     }
   );
+}
+
+{
+  // A shared link opens the suggestion it was copied from.
+  const count = JSON.parse(fixture('generate.json')).courses.length;
+  const { page } = await open(generatePage, {
+    inventory: true,
+    query: `?p=${generateParams}&s=${count}`
+  });
+  await new Promise((r) => setTimeout(r, 1500));
+  const selected = await text(page, '[role=tab][aria-selected=true]');
+  check('generate: link opens its suggestion', selected === `Suggestion ${count}`, selected);
+  await page.close();
+}
+
+console.log('Touch');
+{
+  const { page } = await open(await render('/course/TESTFINISH', 'touch'), {
+    width: 390,
+    height: 844
+  });
+  const canvas = await page.$('.course-view canvas');
+  await canvas.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const box = await canvas.boundingBox();
+  const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+  const cdp = await page.createCDPSession();
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  const before = await scrollY();
+  const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  await touch('touchStart', [{ x: cx, y: cy }]);
+  for (let k = 1; k <= 15; k++) {
+    await touch('touchMove', [{ x: cx, y: cy - k * 10 }]);
+    await new Promise((r) => setTimeout(r, 16));
+  }
+  await touch('touchEnd', []);
+  await new Promise((r) => setTimeout(r, 500));
+  const moved = (await scrollY()) - before;
+  check('touch: a swipe on the model scrolls the page', moved > 80, `${moved}px`);
+
+  await canvas.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const top = await scrollY();
+  const shot = () => canvas.screenshot({ encoding: 'base64' });
+  await page.evaluate(() => document.querySelector('.play')?.click());
+  await new Promise((r) => setTimeout(r, 300));
+  const still = await shot();
+  check('touch: a paused model stands still', (await shot()) === still);
+  const at = (angle) =>
+    [0, Math.PI].map((o, id) => ({
+      x: cx + 70 * Math.cos(angle + o),
+      y: cy + 70 * Math.sin(angle + o),
+      id
+    }));
+  await touch('touchStart', at(0));
+  for (let k = 1; k <= 12; k++) await touch('touchMove', at(k * 0.08));
+  await touch('touchEnd', []);
+  await new Promise((r) => setTimeout(r, 500));
+  check('touch: twisting two fingers turns the model', (await shot()) !== still);
+  check('touch: two fingers leave the page in place', (await scrollY()) === top);
+  await page.close();
 }
 
 await browser.close();

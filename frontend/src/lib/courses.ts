@@ -30,6 +30,14 @@ const int = (v: string | null) => {
   return Number.isFinite(n) && n >= 0 ? n : null;
 };
 
+/**
+ * A whole number from a number input, or null when it is empty. Svelte binds
+ * such an input as a number, and as null or undefined once it is emptied.
+ */
+export function countOf(v: string | number | null | undefined): number | null {
+  return int(v === null || v === undefined ? null : String(v));
+}
+
 const triState = (v: string | null): 'any' | 'yes' | 'no' =>
   v === 'yes' || v === 'no' ? v : 'any';
 
