@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { replaceState } from '$app/navigation';
   import { saveBlob } from '$lib/download';
   import {
     bestNextSets,
@@ -14,6 +15,12 @@
     type IndexedCourse,
     type Inventory
   } from '$lib/inventory';
+  import {
+    addInventories,
+    inventoryFromHash,
+    inventoryHash,
+    sameInventory
+  } from '$lib/share-inventory';
   import { simulationLabel } from '$lib/courses';
   import { groupSets } from '$lib/sets';
   import { page } from '$app/state';
@@ -77,15 +84,78 @@
     inv = loadInventory();
     loaded = true;
     ownedAtLoad = Object.keys(inv.sets);
+    readShared();
+    window.addEventListener('hashchange', readShared);
     fetch('/api/courses/index')
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((j: CourseIndex) => (index = j))
       .catch(() => (indexError = true));
+    return () => window.removeEventListener('hashchange', readShared);
   });
 
   $effect(() => {
     if (loaded) saveInventory($state.snapshot(inv));
   });
+
+  /** An inventory someone shared through the address, until the visitor decides. */
+  let shared = $state<Inventory | null>(null);
+  let sharedNote = $state('');
+  const sharedBoxes = $derived(
+    shared ? Object.values(shared.sets).reduce((a, b) => a + b, 0) : 0
+  );
+  const sharedCorrections = $derived(shared ? Object.keys(shared.corrections).length : 0);
+  const empty = $derived(ownedBoxes === 0 && Object.keys(inv.corrections).length === 0);
+
+  function readShared() {
+    const found = inventoryFromHash(window.location.hash);
+    if (!found) return;
+    sharedNote = '';
+    if (sameInventory(found, inv)) {
+      sharedNote = m.build.shareSame;
+      dropHash();
+    } else shared = found;
+  }
+
+  function dropHash() {
+    shared = null;
+    // The router has to be up before it can change the address.
+    tick().then(() => replaceState(window.location.pathname + window.location.search, page.state));
+  }
+
+  function takeShared(add: boolean) {
+    if (!shared) return;
+    const incoming = $state.snapshot(shared);
+    inv = add ? addInventories($state.snapshot(inv), incoming) : incoming;
+    ownedAtLoad = Object.keys(inv.sets);
+    sharedNote = m.build.shareTaken;
+    dropHash();
+  }
+
+  let sharing = $state(false);
+  let qr = $state('');
+  let copied = $state(false);
+  // The bare address: the other device shows its own language.
+  const shareUrl = $derived(
+    sharing ? `${window.location.origin}/build${inventoryHash($state.snapshot(inv))}` : ''
+  );
+  $effect(() => {
+    if (!shareUrl) return;
+    const url = shareUrl;
+    import('uqr').then(({ renderSVG }) => {
+      if (url === shareUrl) qr = renderSVG(url, { ecc: 'L', border: 3 });
+    });
+  });
+
+  async function copyShare() {
+    await navigator.clipboard.writeText(shareUrl);
+    copied = true;
+    setTimeout(() => (copied = false), 2000);
+  }
+
+  async function sendShare() {
+    // Rejects when the visitor closes the system's share sheet.
+    await navigator.share({ title: m.build.title, url: shareUrl }).catch(() => {});
+  }
 
   function setCount(id: string, n: number) {
     const sets = { ...inv.sets };
@@ -132,6 +202,28 @@
   <h1 class="page-title">{m.build.title}</h1>
   <p class="page-lead">{m.build.lead}</p>
 </header>
+
+{#if shared}
+  <section class="incoming" aria-labelledby="incoming-title">
+    <h2 id="incoming-title">{m.build.shareIncoming}</h2>
+    <p>
+      {m.build.shareContains(sharedBoxes, sharedCorrections)}
+      {empty ? '' : m.build.shareHave(ownedBoxes)}
+    </p>
+    <div class="incoming-actions">
+      <button type="button" class="pill primary" onclick={() => takeShared(false)}>
+        {empty ? m.build.shareTake : m.build.shareReplace}
+      </button>
+      {#if !empty}
+        <button type="button" class="pill" onclick={() => takeShared(true)}>
+          {m.build.shareAdd}
+        </button>
+      {/if}
+      <button type="button" class="pill" onclick={dropHash}>{m.build.shareIgnore}</button>
+    </div>
+  </section>
+{/if}
+<p class="share-note" role="status">{sharedNote}</p>
 
 <div class="layout">
   <section class="boxes" aria-labelledby="boxes-title">
@@ -205,6 +297,34 @@
         >
       </div>
     </details>
+
+    <div class="share">
+      <button
+        type="button"
+        class="pill"
+        disabled={empty}
+        aria-expanded={sharing}
+        onclick={() => (sharing = !sharing)}>{m.build.share}</button
+      >
+      {#if sharing && !empty}
+        <div class="share-panel">
+          <div class="qr" role="img" aria-label={m.build.shareQr}>
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -- drawn by the QR library from our own address -->
+            {@html qr}
+          </div>
+          <div>
+            <p>{m.build.shareText}</p>
+            <button type="button" class="pill" onclick={copyShare}>
+              {copied ? m.generate.copied : m.generate.copy}
+            </button>
+            {#if 'share' in navigator}
+              <button type="button" class="pill" onclick={sendShare}>{m.build.shareSend}</button>
+            {/if}
+            <p class="fine-print">{m.build.sharePrivacy}</p>
+          </div>
+        </div>
+      {/if}
+    </div>
 
     <div class="file-actions">
       <button type="button" onclick={exportFile}>{m.build.export}</button>
@@ -479,6 +599,56 @@
   }
   .add-part label {
     flex: 1;
+  }
+  .incoming {
+    margin: 0 0 1.5rem;
+    padding: 1rem 1.25rem 1.25rem;
+    border: 3px solid var(--color-accent);
+  }
+  .incoming h2,
+  .incoming p {
+    margin: 0 0 0.6rem;
+  }
+  .incoming-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .share-note:empty {
+    display: none;
+  }
+  .share-note {
+    margin: 0 0 1.25rem;
+    font-weight: 650;
+  }
+  .share {
+    margin-top: 1.25rem;
+  }
+  .share-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 15rem) minmax(12rem, 1fr);
+    gap: 1.25rem;
+    margin-top: 0.75rem;
+    padding: 1rem;
+    border: 1.5px solid var(--color-rule);
+  }
+  .share-panel p {
+    margin: 0 0 0.75rem;
+  }
+  .share-panel .fine-print {
+    margin: 0.75rem 0 0;
+    font-size: 0.875rem;
+    color: var(--color-ink-soft, inherit);
+  }
+  .qr :global(svg) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  @media (max-width: 480px) {
+    .share-panel {
+      grid-template-columns: 1fr;
+    }
   }
   .file-actions {
     display: flex;

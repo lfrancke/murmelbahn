@@ -408,6 +408,23 @@ const en = {
     export: 'Export list',
     import: 'Import list',
     clear: 'Clear',
+    share: 'Copy to another device',
+    shareQr: 'QR code with your boxes',
+    shareText:
+      'Scan the code with the other device, or send it the link. It is a copy: when your boxes change, share them again.',
+    shareSend: 'Send link',
+    sharePrivacy: 'Your boxes are in the link itself. Nothing is stored on our server.',
+    shareIncoming: 'Boxes from another device',
+    shareContains: (boxes: number, corrections: number) =>
+      `The link holds ${boxes} ${plural(boxes, 'box', 'boxes')}${corrections ? ` and ${corrections} ${plural(corrections, 'correction', 'corrections')} for single pieces` : ''}.`,
+    shareHave: (boxes: number) =>
+      `This device already has ${boxes} ${plural(boxes, 'box', 'boxes')}.`,
+    shareTake: 'Use these boxes',
+    shareReplace: 'Replace my boxes',
+    shareAdd: 'Add to my boxes',
+    shareIgnore: 'Leave it',
+    shareTaken: 'Done, the boxes are on this device now.',
+    shareSame: 'This device already has exactly these boxes.',
     importError: 'That file is not an inventory export.',
     courses: 'Courses',
     indexError: 'The course list could not be loaded. Try again in a minute.',
@@ -953,6 +970,23 @@ const de: Messages = {
     export: 'Liste exportieren',
     import: 'Liste importieren',
     clear: 'Leeren',
+    share: 'Auf ein anderes Gerät übertragen',
+    shareQr: 'QR-Code mit deinen Kästen',
+    shareText:
+      'Scanne den Code mit dem anderen Gerät oder schick ihm den Link. Es ist eine Kopie: Wenn sich deine Kästen ändern, überträgst du sie noch einmal.',
+    shareSend: 'Link senden',
+    sharePrivacy: 'Deine Kästen stehen im Link selbst. Auf unserem Server wird nichts gespeichert.',
+    shareIncoming: 'Kästen von einem anderen Gerät',
+    shareContains: (boxes, corrections) =>
+      `Im Link stecken ${boxes} ${plural(boxes, 'Kasten', 'Kästen')}${corrections ? ` und ${corrections} ${plural(corrections, 'Korrektur', 'Korrekturen')} für einzelne Teile` : ''}.`,
+    shareHave: (boxes) =>
+      `Auf diesem Gerät ${plural(boxes, 'ist', 'sind')} schon ${boxes} ${plural(boxes, 'Kasten', 'Kästen')}.`,
+    shareTake: 'Übernehmen',
+    shareReplace: 'Meine Kästen ersetzen',
+    shareAdd: 'Zu meinen dazuzählen',
+    shareIgnore: 'Nicht übernehmen',
+    shareTaken: 'Fertig, die Kästen sind jetzt auf diesem Gerät.',
+    shareSame: 'Genau diese Kästen sind auf diesem Gerät schon eingetragen.',
     importError: 'Diese Datei ist kein Export einer Kastenliste.',
     courses: 'Bahnen',
     indexError:

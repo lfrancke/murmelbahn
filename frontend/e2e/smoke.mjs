@@ -697,6 +697,73 @@ console.log('languages, on the running server');
   check('browser: English stays chosen', at() === '/sets', at());
   check('browser: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await page.close();
+
+  // One device shares its boxes, another with a German browser takes them.
+  const device = async (language, inventory) => {
+    const context = await browser.createBrowserContext();
+    const p = await context.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.setExtraHTTPHeaders({ 'accept-language': language });
+    await p.setViewport({ width: 820, height: 1180 });
+    await p.evaluateOnNewDocument((inv) => {
+      if (inv && !localStorage.getItem('murmelbahn.inventory'))
+        localStorage.setItem('murmelbahn.inventory', inv);
+    }, inventory);
+    return { context, p };
+  };
+  const stored = (p) =>
+    p.evaluate(() => JSON.parse(localStorage.getItem('murmelbahn.inventory') ?? '{}'));
+  const press = async (p, selector) => {
+    await p.click(selector);
+    await settle();
+  };
+  const mine = { version: 1, sets: { starter_xxl: 2, ext_tunnel: 1 }, corrections: { Curve: -3 } };
+  const pc = await device('en-GB', JSON.stringify(mine));
+  await pc.p.goto(`${origin}/build`, { waitUntil: 'load' });
+  await settle();
+  await press(pc.p, '.share > button');
+  const link = `${origin}/build#boxes=1;ext_tunnel,starter_xxl*2;Curve-3`;
+  check('share: a QR code is drawn', (await pc.p.$('.qr svg path')) !== null);
+  if (process.env.QR_SHOT) await (await pc.p.$('.share')).screenshot({ path: process.env.QR_SHOT });
+
+  const tablet = await device('de-DE,de', null);
+  await tablet.p.goto(link, { waitUntil: 'load' });
+  await settle();
+  check(
+    'share: the other device asks in its own language',
+    new URL(tablet.p.url()).pathname === '/de/build' &&
+      (await text(tablet.p, '.incoming')).includes('3 Kästen und 1 Korrektur'),
+    `${tablet.p.url()} ${await text(tablet.p, '.incoming')}`
+  );
+  check(
+    'share: nothing is taken before the answer',
+    Object.keys((await stored(tablet.p)).sets ?? {}).length === 0
+  );
+  if (process.env.QR_SHOT)
+    await tablet.p.screenshot({ path: process.env.QR_SHOT.replace('.png', '-in.png') });
+  await press(tablet.p, '.incoming .primary');
+  await tablet.p.reload({ waitUntil: 'load' });
+  await settle();
+  check(
+    'share: the boxes stay after a reload, without asking again',
+    JSON.stringify((await stored(tablet.p)).sets) ===
+      JSON.stringify({ ext_tunnel: 1, starter_xxl: 2 }) &&
+      (await stored(tablet.p)).corrections.Curve === -3 &&
+      (await tablet.p.$('.incoming')) === null &&
+      !tablet.p.url().includes('#'),
+    JSON.stringify(await stored(tablet.p))
+  );
+  await tablet.p.evaluate(() => (location.hash = '#boxes=1;starter,starter_xxl;'));
+  await settle();
+  await press(tablet.p, '.incoming .pill:nth-child(2)');
+  check(
+    'share: adding counts both together',
+    (await stored(tablet.p)).sets.starter_xxl === 3 && (await stored(tablet.p)).sets.starter === 1,
+    JSON.stringify(await stored(tablet.p))
+  );
+  check('share: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await pc.context.close();
+  await tablet.context.close();
   app.kill();
   backend.close();
 }
