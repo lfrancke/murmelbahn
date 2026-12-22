@@ -12,7 +12,7 @@
   ],
   "content": {
     "BaseLayer": 1,
-    "LargeClearLayer": 2,
+    "LargeClearLayer": 0,
 
     "MarbleRed": 1,
     "MarbleGreen": 1,
@@ -33,6 +33,7 @@
     "CurveCrossing": 1,
     "StraightCurveCrossing": 1,
     "DoubleBigCurve": 1,
+    "DoubleSmallCurve": 1,
     "TripleSmallCurve": 1,
     "FlexibleTwoInOneA": 1,
 

@@ -1,0 +1,29 @@
+{
+  "id": "game_switch",
+  "names": [
+    {
+      "language_code": "en",
+      "name": "The Game: Switch"
+    },
+    {
+      "language_code": "de",
+      "name": "The Game: Switch"
+    }
+  ],
+  "content": {
+    "MiniBaseLayer": 4,
+    "MarbleRed": 1,
+    "Stacker": 12,
+    "StraightSmall": 4,
+    "StraightMedium": 2,
+    "StraightLarge": 1,
+    "Curve": 7,
+    "BasicClosed": 2,
+    "GoalBasin": 2,
+    "Cross": 1,
+    "ThreeWay": 1,
+    "TwoWay": 3,
+    "SwitchInsert": 3,
+    "Spinner": 1
+  }
+}
