@@ -15,7 +15,8 @@
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
     "test:unit": "vitest",
-    "e2e": "node e2e/smoke.mjs"
+    "e2e": "node e2e/smoke.mjs",
+    "pieces:pictures": "node scripts/piece-pictures.mjs"
   },
   "devDependencies": {
     "@eslint/compat": "^2.1.0",

@@ -235,6 +235,8 @@ export interface Built {
   group: THREE.Group;
   /** One invisible instance per tile, for picking; instance id = tile id. */
   pick: THREE.InstancedMesh;
+  /** Height of every tile's shape above its underside, in world units. */
+  heights: number[];
 }
 
 /** Builds the static course model, in the save format's coordinates. */
@@ -343,9 +345,11 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
     new THREE.MeshBasicMaterial({ visible: false }),
     Math.max(1, scene.tiles.length)
   );
+  const heights: number[] = [];
   scene.tiles.forEach((tile, i) => {
     if (only && !only.tiles.has(i)) return;
     const height = addTile(scene, tile, mats, batch);
+    heights[i] = height;
     const [x, z] = cellCentre(tile.cell);
     pick.setMatrixAt(
       i,
@@ -430,7 +434,7 @@ export function buildCourse(scene: Scene, mats: Materials, only?: PieceFilter): 
   }
 
   batch.flush(group, edgeMat);
-  return { group, pick };
+  return { group, pick, heights };
 }
 
 /** Adds a tile and returns its height above its underside, in world units. */
@@ -1040,22 +1044,26 @@ export function webglAvailable(): boolean {
 }
 
 /** Box around the pieces, leaving out empty plates, in mirrored world space. */
-function focusBox(scene: Scene): THREE.Box3 {
+function focusBox(scene: Scene, heights: number[]): THREE.Box3 {
   const box = new THREE.Box3();
   const add = (x: number, y: number, z: number) => box.expandByPoint(new THREE.Vector3(x, y, -z));
-  for (const t of scene.tiles) {
+  for (const [i, t] of scene.tiles.entries()) {
     const [x, z] = cellCentre(t.cell);
-    const top = levelHeight(t.level) + (isTower(t.kind) ? TOWER_STACKERS * SMALL_STACKER : 1);
+    const top = levelHeight(t.level) + Math.max(1, heights[i] ?? 1);
     add(x - CELL_RADIUS, levelHeight(t.level - t.stackers), z - CELL_RADIUS);
     add(x + CELL_RADIUS, top, z + CELL_RADIUS);
   }
   for (const r of scene.rails) for (const e of r.ends) if (e.point) add(...e.point);
   if (box.isEmpty()) {
-    for (const l of scene.layers) {
-      const [x, z] = cellCentre(l.cell);
-      add(x, 0, z);
-      add(x + 6 * CELL_RADIUS, 0, z - 6 * CELL_RADIUS);
-    }
+    const disc = (cell: [number, number], from: number, to: number) => {
+      const [x, z] = cellCentre(cell);
+      add(x - CELL_RADIUS, levelHeight(from), z - CELL_RADIUS);
+      add(x + CELL_RADIUS, levelHeight(to), z + CELL_RADIUS);
+    };
+    for (const p of scene.pillars) disc(p.cell, p.lower, p.upper);
+    for (const l of scene.layers)
+      for (const c of layerCells(l.kind, l.cell, new Set()).cells)
+        disc([l.cell[0] + c[0], l.cell[1] + c[1]], l.lower, l.upper);
   }
   if (box.isEmpty()) box.expandByPoint(new THREE.Vector3(0, 0, 0));
   return box.expandByScalar(1);
@@ -1072,6 +1080,10 @@ export function createCourseView(
     debug?: boolean;
     /** White table and light pieces, for printing. */
     light?: boolean;
+    /** Rings this tile, to tell it from the pieces around it. */
+    mark?: number;
+    /** Fills the picture with what is drawn, for pictures of single pieces. */
+    closeUp?: boolean;
     steps?: BuildStep[];
     /** The view fills the screen, with no page to scroll behind it. */
     fullscreen?: boolean;
@@ -1119,7 +1131,18 @@ export function createCourseView(
     world.add(labels);
   }
 
-  const box = focusBox(data.scene);
+  const marked = options.mark === undefined ? undefined : data.scene.tiles[options.mark];
+  if (marked) {
+    const [x, z] = cellCentre(marked.cell);
+    const ring = new THREE.Mesh(
+      hexRing(CELL_RADIUS * 1.06, CELL_RADIUS * 0.92, 0.1),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
+    );
+    ring.position.set(x, levelHeight(marked.level) - 0.02, z);
+    world.add(ring);
+  }
+
+  const box = focusBox(data.scene, built.heights);
   const size = box.getSize(new THREE.Vector3());
   const centre = box.getCenter(new THREE.Vector3());
   const radius = Math.max(size.x, size.z, size.y, 10) * 0.5;
@@ -1249,9 +1272,25 @@ export function createCourseView(
     return target;
   };
 
+  /** Every few corners of the drawn shapes, in world space. */
+  const drawnPoints = () => {
+    const points: THREE.Vector3[] = [];
+    world.updateMatrixWorld(true);
+    built.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
+      const at = o.geometry.getAttribute('position');
+      const step = Math.max(1, Math.floor(at.count / 400));
+      for (let i = 0; i < at.count; i += step)
+        points.push(new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld));
+    });
+    return points.length ? points : boxCorners(box);
+  };
+
   const resetCamera = () => {
     const dir = new THREE.Vector3(0.38, 0.72, 0.58).normalize();
-    controls.target.copy(fit(dir, boxCorners(box), 0.94));
+    controls.target.copy(
+      options.closeUp ? fit(dir, drawnPoints(), 0.88) : fit(dir, boxCorners(box), 0.94)
+    );
     controls.update();
     requestRender();
   };

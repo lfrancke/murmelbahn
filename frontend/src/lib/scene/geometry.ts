@@ -97,7 +97,7 @@ export function family(kind: string): Family {
   if (kind.includes('Tunnel')) return 'tunnel';
   if (/^(Switch|TwoWay|Trigger|Bridge|Splitter)/.test(kind)) return 'switch';
   if (
-    /^(Curve|Cross|Threeway|Straight|DoubleSmallCurve|DoubleBigCurve|TripleSmallCurve|SmallCurve|BigCurve|Loop|Junction|Catch|Drop)/.test(
+    /^(Curve|Cross|Threeway|Straight|DoubleSmallCurve|DoubleBigCurve|TripleSmallCurve|SmallCurve|BigCurve|Loop|Junction|Catch|Drop|Flexible|TwoInOne|Ribbon|MultiJunction|Basic|K[A-Z0-9]\w*Slope)/.test(
       kind
     )
   )
