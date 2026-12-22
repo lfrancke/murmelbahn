@@ -501,4 +501,51 @@ mod tests {
             }
         }
     }
+
+    /// Builders put pieces on wall balconies level with the pieces beside
+    /// them, so an off-by-one in the balcony height shows up here.
+    #[test]
+    fn pieces_on_wall_balconies_are_level_with_their_neighbours() {
+        use crate::app::scene::Scene;
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/test-data");
+        let Ok(files) = std::fs::read_dir(dir) else {
+            eprintln!("{dir} not present, skipping");
+            return;
+        };
+        let (mut level, mut off_by_one) = (0, 0);
+        for path in files.flatten().map(|f| f.path()) {
+            if path.extension().is_none_or(|e| e != "course") {
+                continue;
+            }
+            let Ok(course) = SavedCourse::from_path(&path) else {
+                continue;
+            };
+            let scene = Scene::from_course(&course.course);
+            let balconies: Vec<i32> = scene
+                .walls
+                .iter()
+                .flat_map(|w| w.balconies.iter().map(|b| b.id))
+                .collect();
+            if balconies.is_empty() {
+                continue;
+            }
+            for a in scene.tiles.iter().filter(|t| balconies.contains(&t.holder)) {
+                for b in scene
+                    .tiles
+                    .iter()
+                    .filter(|t| !balconies.contains(&t.holder))
+                {
+                    let step = (b.cell[0] - a.cell[0], b.cell[1] - a.cell[1]);
+                    if has_exits(&a.kind) && has_exits(&b.kind) && SIDE_OFFSETS.contains(&step) {
+                        level += usize::from(a.level == b.level);
+                        off_by_one += usize::from((a.level - b.level).abs() == 1);
+                    }
+                }
+            }
+        }
+        assert!(
+            level > 3 * off_by_one,
+            "{level} level, {off_by_one} off by one"
+        );
+    }
 }
