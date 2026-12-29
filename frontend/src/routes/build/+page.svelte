@@ -164,11 +164,28 @@
     inv = { ...inv, sets };
   }
 
+  // Pieces whose row stays in sight at 0, on the way from extra to lost.
+  let touched = $state<string[]>([]);
+  const correctionRows = $derived([
+    ...new Set([...Object.keys(inv.corrections), ...touched])
+  ].sort((a, b) => label(a).localeCompare(label(b))));
+
   function correct(part: string, n: number) {
+    if (!touched.includes(part)) touched = [...touched, part];
     const corrections = { ...inv.corrections };
     if (n !== 0) corrections[part] = n;
     else delete corrections[part];
     inv = { ...inv, corrections };
+  }
+
+  function clearAll() {
+    inv = emptyInventory();
+    touched = [];
+  }
+
+  function addCorrection(n: number) {
+    correct(newPart, n);
+    newPart = '';
   }
 
   function exportFile() {
@@ -267,13 +284,22 @@
     <details class="corrections">
       <summary>{m.build.corrections}</summary>
       <p>{m.build.correctionsText}</p>
-      {#each Object.entries(inv.corrections) as [part, n] (part)}
+      {#each correctionRows as part (part)}
+        {@const n = inv.corrections[part] ?? 0}
         <div class="correction">
           <span>{label(part)}</span>
           <div class="stepper" role="group" aria-label={m.build.correctionFor(label(part))}>
-            <button type="button" aria-label={m.build.fewer} onclick={() => correct(part, n - 1)}>−</button>
-            <output>{n > 0 ? `+${n}` : n}</output>
-            <button type="button" aria-label={m.build.oneMoreShort} onclick={() => correct(part, n + 1)}>+</button>
+            <button
+              type="button"
+              aria-label={m.build.oneLess(label(part))}
+              onclick={() => correct(part, n - 1)}>−</button
+            >
+            <output aria-live="polite" class="change">{m.build.change(n)}</output>
+            <button
+              type="button"
+              aria-label={m.build.oneMore(label(part))}
+              onclick={() => correct(part, n + 1)}>+</button
+            >
           </div>
         </div>
       {/each}
@@ -282,19 +308,17 @@
           <span class="sr-only">{m.build.piece}</span>
           <select bind:value={newPart}>
             <option value="">{m.build.choose}</option>
-            {#each allParts.filter((p) => !(p in inv.corrections)) as p (p)}
+            {#each allParts.filter((p) => !correctionRows.includes(p)) as p (p)}
               <option value={p}>{label(p)}</option>
             {/each}
           </select>
         </label>
-        <button
-          type="button"
-          disabled={!newPart}
-          onclick={() => {
-            correct(newPart, 1);
-            newPart = '';
-          }}>{m.build.add}</button
-        >
+        <button type="button" disabled={!newPart} onclick={() => addCorrection(-1)}>
+          {m.build.addLost}
+        </button>
+        <button type="button" disabled={!newPart} onclick={() => addCorrection(1)}>
+          {m.build.addExtra}
+        </button>
       </div>
     </details>
 
@@ -332,8 +356,8 @@
         {m.build.import}
         <input type="file" accept="application/json,.json" onchange={importFile} />
       </label>
-      {#if ownedBoxes > 0}
-        <button type="button" class="quiet" onclick={() => (inv = emptyInventory())}>{m.build.clear}</button
+      {#if !empty}
+        <button type="button" class="quiet" onclick={clearAll}>{m.build.clear}</button
         >
       {/if}
     </div>
@@ -592,13 +616,17 @@
     justify-content: space-between;
     align-items: center;
   }
+  .correction .change {
+    min-width: 7.5rem;
+  }
   .add-part {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
-    align-items: end;
+    margin-top: 0.5rem;
   }
   .add-part label {
-    flex: 1;
+    flex: 1 0 100%;
   }
   .incoming {
     margin: 1.25rem 0 1.5rem;

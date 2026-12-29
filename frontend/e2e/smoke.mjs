@@ -797,6 +797,37 @@ console.log('languages, on the running server');
     (await stored(tablet.p)).sets.starter_xxl === 3 && (await stored(tablet.p)).sets.starter === 1,
     JSON.stringify(await stored(tablet.p))
   );
+  // Lost pieces: straight in, and by counting down past zero.
+  await tablet.p.evaluate(() => (document.querySelector('.corrections').open = true));
+  const change = () => text(tablet.p, '.correction .change');
+  const saved = async () => (await stored(tablet.p)).corrections;
+  await tablet.p.select('.add-part select', 'Cross');
+  await press(tablet.p, '.add-part button:nth-of-type(1)');
+  check('corrections: a lost piece goes straight in', (await saved()).Cross === -1);
+  const row = '.correction:nth-of-type(1) .stepper button:last-of-type';
+  const first = await text(tablet.p, '.correction span');
+  await press(tablet.p, row);
+  await press(tablet.p, row);
+  await press(tablet.p, row);
+  await press(tablet.p, row);
+  const up = await change();
+  for (let k = 0; k < 4; k++)
+    await press(tablet.p, '.correction:nth-of-type(1) .stepper button:first-of-type');
+  check(
+    'corrections: counting passes zero in both directions',
+    /extra/.test(up) &&
+      /verloren/.test(await change()) &&
+      (await text(tablet.p, '.correction span')) === first,
+    `${first}: ${up} -> ${await change()} ${JSON.stringify(await saved())}`
+  );
+  if (process.env.QR_SHOT) {
+    await tablet.p.setViewport({ width: 390, height: 844 });
+    await (
+      await tablet.p.$('.corrections')
+    ).screenshot({
+      path: process.env.QR_SHOT.replace('.png', '-lost.png')
+    });
+  }
   check('share: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await pc.context.close();
   await tablet.context.close();
