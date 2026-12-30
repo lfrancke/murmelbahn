@@ -344,7 +344,9 @@ fn exit(cell: (i32, i32), side: u8, y: f32) -> P3 {
     [x + (nx - x) * along, y, z + (nz - z) * along]
 }
 
-fn layer_cells(kind: &LayerKind, completed: bool) -> Vec<(i32, i32)> {
+/// Cells a layer covers, from its own cell. The half slots of a base plate
+/// count once a second plate has `completed` them.
+pub(crate) fn layer_cells(kind: &LayerKind, completed: bool) -> Vec<(i32, i32)> {
     let disc = |radius: i32| {
         (-radius..=radius)
             .flat_map(|q| {
