@@ -2,6 +2,7 @@
   import '../app.css';
   import SeoHead from '$lib/components/SeoHead.svelte';
   import Nav from '$lib/components/Nav.svelte';
+  import TabBar from '$lib/components/TabBar.svelte';
   import Footer from '$lib/components/Footer.svelte';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
@@ -12,6 +13,7 @@
 <SeoHead />
 <a class="skip" href="#content">{m.nav.skip}</a>
 <Nav />
+<TabBar />
 <main class="wrap" id="content" tabindex="-1">
   {@render children()}
 </main>
@@ -20,6 +22,11 @@
 <style>
   main {
     padding-block: 2rem 3rem;
+  }
+  @media (max-width: 760px) {
+    main {
+      padding-block: 0.5rem 2rem;
+    }
   }
   main:focus {
     outline: none;

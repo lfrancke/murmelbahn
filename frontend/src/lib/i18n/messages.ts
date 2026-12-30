@@ -14,15 +14,16 @@ const en = {
   nav: {
     primary: 'Primary',
     skip: 'Skip to content',
+    tabs: 'Main pages',
     courses: 'Courses',
     build: 'What can I build?',
+    boxes: 'My boxes',
     generate: 'Generate',
     pieces: 'Pieces',
     sets: 'Sets',
     stats: 'Statistics',
     about: 'About',
     menu: 'Menu',
-    close: 'Close',
     language: 'Language'
   },
   common: {
@@ -326,6 +327,7 @@ const en = {
     lead: (n: number) =>
       `What every GraviTrax piece does, which boxes it comes in and which of the ${n} saved courses use it.`,
     find: 'Find a piece',
+    jump: 'Groups',
     placeholder: 'Find a piece, for example Scoop',
     none: (q: string) => `No piece matches “${q}”.`,
     unavailable: 'The piece list is not available right now.',
@@ -579,15 +581,16 @@ const de: Messages = {
   nav: {
     primary: 'Hauptmenü',
     skip: 'Zum Inhalt springen',
+    tabs: 'Hauptseiten',
     courses: 'Bahnen',
     build: 'Was kann ich bauen?',
+    boxes: 'Kästen',
     generate: 'Erzeugen',
     pieces: 'Bauteile',
     sets: 'Sets',
     stats: 'Statistik',
     about: 'Über',
     menu: 'Menü',
-    close: 'Schließen',
     language: 'Sprache'
   },
   common: {
@@ -889,6 +892,7 @@ const de: Messages = {
     lead: (n) =>
       `Was jedes GraviTrax-Bauteil macht, in welchen Kästen es steckt und welche der ${n} gespeicherten Bahnen es verwenden.`,
     find: 'Bauteil suchen',
+    jump: 'Gruppen',
     placeholder: 'Bauteil suchen, zum Beispiel Kaskade',
     none: (q) => `Kein Bauteil passt zu „${q}“.`,
     unavailable: 'Die Liste der Bauteile ist gerade nicht verfügbar.',

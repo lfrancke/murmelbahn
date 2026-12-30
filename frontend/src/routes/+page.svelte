@@ -247,6 +247,31 @@
     content: ' →';
     color: var(--color-accent-strong);
   }
+  @media (max-width: 760px) {
+    .home-hero {
+      gap: 1.25rem;
+      padding-top: 0.6rem;
+    }
+    h1 {
+      font-size: clamp(1.9rem, 9vw, 2.6rem);
+    }
+    .lead {
+      margin-top: 0.75rem;
+      font-size: 1.05rem;
+      line-height: 1.45;
+    }
+    .lookup {
+      margin-top: 1rem;
+    }
+    .count {
+      margin-top: 0.4rem;
+    }
+    .count a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
+  }
   @media (max-width: 900px) {
     .home-hero {
       grid-template-columns: minmax(0, 1fr);

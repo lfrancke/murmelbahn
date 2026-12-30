@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
   import { barePath, localPath } from '$lib/i18n/links';
@@ -15,23 +14,21 @@
     const { pathname, search, hash } = window.location;
     (e.currentTarget as HTMLAnchorElement).href = switchHref(to, pathname + search + hash);
   }
-  // On phones the links fold behind a menu button. Without JavaScript they
-  // stay visible, so the menu only folds once the page is running.
-  let open = $state(false);
-  let running = $state(false);
-  onMount(() => (running = true));
+  // On phones the links that the tab bar does not have open as a popover,
+  // which needs no JavaScript.
+  let menu: HTMLUListElement;
   $effect(() => {
     void path;
-    open = false;
+    if ('hidePopover' in menu && menu.matches(':popover-open')) menu.hidePopover();
   });
   const allLinks = $derived([
-    { href: '/courses', label: m.nav.courses },
-    { href: '/build', label: m.nav.build },
-    { href: '/generate', label: m.nav.generate },
-    { href: '/pieces', label: m.nav.pieces },
-    { href: '/sets', label: m.nav.sets },
-    { href: '/stats', label: m.nav.stats },
-    { href: '/about', label: m.nav.about }
+    { href: '/courses', label: m.nav.courses, tab: true },
+    { href: '/build', label: m.nav.build, tab: true },
+    { href: '/generate', label: m.nav.generate, tab: true },
+    { href: '/pieces', label: m.nav.pieces, tab: true },
+    { href: '/sets', label: m.nav.sets, tab: false },
+    { href: '/stats', label: m.nav.stats, tab: false },
+    { href: '/about', label: m.nav.about, tab: false }
   ]);
   const links = $derived(
     allLinks.filter((l) => l.href !== '/generate' || page.data.generatorEnabled !== false)
@@ -43,20 +40,10 @@
     <a href={localPath('/', page.data.lang)} class="brand">
       <span class="marble" aria-hidden="true"></span>Murmelbahn
     </a>
-    {#if running}
-      <button
-        type="button"
-        class="nav-toggle"
-        aria-expanded={open}
-        aria-controls="primary-links"
-        onclick={() => (open = !open)}
-      >
-        {open ? m.nav.close : m.nav.menu}
-      </button>
-    {/if}
-    <ul id="primary-links" class:folded={running && !open}>
+    <button type="button" class="nav-toggle" popovertarget="primary-links">{m.nav.menu}</button>
+    <ul id="primary-links" popover bind:this={menu}>
       {#each links as link (link.href)}
-        <li>
+        <li class:tab={link.tab}>
           <a
             href={localPath(link.href, lang)}
             aria-current={path.startsWith(link.href) ? 'page' : undefined}
@@ -117,8 +104,15 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0 1.4rem;
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
     margin: 0 0 0 auto;
     padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
     list-style: none;
   }
   ul a {
@@ -161,6 +155,14 @@
     display: none;
   }
   @media (max-width: 760px) {
+    nav {
+      min-height: 3.5rem;
+      column-gap: 1rem;
+    }
+    .brand {
+      font-size: clamp(1.25rem, 6.2vw, 1.5rem);
+      min-height: 44px;
+    }
     .nav-toggle {
       display: inline-flex;
       align-items: center;
@@ -178,9 +180,8 @@
       flex-direction: column;
       width: 100%;
       margin: 0;
-      padding-bottom: 0.75rem;
     }
-    ul.folded {
+    .tab {
       display: none;
     }
     ul a {
@@ -208,6 +209,21 @@
     .langs a {
       width: auto;
       border-bottom: 3px solid transparent;
+    }
+  }
+  @supports selector(:popover-open) {
+    @media (max-width: 760px) {
+      ul {
+        position: absolute;
+        inset: 3.5rem 0 auto;
+        padding: 0 max(1rem, 4vw, env(safe-area-inset-right)) 0.75rem
+          max(1rem, 4vw, env(safe-area-inset-left));
+        border-block: 2px solid var(--color-rule);
+        background: var(--color-paper);
+      }
+      ul:not(:popover-open) {
+        display: none;
+      }
     }
   }
 </style>

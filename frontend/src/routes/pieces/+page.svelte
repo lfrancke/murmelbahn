@@ -24,10 +24,15 @@
     <span class="sr-only">{m.pieces.find}</span>
     <input type="search" placeholder={m.pieces.placeholder} bind:value={filter} />
   </label>
+  <nav class="jump" aria-label={m.pieces.jump}>
+    {#each shown as g (g.group)}
+      <a href={`#${g.group}`}>{m.pieces.groups[g.group]}</a>
+    {/each}
+  </nav>
 </header>
 
 {#each shown as g (g.group)}
-  <section class="group">
+  <section class="group" id={g.group}>
     <h2>{m.pieces.groups[g.group]}</h2>
     <ul class="register">
       {#each g.pieces as p (p.slug)}
@@ -123,6 +128,43 @@
   .n {
     color: var(--color-ink-soft);
     font-size: 0.9rem;
+  }
+  .jump {
+    display: none;
+  }
+  @media (max-width: 760px) {
+    .search input {
+      margin-top: 0.5rem;
+      font-size: 1rem;
+    }
+    .jump {
+      display: flex;
+      gap: 0 1.25rem;
+      margin: 0.4rem -1rem 0;
+      padding-inline: 1rem;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+    .jump a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      color: var(--color-ink);
+      font-weight: 600;
+    }
+    .group {
+      margin-top: 1rem;
+    }
+    h2 {
+      font-size: 1.3rem;
+    }
+    .register {
+      grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr));
+      gap: 1rem 0.75rem;
+    }
+    .name {
+      font-size: 0.95rem;
+    }
   }
   .empty {
     margin-top: 2rem;

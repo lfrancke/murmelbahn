@@ -60,7 +60,19 @@
 }
 
 html {
+  /* Height of the tab bar at the bottom of phones. */
+  --tab-bar: 0px;
   background: var(--color-paper);
+}
+
+@media screen and (max-width: 760px) and (min-height: 401px) {
+  html {
+    --tab-bar: calc(3.6rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: calc(var(--tab-bar) + 0.5rem);
+  }
+  body {
+    padding-bottom: var(--tab-bar);
+  }
 }
 
 body {
@@ -124,7 +136,8 @@ textarea {
   width: 100%;
   max-width: 92rem;
   margin-inline: auto;
-  padding-inline: clamp(1rem, 4vw, 3rem);
+  padding-right: max(clamp(1rem, 4vw, 3rem), env(safe-area-inset-right));
+  padding-left: max(clamp(1rem, 4vw, 3rem), env(safe-area-inset-left));
 }
 
 /* Breaks out of .wrap to the full viewport width. */
@@ -147,6 +160,19 @@ textarea {
   color: var(--color-ink-soft);
   font-size: 1.12rem;
   line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .page-title {
+    padding-top: 0.6rem;
+    font-size: clamp(1.65rem, 7.6vw, 2.6rem);
+    line-height: 1.05;
+  }
+  .page-lead {
+    margin-top: 0.5rem;
+    font-size: 1rem;
+    line-height: 1.45;
+  }
 }
 
 /* A catalogue article number: the course code. */
