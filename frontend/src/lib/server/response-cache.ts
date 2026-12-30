@@ -130,7 +130,8 @@ export class ResponseCache {
   }
 }
 
-const size = (s: Stored) => (s.packed ?? s.plain).byteLength + 1024;
+/** Headers, key and bookkeeping take about 2 KB next to the body. */
+const size = (s: Stored) => (s.packed ?? s.plain).byteLength + 2048;
 
 async function store(response: Response, freshUntil: number): Promise<Stored> {
   const plain = new Uint8Array(await response.arrayBuffer());

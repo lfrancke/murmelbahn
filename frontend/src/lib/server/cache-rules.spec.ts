@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { dropTracking, freshFor, isPicture } from './cache-rules';
+import { filterQuery, parseFilter } from '$lib/courses';
+import { dropTracking, dropUnread, freshFor, isPicture, shelfOf } from './cache-rules';
 
 const fresh = (path: string) => {
   const url = new URL(path, 'http://x');
@@ -32,5 +33,42 @@ describe('what is kept', () => {
     const url = new URL('http://x/courses?max=40&utm_source=reddit&fbclid=1&q=ref');
     dropTracking(url);
     expect(url.search).toBe('?max=40&q=ref');
+  });
+
+  const read = (address: string) => {
+    const url = new URL(address, 'http://x');
+    dropUnread(url, url.pathname);
+    return url.pathname + url.search;
+  };
+
+  it('takes off parameters no answer depends on', () => {
+    expect(read('/?junk=1')).toBe('/');
+    expect(read('/courses/?max=40')).toBe('/courses/?max=40');
+    expect(read('/course/ABC?build=1&step=3')).toBe('/course/ABC');
+    expect(read('/api/courses/index?x=1')).toBe('/api/courses/index');
+    expect(read('/api/course/ABC/bom?format=csv&x=1')).toBe('/api/course/ABC/bom?format=csv');
+    expect(read('/course/ABC/preview.jpg?size=card&lang=de&x=1')).toBe(
+      '/course/ABC/preview.jpg?size=card&lang=de'
+    );
+    expect(read('/courses/__data.json?max=40&junk=1&x-sveltekit-invalidated=01')).toBe(
+      '/courses/__data.json?max=40&x-sveltekit-invalidated=01'
+    );
+  });
+
+  it('keeps every filter of the course list', () => {
+    const all =
+      '?q=a&min=1&max=9&plates=2&piece=scoop&complete=1&why=model&power=no&skytrax=yes&sort=title&page=3';
+    expect(filterQuery(parseFilter(new URLSearchParams(all)))).toBe(all);
+    expect(read(`/courses${all}`)).toBe(`/courses${all}`);
+  });
+
+  it('keeps searches and courses apart from the other pages', () => {
+    expect(shelfOf('/', '')).toBe('pages');
+    expect(shelfOf('/courses', '')).toBe('pages');
+    expect(shelfOf('/courses', '?q=a')).toBe('searches');
+    expect(shelfOf('/course/ABC', '')).toBe('courses');
+    expect(shelfOf('/api/course/ABC/scene', '')).toBe('courses');
+    expect(shelfOf('/api/courses/index', '')).toBe('pages');
+    expect(shelfOf('/course/ABC/preview.jpg', '?size=card')).toBe('pictures');
   });
 });

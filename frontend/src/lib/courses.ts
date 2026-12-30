@@ -22,6 +22,21 @@ export interface CourseFilter {
   page: number;
 }
 
+/** The address parameters `parseFilter` reads. */
+export const FILTER_PARAMS = [
+  'q',
+  'min',
+  'max',
+  'plates',
+  'piece',
+  'complete',
+  'why',
+  'power',
+  'skytrax',
+  'sort',
+  'page'
+];
+
 export const PAGE_SIZE = 60;
 
 const int = (v: string | null) => {

@@ -5,7 +5,7 @@ import { t } from '$lib/i18n/messages';
 import { localPath, pathLang } from '$lib/i18n/links';
 import { withClientAddress } from '$lib/forward';
 import { barePath } from '$lib/i18n/links';
-import { dropTracking, freshFor, isPicture } from '$lib/server/cache-rules';
+import { dropTracking, dropUnread, freshFor, shelfOf, type Shelf } from '$lib/server/cache-rules';
 import { OverloadedError, ResponseCache } from '$lib/server/response-cache';
 
 const BASE = env.INTERNAL_API ?? 'http://localhost:8080';
@@ -47,10 +47,17 @@ function clientAddress(event: RequestEvent): string {
 const MB = 1024 * 1024;
 const cacheMb = Number(env.CACHE_MB) || 56;
 
-/** Pages and data. Rendering waits for the backend, so several run at once. */
-const pages = new ResponseCache({ maxBytes: cacheMb * 0.55 * MB, slots: 12, queue: 80 });
-/** Course pictures, a list of courses asks for dozens at a time. */
-const pictures = new ResponseCache({ maxBytes: cacheMb * 0.45 * MB, slots: 3, queue: 300 });
+/** Finished answers, see `shelfOf`. Shares of the memory add up to one. */
+const shelf = (share: number, slots: number, queue: number) =>
+  new ResponseCache({ maxBytes: cacheMb * share * MB, slots, queue });
+const shelves: Record<Shelf, ResponseCache> = {
+  pages: shelf(0.15, 6, 60),
+  searches: shelf(0.05, 2, 30),
+  // Unknown codes wait for Ravensburger, up to several seconds each.
+  courses: shelf(0.35, 12, 80),
+  // A list of courses asks for dozens at a time.
+  pictures: shelf(0.45, 3, 300)
+};
 
 export const handle: Handle = async (input) => {
   const { event } = input;
@@ -78,13 +85,17 @@ async function kept(input: Parameters<Handle>[0]) {
   const path = barePath(event.url.pathname);
   const ttl = event.request.method === 'GET' ? freshFor(path, event.url.searchParams) : null;
   if (ttl === null) return { response: await route(input), state: '-' };
-  const cache = isPicture(path) ? pictures : pages;
+  dropUnread(event.url, path);
   // Page data has its own address, and what it left out as unchanged.
   const own = event.isDataRequest ? new URL(event.request.url) : event.url;
+  if (event.isDataRequest) dropUnread(own, barePath(own.pathname));
   // Files and data exist once, but may still go by the visitor's language.
   const key = `${visitorLang(event)} ${own.pathname}${own.search}`;
-  const { response, state } = await cache.respond(key, ttl, event.request, async () =>
-    route(input)
+  const { response, state } = await shelves[shelfOf(path, event.url.search)].respond(
+    key,
+    ttl,
+    event.request,
+    async () => route(input)
   );
   // Browsers ask whether their copy is current, which costs next to nothing.
   if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'no-cache');

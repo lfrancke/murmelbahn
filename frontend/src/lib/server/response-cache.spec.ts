@@ -104,14 +104,14 @@ describe('ResponseCache', () => {
   });
 
   it('drops what was not used for longest when it is full', async () => {
-    const { cache } = setup({ maxBytes: 8000 });
+    const { cache } = setup({ maxBytes: 16000 });
     const image = (n: number) => async () =>
       new Response(new Uint8Array(900).fill(n), { headers: { 'content-type': 'image/jpeg' } });
     for (let n = 0; n < 6; n++) {
       await cache.respond(`i${n}`, 1000, request(), image(n));
       await cache.respond('i0', 1000, request(), image(0));
     }
-    expect(cache.stats.bytes).toBeLessThanOrEqual(8000);
+    expect(cache.stats.bytes).toBeLessThanOrEqual(16000);
     expect((await cache.respond('i0', 1000, request(), image(0))).state).toBe('hit');
     expect((await cache.respond('i1', 1000, request(), image(1))).state).toBe('miss');
   });
