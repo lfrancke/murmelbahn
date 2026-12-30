@@ -511,7 +511,11 @@ console.log('build mode');
     await page.$eval(selector, (e) => e.click());
     await wait(ms);
   };
+  const loaded = new Set();
+  const atOpening = (r) => loaded.add(r.url());
+  page.on('request', atOpening);
   await click('.launch', 2000);
+  page.off('request', atOpening);
   check('build mode: opens over the page', await isOpen());
   check(
     'build mode: covers the tab bar',
@@ -525,8 +529,11 @@ console.log('build mode');
     (await page.evaluate(() => document.querySelectorAll('canvas').length)) === 1
   );
   check('build mode: model is drawn', await drawn(page, '.mode canvas'));
+  // Pictures under file:// are asked for again although the browser has them.
   const requests = [];
-  page.on('request', (r) => requests.push(r.url()));
+  page.on('request', (r) => {
+    if (!loaded.has(r.url())) requests.push(r.url());
+  });
   await click('.mode .go.next');
   await click('.mode .go.next');
   const where = await text(page, '.mode .where');
