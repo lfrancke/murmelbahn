@@ -44,6 +44,7 @@
   <SectionNav />
   <h1 class="page-title">{m.sets.compare}</h1>
   <p class="page-lead">{m.sets.compareLead}</p>
+  <p class="all"><a href={localPath('/sets/table', lang)}>{m.sets.tableLink}</a></p>
 </header>
 
 <form method="GET" action={localPath('/sets/compare', lang)}>
@@ -157,6 +158,9 @@
     background: var(--color-card);
     color: var(--color-ink);
     font: 1rem var(--font-sans);
+  }
+  .all {
+    margin: 0.75rem 0 0;
   }
   .result {
     display: flex;

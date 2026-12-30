@@ -4,6 +4,8 @@
 
 - One page for "What can I build?": count your boxes and see below what you can build, what is nearly possible,
   which box to get next, and have a new course made. Links to the old generator page still work
+- [All sets and pieces in one table](https://murmelbahn.app/sets/table), with filters, a search for pieces,
+  your own boxes added up and a CSV file. On phones it is a list of pieces that open to their sets
 - "Save or share" next to your boxes: a link with your whole list, a QR code or a file.
   When the list has changed since you saved it, a line there tells you
 - A course you are short of pieces for names the fewest boxes that make it buildable

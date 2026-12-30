@@ -25,6 +25,8 @@
   .stage {
     --ground: #2b8291;
     position: relative;
+    /* Keeps the order of the pieces from mixing with what scrolls over the picture. */
+    isolation: isolate;
     display: block;
     flex: none;
     width: var(--set-picture, 6.5rem);

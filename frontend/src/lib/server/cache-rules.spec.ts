@@ -48,6 +48,8 @@ describe('what is kept', () => {
     expect(read('/courses/?max=40')).toBe('/courses/?max=40');
     expect(read('/course/ABC?build=1&step=3')).toBe('/course/ABC');
     expect(read('/sets/compare?s=a&s=b&x=1')).toBe('/sets/compare?s=a&s=b');
+    // The table is filtered in the browser, so all its views share one page.
+    expect(read('/sets/table?family=extensions&mine=1')).toBe('/sets/table');
     expect(read('/build?p=a&s=2&x=1')).toBe('/build?p=a&s=2');
     expect(read('/search?q=loop&x=1')).toBe('/search?q=loop');
     expect(read('/sets?s=a')).toBe('/sets');
