@@ -282,6 +282,8 @@ const en = {
     topView: 'Top view after this step',
     partsForStep: 'Parts for this step',
     showAll: 'Show all steps as a list',
+    hideAll: 'Hide the list of steps',
+    newTab: '(opens in a new tab)',
     onPillars: 'on its pillars',
     withBalconies: (n: number) => `with ${n} ${plural(n, 'balcony', 'balconies')}`,
     between: (a: string, b: string) => `from ${a} to ${b}`
@@ -1000,6 +1002,8 @@ const de: Messages = {
     topView: 'Draufsicht nach diesem Schritt',
     partsForStep: 'Teile für diesen Schritt',
     showAll: 'Alle Schritte als Liste zeigen',
+    hideAll: 'Liste der Schritte ausblenden',
+    newTab: '(öffnet einen neuen Tab)',
     onPillars: 'auf ihre Säulen',
     withBalconies: (n) => `mit ${n} ${plural(n, 'Balkon', 'Balkonen')}`,
     between: (a, b) => `von ${a} nach ${b}`

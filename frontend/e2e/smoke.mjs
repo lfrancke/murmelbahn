@@ -245,6 +245,42 @@ await bothWidths(
   }
 );
 
+console.log('all steps as a list');
+{
+  const { page } = await open(await render('/course/TESTFINISH', 'steps-list'));
+  const items = () => page.$$eval('ol.all > li', (els) => els.length);
+  await page.$eval('.show-all', (e) => e.click());
+  await new Promise((r) => setTimeout(r, 200));
+  check('steps: the list opens', (await items()) > 1);
+  await page.$eval('.show-all', (e) => e.click());
+  await new Promise((r) => setTimeout(r, 200));
+  check('steps: the list closes again', (await items()) === 0);
+  await page.$eval('.take summary', (e) => e.click());
+  await new Promise((r) => setTimeout(r, 600));
+  const parts = await page.$$eval('.take .parts li', (els) =>
+    els.map((e) => ({
+      picture: (e.querySelector('img')?.naturalWidth ?? 0) > 0,
+      link: e.querySelector('a[target=_blank]')?.getAttribute('href') ?? ''
+    }))
+  );
+  check(
+    'steps: every part has a picture and a page',
+    parts.length > 0 && parts.every((p) => p.picture && p.link.startsWith('/pieces/')),
+    JSON.stringify(parts)
+  );
+  const hidden = await page.$$eval(
+    'figure.plan svg',
+    (plans) =>
+      plans.filter((svg) => {
+        const parts = [...svg.children];
+        const label = parts.findIndex((e) => e.matches('text'));
+        return parts.findLastIndex((e) => e.matches('polyline')) > label && label >= 0;
+      }).length
+  );
+  check('plan: no marble route covers a label', hidden === 0, String(hidden));
+  await page.close();
+}
+
 console.log('course list with few boxes');
 await bothWidths(
   'course list',

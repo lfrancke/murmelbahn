@@ -78,6 +78,7 @@
           return `M${p[0].toFixed(2)},${(-p[2]).toFixed(2)} Q${x.toFixed(2)},${(-z).toFixed(2)} ${q[0].toFixed(2)},${(-q[2]).toFixed(2)}`;
         });
         return {
+          id,
           kind: t.kind,
           level: t.level,
           stack: stackShort(t.stackers, lang),
@@ -88,6 +89,17 @@
           marked: marked?.has(id) ?? false
         };
       })
+  );
+
+  /** What stands under the topmost tile of each cell, where there is something. */
+  const stacks = $derived(
+    [
+      ...new Map(
+        tiles
+          .filter((t) => t.fam !== 'stacker' && t.fam !== 'holder')
+          .map((t) => [`${t.x},${t.z}`, t])
+      ).values()
+    ].filter((t) => t.stack)
   );
 
   const routes = $derived(
@@ -199,15 +211,7 @@
               stroke-width={light ? 0.6 : 0.45}
             />
           {/if}
-          {#if t.stack}
-            <text x={t.x} y={-t.z + 0.5} class="level">{t.stack}</text>
-          {/if}
         </g>
-      {/if}
-    {/each}
-    {#each rails as r, i (i)}
-      {#if r.label && (!builtRails || builtRails.has(i))}
-        <text x={r.x} y={r.y + 0.45} class="rail">{r.label}</text>
       {/if}
     {/each}
     {#each routes as r, i (i)}
@@ -219,6 +223,18 @@
         stroke-linejoin="round"
         stroke-linecap="round"
       />
+    {/each}
+    <!-- Over the routes, which run through the middle of most tiles and rails. -->
+    {#each rails as r, i (i)}
+      {#if r.label && (!builtRails || builtRails.has(i))}
+        <circle cx={r.x} cy={r.y} r="0.72" class="rail-badge" />
+        <text x={r.x} y={r.y + 0.4} class="rail">{r.label}</text>
+      {/if}
+    {/each}
+    {#each stacks as t (t.id)}
+      {@const width = 0.55 * t.stack.length + 0.7}
+      <rect x={t.x - width / 2} y={-t.z - 0.8} {width} height="1.6" rx="0.4" class="level-badge" />
+      <text x={t.x} y={-t.z + 0.47} class="level">{t.stack}</text>
     {/each}
   </svg>
   {#if !compact}<figcaption>
@@ -274,9 +290,11 @@
       sans-serif;
     fill: #eef0ec;
     text-anchor: middle;
-    paint-order: stroke;
-    stroke: #04404d;
-    stroke-width: 0.35px;
+  }
+  .level-badge {
+    fill: #04303a;
+    stroke: #eef0ec;
+    stroke-width: 0.1px;
   }
   .rail {
     font:
@@ -284,9 +302,11 @@
       sans-serif;
     fill: #14252a;
     text-anchor: middle;
-    paint-order: stroke;
-    stroke: #cfe3ee;
-    stroke-width: 0.4px;
+  }
+  .rail-badge {
+    fill: #fff;
+    stroke: #14252a;
+    stroke-width: 0.1px;
   }
   .light {
     background: #fff;
@@ -300,7 +320,10 @@
   }
   .light .level {
     fill: #14252a;
-    stroke: #fff;
+  }
+  .light .level-badge {
+    fill: #fff;
+    stroke: #14252a;
   }
   .legend .note {
     color: var(--color-table-soft);

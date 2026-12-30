@@ -38,6 +38,14 @@ export interface Placement {
   stack: string;
 }
 
+/** How many of a piece a step takes. */
+export interface Part {
+  label: string;
+  count: number;
+  /** Kind of the piece, for its picture and page. */
+  kind?: string;
+}
+
 /** Pieces added in one build step, by index into the scene's lists. */
 export interface BuildStep {
   title: string;
@@ -47,7 +55,7 @@ export interface BuildStep {
   pillars: number[];
   walls: number[];
   rails: number[];
-  parts: { label: string; count: number }[];
+  parts: Part[];
 }
 
 /** Most pieces placed in one step, so a step fits in one look at the table. */
@@ -126,9 +134,9 @@ function stackerParts(heights: number[], parts: Map<string, number>, lang: Lang)
   }
 }
 
-function sorted(parts: Map<string, number>) {
+function sorted(parts: Map<string, number>, kinds: Map<string, string>): Part[] {
   return [...parts]
-    .map(([label, count]) => ({ label, count }))
+    .map(([label, count]) => ({ label, count, kind: kinds.get(label) }))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 }
 
@@ -150,6 +158,23 @@ export function buildSteps(
     Medium: m.mediumRail,
     Long: m.longRail
   };
+  const kinds = new Map([
+    [m.basePlate, 'BaseLayer'],
+    [m.smallLayer, 'SmallClearLayer'],
+    [m.largeLayer, 'LargeClearLayer'],
+    [m.smallStacker, 'StackerSmall'],
+    [m.largeStacker, 'Stacker'],
+    [m.stackerTower, 'StackerTowerClosed'],
+    [m.wall, 'WallMedium'],
+    [m.balcony, 'Balcony'],
+    [m.shortRail, 'StraightSmall'],
+    [m.mediumRail, 'StraightMedium'],
+    [m.longRail, 'StraightLarge']
+  ]);
+  for (const { kind } of [...scene.tiles, ...scene.rails]) {
+    const label = pieceLabel(kind, lang);
+    if (!kinds.has(label)) kinds.set(label, kind);
+  }
   const steps: BuildStep[] = [];
   const empty = (title: string): BuildStep => ({
     title,
@@ -168,7 +193,7 @@ export function buildSteps(
   if (plates.length) {
     const first = empty(m.platesTitle);
     first.layers = plates.map(({ i }) => i);
-    first.parts = [{ label: m.basePlate, count: plates.length }];
+    first.parts = [{ label: m.basePlate, count: plates.length, kind: 'BaseLayer' }];
     steps.push(first);
   }
 
@@ -229,7 +254,7 @@ export function buildSteps(
       const label = (r.length && railLabel[r.length]) || pieceLabel(r.kind, lang);
       parts.set(label, (parts.get(label) ?? 0) + 1);
     }
-    current.parts = sorted(parts);
+    current.parts = sorted(parts, kinds);
     const tiles: Placement[] = current.tiles
       .filter((i) => family(scene.tiles[i].kind) !== 'stacker' || isTower(scene.tiles[i].kind))
       .map((i) => ({
@@ -429,9 +454,13 @@ export function stepItems(scene: Scene, step: BuildStep, lang: Lang = 'en'): Ste
 }
 
 /** All parts of a course, added up over its steps. */
-export function allParts(steps: BuildStep[]): { label: string; count: number }[] {
+export function allParts(steps: BuildStep[]): Part[] {
   const parts = new Map<string, number>();
+  const kinds = new Map<string, string>();
   for (const s of steps)
-    for (const p of s.parts) parts.set(p.label, (parts.get(p.label) ?? 0) + p.count);
-  return sorted(parts);
+    for (const p of s.parts) {
+      parts.set(p.label, (parts.get(p.label) ?? 0) + p.count);
+      if (p.kind) kinds.set(p.label, p.kind);
+    }
+  return sorted(parts, kinds);
 }

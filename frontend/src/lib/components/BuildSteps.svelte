@@ -5,6 +5,10 @@
   import type { CourseView } from '$lib/scene/render';
   import { buildSteps } from '$lib/scene/steps';
   import { buildMode } from '$lib/build-mode.svelte';
+  import SmallPiece from '$lib/components/SmallPiece.svelte';
+  import { localPath } from '$lib/i18n/links';
+  import { piecePath } from '$lib/pieces';
+  import { pieceLabel } from '$lib/scene/names';
   import SliceSlider from '$lib/components/SliceSlider.svelte';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
   import { page } from '$app/state';
@@ -34,10 +38,6 @@
     const url = new URL(window.location.href);
     url.searchParams.set('step', String(step + 1));
     history.replaceState(history.state, '', url);
-  }
-
-  function start() {
-    showList = true;
   }
 
   onMount(() => {
@@ -147,13 +147,31 @@
       <summary>{m.steps.partsForStep}</summary>
       <ul class="parts">
         {#each current?.parts ?? [] as p (p.label)}
-          <li><span class="n">{p.count}×</span> {p.label}</li>
+          {@const name = p.kind ? pieceLabel(p.kind) : ''}
+          {@const path = piecePath(name)}
+          <li>
+            <span class="n">{p.count}×</span>
+            {#if name}<SmallPiece label={name} />{/if}
+            {#if path}
+              <!-- In a tab of its own, so that the build stays where it is. -->
+              <a href={localPath(path, lang)} target="_blank">
+                {p.label}<span class="sr-only"> {m.steps.newTab}</span>
+              </a>
+            {:else}
+              {p.label}
+            {/if}
+          </li>
         {/each}
       </ul>
     </details>
-    {#if !showList}
-      <button type="button" class="pill show-all" onclick={start}>{m.steps.showAll}</button>
-    {/if}
+    <button
+      type="button"
+      class="pill show-all"
+      aria-expanded={showList}
+      onclick={() => (showList = !showList)}
+    >
+      {showList ? m.steps.hideAll : m.steps.showAll}
+    </button>
   </div>
 </div>
 
@@ -311,6 +329,12 @@
     padding: 0;
     display: grid;
     gap: 0.3rem;
+  }
+  .parts li {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 2.75rem;
   }
   .n {
     display: inline-block;

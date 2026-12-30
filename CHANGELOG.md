@@ -10,6 +10,8 @@
   When the list has changed since you saved it, a line there tells you
 - A course you are short of pieces for names the fewest boxes that make it buildable
 - With your boxes counted, every course in the list says how many pieces you are short
+- On the plan, the height pieces and rail lengths lie above the marble routes, so they can be read
+- In the building steps, every part has a small picture and leads to its page
 - The course cards on the Build page have the right height in Firefox on phones
 - One search on every page for codes, courses, pieces and sets, by their English or German name
 - The menu is shorter: Build, Courses, Boxes & pieces
