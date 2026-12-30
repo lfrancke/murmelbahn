@@ -1,4 +1,5 @@
 mod course;
+mod fit;
 pub mod generate;
 pub mod index;
 mod piece;
@@ -19,6 +20,7 @@ use set::set_list;
 pub fn generate_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/api/generate", post(generate::generate))
+        .route("/api/generate/fit", post(fit::fit))
         .route("/api/generate/placeable", get(generate::placeable))
         .with_state(state)
 }
