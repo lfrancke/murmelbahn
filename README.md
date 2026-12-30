@@ -45,3 +45,8 @@ Deploy: `flyctl deploy`
 
 - Thank you very much [Chris Fuchser](https://www.youtube.com/channel/UCk8bK1u_oH2LIGb_PLP7E9g) for all your help in understanding Gravitrax and testing this program
 - [WerWolv](https://github.com/WerWolv/ImHex) for the fantastic ImHex editor. That was a fun week to play around with!
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).
+If you distribute this code or data, or something built from it, the license asks you to keep the copyright notices and to pass on the attribution in [NOTICE](NOTICE).
