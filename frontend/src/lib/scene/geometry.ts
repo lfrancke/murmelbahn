@@ -377,12 +377,16 @@ export interface WaitingPoint {
   step: number;
 }
 
-/** The points of {@link marblePath} and those the marble waits at. */
+/**
+ * The points of {@link marblePath}, those the marble waits at, and the first
+ * point of each step.
+ */
 export function marbleWay(
   scene: Scene,
   marble: Marble
-): { points: Vec3[]; waiting: WaitingPoint[]; rides: Ride[] } {
+): { points: Vec3[]; waiting: WaitingPoint[]; rides: Ride[]; begins: number[] } {
   const points: Vec3[] = [];
+  const begins: number[] = [];
   const rides: Ride[] = [];
   const waiting: WaitingPoint[] = [];
   const lift = MARBLE_RADIUS;
@@ -393,6 +397,7 @@ export function marbleWay(
   // Side of the hole a marble falls through onto the next piece.
   let above: number | null = null;
   marble.run.steps.forEach((step, i) => {
+    begins.push(points.length);
     const tile = scene.tiles[step.tile];
     if (!tile) return;
     const [cx, cz] = cellCentre(tile.cell);
@@ -500,5 +505,5 @@ export function marbleWay(
     if (!step.waits) rides.push({ ...ride, from: first + 3, to: first + 7 });
     if (step.flight) launch = to;
   });
-  return { points, waiting, rides };
+  return { points, waiting, rides, begins };
 }

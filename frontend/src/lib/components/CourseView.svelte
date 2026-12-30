@@ -7,6 +7,7 @@
   import { MARBLE_COLOURS, css } from '$lib/scene/palette';
   import { pieceLabel } from '$lib/scene/names';
   import { buildMode } from '$lib/build-mode.svelte';
+  import SliceSlider from '$lib/components/SliceSlider.svelte';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
@@ -35,6 +36,8 @@
   const hasMarbles = $derived(route.rollable);
   const results = $derived(marbleResults(data, lang));
   let highlighted = $state<number | null>(null);
+  let level = $state(0);
+  let following = $state<number | null>(null);
   let zoomHint = $state(false);
   let zoomHintTimer: ReturnType<typeof setTimeout> | undefined;
   // `?debug` in the address labels pieces with their ids and shows routes.
@@ -58,6 +61,7 @@
   function toggleRoute(index: number) {
     highlighted = highlighted === index ? null : index;
     view?.highlightRoute(highlighted);
+    view?.follow(highlighted);
   }
 
   // Gives the WebGL context back while the build mode covers the page.
@@ -88,6 +92,12 @@
         // A demo of a rail has no tile to ring.
         mark: demo && data.scene.tiles[0]?.kind === data.code ? 0 : undefined,
         debug: debug && !hero && !perfOnly,
+        slice: !hero && !demo,
+        onSlice: (shown, marble) => {
+          level = shown;
+          following = marble;
+        },
+        onMarble: hero || demo ? undefined : toggleRoute,
         onStats: debug && !hero ? (s) => (stats = s) : undefined,
         onPlayingChange: (p) => (playing = p),
         onHover: (h) => (hover = h),
@@ -97,6 +107,8 @@
           zoomHintTimer = setTimeout(() => (zoomHint = false), 1600);
         }
       });
+      level = created.levels;
+      highlighted = following = null;
       view = created;
     });
     return () => {
@@ -115,12 +127,22 @@
 {/snippet}
 
 <figure class="course-view" class:featured={hero} class:demo>
-  <div
-    class="stage"
-    bind:this={host}
-    role="img"
-    aria-label={m.view.aria(data.title || data.code)}
-  ></div>
+  <div class="picture">
+    <div
+      class="stage"
+      bind:this={host}
+      role="img"
+      aria-label={m.view.aria(data.title || data.code)}
+    ></div>
+    {#if view?.levels}
+      <SliceSlider
+        {view}
+        {level}
+        {following}
+        onunfollow={() => following !== null && toggleRoute(following)}
+      />
+    {/if}
+  </div>
   {#if debug && !hero}
     <p class="debug-badge">Debug</p>
     {#if stats}
@@ -211,7 +233,9 @@
               </li>
             {/each}
           </ul>
-          {#if view}<p class="list-hint">{m.view.listHint}</p>{/if}
+          {#if view}<p class="list-hint">
+              {view.levels ? m.view.listHintFollow : m.view.listHint}
+            </p>{/if}
         </details>
       {:else if status}
         <p class="alone">{@render verdict()}</p>
@@ -317,6 +341,9 @@
     color: var(--color-table-ink);
     border-radius: var(--radius-control);
     overflow: hidden;
+  }
+  .picture {
+    position: relative;
   }
   .stage {
     height: min(72vh, 720px);

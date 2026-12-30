@@ -24,6 +24,13 @@ const sets = Object.fromEntries(
 );
 const scenes = { TESTFINISH: fixture('finish.scene.json'), TESTLOSTMB: fixture('lost.scene.json') };
 
+// The same course with a second floor over the first, to be cut between them.
+const twoFloors = JSON.parse(scenes.TESTFINISH);
+twoFloors.scene.tiles.push(
+  ...twoFloors.scene.tiles.map((t) => ({ ...t, level: t.level + 20, stackers: 0 }))
+);
+scenes.TESTLEVELS = JSON.stringify({ ...twoFloors, code: 'TESTLEVELS' });
+
 /** The backend's answer for an API path, or null for 404. */
 function apiAnswer(path) {
   const course = path.match(/^\/api\/course\/([^/]+)\/(\w+)/);
@@ -309,6 +316,96 @@ console.log('German');
       check('course de: German build steps', /Schritt 1 von/.test(steps), steps.slice(0, 120));
     }
   );
+}
+
+console.log('cutting and following');
+{
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const file = await render('/course/TESTLEVELS', 'levels');
+  const { page, errors } = await open(file);
+  const slider = '.course-view .slice input';
+  await page.waitForSelector(slider);
+  await page.waitForSelector('.course-view canvas[data-models="loaded"]');
+  await page.$eval('.play', (e) => e.click());
+  const canvas = await page.$('.course-view canvas');
+  const shot = async () => {
+    await wait(1200);
+    return canvas.screenshot({ encoding: 'base64' });
+  };
+  const state = () =>
+    page.$eval(slider, (e) => ({
+      value: Number(e.value),
+      max: Number(e.max),
+      text: e.getAttribute('aria-valuetext'),
+      name: e.getAttribute('aria-label')
+    }));
+  const whole = await shot();
+  const start = await state();
+  check(
+    'cut: starts with everything shown',
+    start.value === start.max && start.max > 1 && !(await page.$('.course-view .note')),
+    JSON.stringify(start)
+  );
+  await page.focus(slider);
+  await page.keyboard.press('ArrowDown');
+  const lower = await state();
+  check(
+    'cut: arrow key takes a level off',
+    lower.value === start.max - 1 && lower.text === `Level ${lower.value} of ${start.max}`,
+    JSON.stringify(lower)
+  );
+  check('cut: slider has a name', !!lower.name);
+  await page.keyboard.press('Home');
+  check('cut: pieces go away', (await shot()) !== whole);
+  await page.keyboard.press('End');
+  await page.evaluate(() => document.activeElement.blur());
+  check('cut: all come back', (await shot()) === whole);
+
+  const rail = await (await page.$(slider)).boundingBox();
+  await page.mouse.move(rail.x + rail.width / 2, rail.y + 22);
+  await page.mouse.down();
+  await page.mouse.move(rail.x + rail.width / 2, rail.y + rail.height - 22, { steps: 6 });
+  await page.mouse.up();
+  check('cut: dragging down leaves the lowest level', (await state()).value === 1);
+
+  const pressed = () =>
+    page.$eval('.marbles li button', (e) => e.getAttribute('aria-pressed') === 'true');
+  const note = () => text(page, '.course-view .following');
+  await page.$eval('.marbles li button', (e) => e.click());
+  await wait(300);
+  check(
+    'follow: a marble from the list',
+    (await note()) === 'Following marble 1' && (await state()).value === start.max,
+    await note()
+  );
+  await page.click('.course-view .following');
+  await wait(300);
+  check('follow: one tap ends it', (await note()) === '' && !(await pressed()));
+  await page.$eval('.marbles li button', (e) => e.click());
+  await page.focus(slider);
+  await page.keyboard.press('ArrowDown');
+  await wait(300);
+  check('follow: the slider ends it', (await note()) === '' && (await state()).value < start.max);
+  check('cut: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await page.close();
+
+  const flat = await open(await render('/course/TESTFINISH', 'flat'));
+  await flat.page.waitForSelector('.course-view canvas');
+  check('cut: no slider without levels', !(await flat.page.$('.course-view .slice')));
+  await flat.page.close();
+
+  const phone = await open(file, { width: 390, height: 844 });
+  const touch = await phone.page.$eval(slider, (e) => {
+    e.scrollIntoView({ block: 'center' });
+    const r = e.getBoundingClientRect();
+    return { width: r.width, right: innerWidth - r.right, action: getComputedStyle(e).touchAction };
+  });
+  check(
+    'cut @390: thumb-sized and apart from page scrolling',
+    touch.width >= 44 && touch.right >= 0 && touch.action === 'none',
+    JSON.stringify(touch)
+  );
+  await phone.page.close();
 }
 
 console.log('build steps');

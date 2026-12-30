@@ -182,7 +182,11 @@ const en = {
     resetView: 'Reset view',
     marbles: 'Marbles',
     routeById: 'Route by piece id',
-    listHint: 'Pick a marble to highlight its route in the model.'
+    listHint: 'Pick a marble to highlight its route in the model.',
+    listHintFollow: 'Pick a marble to follow it. Pieces above it make way.',
+    levels: 'Levels shown',
+    levelOf: (n: number, of: number) => `Level ${n} of ${of}`,
+    following: (n: number) => `Following marble ${n}`
   },
   route: {
     railEnd: 'A rail ends where no piece takes the marble.',
@@ -901,7 +905,11 @@ const de: Messages = {
     resetView: 'Ansicht zurücksetzen',
     marbles: 'Kugeln',
     routeById: 'Weg nach Bauteil-Nummer',
-    listHint: 'Wähl eine Kugel, um ihren Weg im Modell hervorzuheben.'
+    listHint: 'Wähl eine Kugel, um ihren Weg im Modell hervorzuheben.',
+    listHintFollow: 'Wähl eine Kugel, um ihr zu folgen. Teile über ihr machen Platz.',
+    levels: 'Sichtbare Ebenen',
+    levelOf: (n, of) => `Ebene ${n} von ${of}`,
+    following: (n) => `Folgt Kugel ${n}`
   },
   route: {
     railEnd: 'Eine Schiene endet, wo kein Bauteil die Kugel aufnimmt.',
