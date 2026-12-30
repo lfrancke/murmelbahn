@@ -8,7 +8,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # Build the Rust API.
-FROM rust:1.100-trixie AS rust_builder
+FROM rust:1.101-trixie AS rust_builder
 WORKDIR /usr/src/murmelbahn
 COPY . .
 RUN cargo install --path web

@@ -33,7 +33,7 @@ jobs:
       # fail the checks of an unchanged commit.
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.100"
+          toolchain: "1.101"
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - name: Format
