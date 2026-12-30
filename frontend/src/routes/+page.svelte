@@ -113,8 +113,7 @@
     grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.25fr);
     gap: clamp(1.5rem, 4vw, 4rem);
     align-items: start;
-    padding-top: 0.9rem;
-    border-top: 3px solid var(--color-rule);
+    padding-top: 0.6rem;
   }
   h1 {
     margin: 0;
@@ -142,14 +141,17 @@
   }
   .field {
     display: flex;
-    align-items: stretch;
-    border-bottom: 3px solid var(--color-rule);
+    align-items: center;
+    padding: 5px 5px 5px 0.8rem;
+    border: 1.5px solid var(--color-control);
+    border-radius: var(--radius-card);
+    background: var(--color-card);
   }
   .lookup input {
     flex: 1;
     min-width: 0;
-    min-height: 56px;
-    padding: 0 0.25rem;
+    min-height: 48px;
+    padding: 0;
     border: 0;
     background: transparent;
     color: var(--color-ink);
@@ -159,17 +161,19 @@
     font-variant-numeric: slashed-zero;
   }
   .lookup input::placeholder {
-    color: #b9bab5;
+    color: var(--color-ink-soft);
+    opacity: 0.85;
   }
   .lookup input:focus-visible {
     outline: none;
   }
   .field:focus-within {
-    border-bottom-color: var(--color-accent);
+    border-color: var(--color-accent-strong);
+    box-shadow: 0 0 0 2px var(--color-accent-strong);
   }
   .lookup button {
     align-self: center;
-    margin-bottom: 6px;
+    min-height: 48px;
   }
   .count {
     margin: 1.25rem 0 0;
@@ -183,7 +187,7 @@
     margin: 0;
   }
   .stage :global(.course-view) {
-    border-radius: 2px;
+    border-radius: 18px;
   }
   figcaption {
     display: flex;
@@ -204,7 +208,7 @@
   .toc {
     margin-top: clamp(3rem, 6vw, 5rem);
     padding-top: 0.9rem;
-    border-top: 3px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
   }
   .toc h2 {
     margin: 0 0 0.5rem;

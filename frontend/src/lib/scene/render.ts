@@ -1328,7 +1328,7 @@ export function createCourseView(
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   // Print pictures use neutral, dimmer light so mid-tone pieces stay mid-tone
   // on the white page instead of washing out.
-  renderer.toneMappingExposure = options.light ? 0.8 : 1.1;
+  renderer.toneMappingExposure = options.light ? 0.8 : 1.12;
   container.appendChild(renderer.domElement);
 
   const scene3 = new THREE.Scene();
@@ -1389,10 +1389,9 @@ export function createCourseView(
 
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(radius * 16, radius * 16),
-    // A light table is the page itself: only the shadows are drawn on it.
-    options.transparent || options.light
-      ? new THREE.ShadowMaterial({ opacity: options.light ? 0.18 : 0.35 })
-      : mats.standard(mats.c.table, { roughness: 1 })
+    // Only shadows are drawn on the table, so it has the same colour as the
+    // page around the view and the pictures the server draws.
+    new THREE.ShadowMaterial({ opacity: options.light ? 0.18 : 0.34 })
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(centre.x, -SMALL_STACKER - 0.01, centre.z);
@@ -1402,9 +1401,12 @@ export function createCourseView(
   scene3.add(
     options.light
       ? new THREE.HemisphereLight(0xffffff, 0x60666b, 1.6)
-      : new THREE.HemisphereLight(0xfff6e8, 0x30363b, 1.9)
+      : new THREE.HemisphereLight(0xffffff, 0x6d8f94, 1.9)
   );
-  const sun = new THREE.DirectionalLight(options.light ? 0xffffff : 0xfff1dc, 2.0);
+  const sun = new THREE.DirectionalLight(
+    options.light ? 0xffffff : 0xfff4e4,
+    options.light ? 2.0 : 2.0
+  );
   sun.position.set(centre.x - radius * 0.8, centre.y + radius * 1.8, centre.z + radius * 0.7);
   sun.target.position.copy(centre);
   sun.castShadow = true;

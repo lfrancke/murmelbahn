@@ -129,8 +129,8 @@
     max-height: none;
     margin: auto;
     padding: 0;
-    border: 2px solid var(--color-rule);
-    border-radius: 2px;
+    border: 1.5px solid var(--color-control);
+    border-radius: var(--radius-control);
     background: var(--color-paper);
     color: var(--color-ink);
   }
@@ -184,8 +184,8 @@
     min-height: 44px;
     margin-top: 0.4rem;
     padding: 0 0.7rem;
-    border: 1.5px solid var(--color-ink-soft);
-    border-radius: 2px;
+    border: 1.5px solid var(--color-control);
+    border-radius: var(--radius-control);
     background: var(--color-card);
     color: var(--color-ink);
     font-size: 1rem;
@@ -220,7 +220,7 @@
     align-content: start;
     padding: 3px 3px 0.4rem;
     border: 2px solid transparent;
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     cursor: pointer;
   }
   .piece:hover {
@@ -272,7 +272,7 @@
     display: flex;
     gap: 0.6rem;
     padding: 0.6rem 1rem calc(0.6rem + env(safe-area-inset-bottom));
-    border-top: 2px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
   }
   footer .primary {
     flex: 1;

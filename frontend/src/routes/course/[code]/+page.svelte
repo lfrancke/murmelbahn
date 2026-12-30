@@ -142,8 +142,7 @@
     display: grid;
     gap: 1rem;
     margin-bottom: 1.5rem;
-    padding-top: 0.9rem;
-    border-top: 3px solid var(--color-rule);
+    padding-top: 0.6rem;
   }
   .course-head > :global(*) {
     min-width: 0;
@@ -248,13 +247,29 @@
       margin-top: 0;
     }
   }
+  @media (min-width: 761px) {
+    .model {
+      margin-inline: 0;
+    }
+    .model :global(.course-view) {
+      border-radius: 18px;
+    }
+    .model :global(.marbles) {
+      padding-inline: 0;
+    }
+  }
+  @media (max-width: 760px) {
+    .model :global(.course-view) {
+      border-radius: 0;
+    }
+  }
   .part {
     margin-top: clamp(2.5rem, 5vw, 4rem);
   }
   .part > h2 {
     margin: 0 0 1rem;
     padding-top: 0.8rem;
-    border-top: 3px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
     font-size: clamp(1.6rem, 3vw, 2.2rem);
   }
   .parts-grid {
@@ -264,7 +279,7 @@
   }
   .parts-card {
     padding-top: 0.6rem;
-    border-top: 1px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
   }
   .parts-card h3 {
     margin: 0 0 0.5rem;

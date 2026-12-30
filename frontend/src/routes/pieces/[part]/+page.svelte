@@ -187,7 +187,7 @@
     display: block;
     width: 100%;
     height: auto;
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     background: var(--color-table);
   }
   .owned {
@@ -203,7 +203,7 @@
   .part {
     margin-top: clamp(2rem, 4vw, 3rem);
     padding-top: 0.7rem;
-    border-top: 2px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
   }
   h2 {
     margin: 0 0 1rem;
@@ -253,7 +253,7 @@
     height: auto;
     aspect-ratio: 8 / 5;
     margin-bottom: 0.4rem;
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     background: var(--color-table);
   }
   .title {

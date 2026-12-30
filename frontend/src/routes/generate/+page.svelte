@@ -375,7 +375,7 @@
     min-width: 10rem;
     padding: 0.7rem 0.95rem;
     border: 1.5px solid var(--color-line);
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     background: var(--color-card);
     cursor: pointer;
   }
@@ -407,7 +407,7 @@
   .chip {
     min-height: 44px;
     padding: 0 0.9rem;
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     border: 1.5px solid var(--color-line);
     background: var(--color-card);
     color: var(--color-ink);
@@ -517,7 +517,7 @@
     font-size: clamp(1.6rem, 3vw, 2.2rem);
     margin: 0 0 1rem;
     padding-top: 0.8rem;
-    border-top: 3px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
   }
   .parts {
     list-style: none;

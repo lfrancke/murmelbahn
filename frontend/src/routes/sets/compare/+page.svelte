@@ -140,8 +140,8 @@
     width: 100%;
     min-height: 44px;
     padding: 0 0.6rem;
-    border: 1.5px solid var(--color-rule);
-    border-radius: 2px;
+    border: 1.5px solid var(--color-control);
+    border-radius: var(--radius-control);
     background: var(--color-card);
     color: var(--color-ink);
     font: 1rem var(--font-sans);
@@ -195,7 +195,7 @@
     font-weight: 500;
   }
   thead th {
-    border-bottom: 2px solid var(--color-rule);
+    border-bottom: 1px solid var(--color-line);
     vertical-align: bottom;
     font-weight: 650;
     line-height: 1.25;

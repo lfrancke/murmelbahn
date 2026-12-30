@@ -69,7 +69,7 @@
     min-height: 48px;
     padding: 0 0.25rem;
     border: 0;
-    border-bottom: 3px solid var(--color-rule);
+    border-bottom: 1px solid var(--color-line);
     border-radius: 0;
     background: transparent;
     color: var(--color-ink);
@@ -82,7 +82,7 @@
   .group {
     margin-top: clamp(2rem, 4vw, 3rem);
     padding-top: 0.7rem;
-    border-top: 2px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
   }
   h2 {
     margin: 0;
@@ -109,7 +109,7 @@
     height: auto;
     aspect-ratio: 4 / 3;
     margin-bottom: 0.35rem;
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     background: var(--color-table);
   }
   .blank {

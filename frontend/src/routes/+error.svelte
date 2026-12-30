@@ -58,8 +58,8 @@
     min-width: 0;
     min-height: 44px;
     padding: 0 0.8rem;
-    border: 1.5px solid var(--color-rule);
-    border-radius: 2px;
+    border: 1.5px solid var(--color-control);
+    border-radius: var(--radius-control);
     background: var(--color-card);
     color: var(--color-ink);
     font: 650 1.1rem var(--font-sans);

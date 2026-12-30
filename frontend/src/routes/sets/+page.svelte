@@ -91,7 +91,7 @@
   h2 {
     margin: 0;
     padding-top: 0.7rem;
-    border-top: 2px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
     font-size: 1.6rem;
   }
   .set {

@@ -240,7 +240,7 @@
 <div class="layout">
   <form
     id="course-filters"
-    class="filters sheet"
+    class="filters"
     class:open={filtersOpen}
     method="get"
     action={localPath('/courses', lang)}
@@ -528,7 +528,10 @@
   .filters {
     grid-row: 1 / span 2;
     min-width: 0;
-    padding-top: 0.3rem;
+    padding: 0.4rem 1rem;
+    border-radius: var(--radius-card);
+    background: var(--color-card);
+    box-shadow: var(--shadow-card);
     position: sticky;
     top: 1rem;
   }
@@ -580,7 +583,7 @@
     min-height: 44px;
     padding: 0 0.7rem;
     border: 1.5px solid var(--color-line);
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     background: var(--color-card);
     color: var(--color-ink);
     font: inherit;
@@ -648,8 +651,8 @@
     gap: 0.35rem;
     min-height: 44px;
     padding: 0 0.8rem;
-    border: 1.5px solid var(--color-ink-soft);
-    border-radius: 2px;
+    border: 1.5px solid var(--color-control);
+    border-radius: var(--radius-control);
     background: var(--color-card);
     color: var(--color-ink);
     font: 600 0.95rem var(--font-sans);
@@ -660,9 +663,8 @@
     border-color: var(--color-rule);
   }
   .quick .chip[aria-current] {
-    border-color: var(--color-rule);
-    background: var(--color-ink);
-    color: var(--color-paper);
+    border-color: var(--color-ink);
+    background: var(--color-brass);
     text-decoration: underline;
     text-decoration-thickness: 2px;
   }
@@ -682,8 +684,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.2rem 1rem;
-    padding-top: 0.5rem;
-    border-top: 2px solid var(--color-rule);
   }
   .count {
     margin: 0;
@@ -702,8 +702,8 @@
     max-width: 14.5rem;
     min-height: 44px;
     padding: 0 0.5rem;
-    border: 1.5px solid var(--color-ink-soft);
-    border-radius: 2px;
+    border: 1.5px solid var(--color-control);
+    border-radius: var(--radius-control);
     background: var(--color-card);
     color: var(--color-ink);
     font: 600 1rem var(--font-sans);
@@ -724,15 +724,22 @@
     padding: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-    column-gap: 2rem;
+    gap: 1.25rem;
+    margin-top: 0.9rem;
   }
   .card {
-    padding: 0.9rem 0 1.1rem;
-    border-bottom: 1px solid var(--color-line);
+    padding: 0.7rem 0.7rem 1rem;
+    border-radius: var(--radius-card);
+    background: var(--color-card);
+    box-shadow: var(--shadow-card);
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 0.2rem 0.5rem;
     align-content: start;
+  }
+  .about,
+  .marks {
+    padding-inline: 0.25rem;
   }
   .about {
     display: grid;
@@ -746,7 +753,9 @@
     grid-column: 1 / -1;
     display: block;
     margin-bottom: 0.5rem;
-    background: #22272b;
+    border-radius: 9px;
+    overflow: hidden;
+    background: var(--color-table);
   }
   .thumb img {
     display: block;
@@ -818,7 +827,7 @@
   .mark.tag {
     padding: 0 0.35rem;
     border: 1px solid var(--color-line);
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     font-size: 0.78rem;
   }
   .empty {
@@ -852,14 +861,17 @@
     }
     .filters {
       position: static;
+    }
+    .filters:not(.open) {
       padding: 0;
-      border: 0;
+      background: none;
+      box-shadow: none;
     }
     /* Folded, the filters are one more button in the row. */
     .filters:not(.open) .filters-toggle {
       padding: 0 0.8rem;
-      border: 1.5px solid var(--color-rule);
-      border-radius: 2px;
+      border: 1.5px solid var(--color-control);
+      border-radius: var(--radius-control);
     }
     .filters:not(.open) .filters-toggle h2 {
       font: 650 0.95rem var(--font-sans);
@@ -872,7 +884,7 @@
       max-width: 100%;
     }
     .filters.open {
-      border-top: 2px solid var(--color-rule);
+      padding: 0.4rem 1rem;
     }
     .results {
       margin-top: 0.25rem;
@@ -931,12 +943,13 @@
   /* A row per course, so several fit on the screen. */
   @media (max-width: 600px) {
     .cards {
+      gap: 0.7rem;
       grid-template-columns: minmax(0, 1fr);
     }
     .card {
-      grid-template-columns: clamp(6.5rem, 34vw, 10rem) minmax(0, 1fr) auto;
-      gap: 0 0.7rem;
-      padding: 0.7rem 0;
+      grid-template-columns: clamp(5.5rem, 29vw, 10rem) minmax(0, 1fr) auto;
+      gap: 0 0.45rem;
+      padding: 0.6rem;
     }
     .thumb {
       grid-column: 1;

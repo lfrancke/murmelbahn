@@ -565,7 +565,7 @@
   .boxes,
   .results {
     padding-top: 0.7rem;
-    border-top: 2px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
   }
   .results {
     position: sticky;
@@ -586,7 +586,7 @@
     width: 100%;
     margin-top: 0.75rem;
     padding: 0.6rem 0.75rem;
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     border: 1.5px solid var(--color-line);
     background: var(--color-card);
     color: var(--color-ink);
@@ -636,8 +636,8 @@
   .stepper button {
     width: 44px;
     height: 44px;
-    border-radius: 2px;
-    border: 1.5px solid var(--color-rule);
+    border-radius: var(--radius-control);
+    border: 1.5px solid var(--color-control);
     background: var(--color-card);
     color: var(--color-ink);
     font-size: 1.3rem;
@@ -710,7 +710,7 @@
     gap: 1.25rem;
     margin-top: 0.75rem;
     padding: 1rem;
-    border: 1.5px solid var(--color-rule);
+    border: 1.5px solid var(--color-control);
   }
   .share-panel p {
     margin: 0 0 0.75rem;
@@ -743,8 +743,8 @@
     font: 650 0.95rem var(--font-sans);
     min-height: 44px;
     padding: 0 1rem;
-    border-radius: 2px;
-    border: 1.5px solid var(--color-rule);
+    border-radius: var(--radius-control);
+    border: 1.5px solid var(--color-control);
     background: transparent;
     color: var(--color-ink);
     cursor: pointer;
