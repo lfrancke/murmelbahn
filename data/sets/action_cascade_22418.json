@@ -1,0 +1,17 @@
+{
+  "id": "action_cascade_22418",
+  "names": [
+    {
+      "language_code": "en",
+      "name": "Accessory Scoop (22418, without rails)"
+    },
+    {
+      "language_code": "de",
+      "name": "Action-Stein Kaskade (22418, ohne Schienen)"
+    }
+  ],
+  "content": {
+    "Stacker": 4,
+    "Cascade": 1
+  }
+}

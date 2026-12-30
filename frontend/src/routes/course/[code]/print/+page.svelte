@@ -31,6 +31,9 @@
   let noWebgl = $state(false);
   let host: HTMLDivElement;
   let cancelled = false;
+  // Every step draws the whole course so far. For a large course that is tens
+  // of megabytes, more than the server has memory for.
+  let inBrowser = $state(false);
 
   const ready = $derived(!data.scene || noWebgl || done === steps.length);
 
@@ -69,6 +72,7 @@
   }
 
   onMount(() => {
+    inBrowser = true;
     prepare();
     return () => {
       cancelled = true;
@@ -154,7 +158,7 @@
     {/if}
   </section>
 
-  {#if data.scene && steps.length}
+  {#if inBrowser && data.scene && steps.length}
     <p class="print-hint">{m.print.hint}</p>
     {#each steps as step, i (i)}
       {@const built = builtUpTo(i)}

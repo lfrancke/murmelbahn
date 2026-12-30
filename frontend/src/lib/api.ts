@@ -11,6 +11,8 @@ export interface Name {
 export interface SetInfo {
   id: string;
   names: Name[];
+  /** Where the list differs from what is in the box. */
+  notes?: { language_code: string; text: string }[];
   content: Record<string, number>;
 }
 export type SetList = Record<string, SetInfo>;
@@ -132,4 +134,9 @@ export function englishName(set: SetInfo): string {
 /** The set's name in `lang`, falling back to English and then any name. */
 export function localName(set: SetInfo, lang: 'en' | 'de'): string {
   return set.names.find((n) => n.language_code === lang)?.name ?? englishName(set);
+}
+
+/** What to know about the contents of a set, or null when there is nothing to say. */
+export function localNote(set: SetInfo, lang: 'en' | 'de'): string | null {
+  return set.notes?.find((n) => n.language_code === lang)?.text ?? null;
 }

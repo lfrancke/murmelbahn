@@ -11,6 +11,16 @@ kill_timeout = "5s"
 [experimental]
   auto_rollback = true
 
+# The new machine starts next to the running one and takes over once its
+# checks pass, so a deploy does not interrupt the site.
+[deploy]
+  strategy = "bluegreen"
+
+# Resets what `fly scale` sets. 256 MB is too little when crawlers come by.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
 [env]
   RUST_LOG = "sqlx=warn,info"
   SETS_DIRECTORY = "data/sets"
@@ -39,6 +49,15 @@ kill_timeout = "5s"
     timeout = "2s"
     grace_period = "10s"
     restart_limit = 0
+
+  # Needs both servers but not the database, which may be down at a deploy.
+  [[services.http_checks]]
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "20s"
+    method = "get"
+    protocol = "http"
+    path = "/api/set/list"
 
 [metrics]
   port = 3000

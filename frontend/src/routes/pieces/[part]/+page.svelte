@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { breadcrumbs, jsonLdScript, webPage } from '$lib/jsonld';
   import { page } from '$app/state';
   import CourseView from '$lib/components/CourseView.svelte';
   import {
@@ -63,7 +64,22 @@
 
   const mine = $derived(new Set(buildable.map((c) => c.code)));
   const courses = $derived([...buildable, ...data.courses.filter((c) => !mine.has(c.code))]);
+
+  const jsonLd = $derived([
+    webPage(page.data.origin, lang, `/pieces/${data.slug}`, data.seo.title, {
+      '@type': 'Thing',
+      name: `GraviTrax ${data.name}`,
+      ...(data.text ? { description: data.text } : {})
+    }),
+    breadcrumbs(page.data.origin, lang, [
+      [m.pieces.title, '/pieces'],
+      [data.name, `/pieces/${data.slug}`]
+    ])
+  ]);
 </script>
+
+<!-- eslint-disable-next-line svelte/no-at-html-tags -- jsonLdScript sanitizes its input -->
+<svelte:head>{@html jsonLdScript(jsonLd)}</svelte:head>
 
 <p class="back"><a href={localPath('/pieces', lang)}>← {m.pieces.title}</a></p>
 <header class="head">
@@ -114,7 +130,7 @@
     <ul class="boxes">
       {#each boxes as b (b.id)}
         <li>
-          <a href={localPath(`/sets#set-${b.id}`, lang)}>{b.name}</a>
+          <a href={localPath(`/sets/${b.id}`, lang)}>{b.name}</a>
           <span class="n">{m.pieces.times(b.count)}</span>
         </li>
       {/each}

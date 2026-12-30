@@ -58,6 +58,9 @@ function pictureOf(part: string): string | null {
   return (info.variants.find((v) => v.kind === part) ?? info.variants[0])?.kind ?? null;
 }
 
+/** Marbles with a picture, shown for a set that has nothing else to show. */
+const MARBLES = ['MarbleSilver', 'MarbleRed', 'MarbleBlue', 'MarbleGreen'];
+
 /** Pieces on the picture of a set. */
 const ON_STAGE = 3;
 
@@ -83,7 +86,9 @@ export function setPictures(
           s.content[b] - s.content[a] ||
           a.localeCompare(b)
       );
-      const kinds = own.map((p) => pictureOf(p)!);
+      const kinds = own.length
+        ? own.map((p) => pictureOf(p)!)
+        : MARBLES.filter((p) => (s.content[p] ?? 0) > 0);
       return [s.id, [...new Set(kinds)].slice(0, ON_STAGE)];
     })
   );

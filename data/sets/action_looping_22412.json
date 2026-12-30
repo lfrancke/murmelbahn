@@ -1,0 +1,17 @@
+{
+  "id": "action_looping_22412",
+  "names": [
+    {
+      "language_code": "en",
+      "name": "Accessory Looping (22412, without rails)"
+    },
+    {
+      "language_code": "de",
+      "name": "Action-Stein Looping (22412, ohne Schienen)"
+    }
+  ],
+  "content": {
+    "Stacker": 4,
+    "Loop": 1
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "action_ball_box",
+  "names": [
+    {
+      "language_code": "en",
+      "name": "Accessory Ball Box"
+    },
+    {
+      "language_code": "de",
+      "name": "Accessory Ball Box"
+    }
+  ],
+  "content": {
+    "MarbleRed": 2,
+    "MarbleGreen": 2,
+    "MarbleBlue": 2,
+    "MarbleSilver": 6
+  }
+}

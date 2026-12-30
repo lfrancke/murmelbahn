@@ -197,7 +197,7 @@ export function statusText(
 
 export interface MarbleLine {
   index: number;
-  /** "Marble 2" (its place among its start's marbles) or "Released by the Splash,". */
+  /** "Marble 2", counted over the whole course, or "Released by the Splash,". */
   label: string;
   /** What happens to the marble, as a sentence fragment after the label. */
   outcome: string;
@@ -223,7 +223,7 @@ export function marbleLines(data: SceneResponse, lang: Lang = 'en'): MarbleLine[
         ? triggerKind
           ? msg.releasedBy(pieceLabel(triggerKind, lang))
           : msg.releasedByUnknown
-        : msg.marbleN((m.run.sequence ?? 0) + 1);
+        : msg.marbleN(index + 1);
     const last = m.run.steps[m.run.steps.length - 1];
     const lastKind = last ? data.scene.tiles[last.tile]?.kind : undefined;
     const run = m.run;
@@ -254,31 +254,33 @@ export function marbleLines(data: SceneResponse, lang: Lang = 'en'): MarbleLine[
   });
 }
 
-export interface MarbleGroup {
-  /** "Start 1", numbered in the order the starts appear. */
-  title: string;
-  lines: MarbleLine[];
+export interface MarbleResult {
+  /** What happens, with the number of marbles when it is more than one. */
+  text: string;
+  ok: boolean;
+  /** Positions of the marbles in the scene. */
+  marbles: number[];
 }
 
-/**
- * Marble lines grouped by the start they come from. A released marble goes
- * with the start of the marble that set it free.
- */
-export function marbleGroups(data: SceneResponse, lang: Lang = 'en'): MarbleGroup[] {
-  const lines = marbleLines(data, lang);
-  const origin = (i: number): number => {
-    let at = i;
-    for (let guard = 0; guard < data.marbles.length; guard++) {
-      const by = data.marbles[at]?.run.released_by;
-      if (by == null) return data.marbles[at].start;
-      at = by;
-    }
-    return data.marbles[i].start;
-  };
-  const groups = new Map<number, MarbleLine[]>();
-  lines.forEach((line) => {
-    const start = origin(line.index);
-    groups.set(start, [...(groups.get(start) ?? []), line]);
+/** The marbles by what happens to them, each result once. */
+export function marbleResults(data: SceneResponse, lang: Lang = 'en'): MarbleResult[] {
+  const m = t(lang).route;
+  const results = new Map<string, { lines: MarbleLine[]; released: boolean }>();
+  for (const line of marbleLines(data, lang)) {
+    const released = data.marbles[line.index].run.released_by != null;
+    const key = released ? `${line.label} ${line.outcome}` : line.outcome;
+    const result = results.get(key) ?? { lines: [], released };
+    result.lines.push(line);
+    results.set(key, result);
+  }
+  return [...results].map(([sentence, { lines, released }]) => {
+    const n = lines.length;
+    const text =
+      n > 1 && !released && lines[0].outcome === m.reachesFinish
+        ? m.reachFinish(n)
+        : n > 1
+          ? `${n}× ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`
+          : sentence.charAt(0).toUpperCase() + sentence.slice(1);
+    return { text, ok: lines[0].ok, marbles: lines.map((l) => l.index) };
   });
-  return [...groups.values()].map((lines, n) => ({ title: t(lang).route.start(n + 1), lines }));
 }

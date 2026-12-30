@@ -6,6 +6,7 @@ import { localPath, pathLang } from '$lib/i18n/links';
 import { withClientAddress } from '$lib/forward';
 import { barePath } from '$lib/i18n/links';
 import { dropTracking, dropUnread, freshFor, shelfOf, type Shelf } from '$lib/server/cache-rules';
+import { fromFormerHost } from '$lib/server/former-host';
 import { OverloadedError, ResponseCache } from '$lib/server/response-cache';
 
 const BASE = env.INTERNAL_API ?? 'http://localhost:8080';
@@ -64,7 +65,11 @@ export const handle: Handle = async (input) => {
   const started = performance.now();
   dropTracking(event.url);
   let state = '-';
-  let response = towardsGerman(event);
+  let response =
+    fromFormerHost(event.request, event.url, {
+      formerHosts: env.FORMER_HOSTS ?? '',
+      origin: env.ORIGIN ?? ''
+    }) ?? towardsGerman(event);
   if (!response) {
     try {
       ({ response, state } = await kept(input));

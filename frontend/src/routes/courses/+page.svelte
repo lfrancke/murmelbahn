@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { itemList, jsonLdScript } from '$lib/jsonld';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -189,7 +190,19 @@
       ? filterInBrowser(fullIndex.courses, { ...filter, pieces: slugs }, have, favourites.codes)
           .length
       : null;
+
+  const jsonLd = $derived(
+    itemList(
+      page.data.origin,
+      page.data.lang,
+      data.seo.title,
+      data.courses.map((c): [string, string] => [c.title || c.code, `/course/${c.code}`])
+    )
+  );
 </script>
+
+<!-- eslint-disable-next-line svelte/no-at-html-tags -- jsonLdScript sanitizes its input -->
+<svelte:head>{@html jsonLdScript(jsonLd)}</svelte:head>
 
 {#snippet card(c: IndexedCourse)}
   {@const sim = simulationLabel(c, lang)}

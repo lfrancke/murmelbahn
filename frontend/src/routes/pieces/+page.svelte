@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { itemList, jsonLdScript } from '$lib/jsonld';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
   import { localPath } from '$lib/i18n/links';
@@ -16,7 +17,21 @@
       }))
       .filter((g) => g.pieces.length > 0);
   });
+
+  const jsonLd = $derived(
+    itemList(
+      page.data.origin,
+      lang,
+      data.seo.title,
+      data.groups.flatMap((g) =>
+        g.pieces.map((p): [string, string] => [p.name, `/pieces/${p.slug}`])
+      )
+    )
+  );
 </script>
+
+<!-- eslint-disable-next-line svelte/no-at-html-tags -- jsonLdScript sanitizes its input -->
+<svelte:head>{@html jsonLdScript(jsonLd)}</svelte:head>
 
 <header class="head">
   <h1 class="page-title">{m.pieces.title}</h1>

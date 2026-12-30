@@ -19,7 +19,7 @@
 #   BASE_URL=http://localhost:8080 ./fetch-corpus.sh CODE   # against a local run
 set -euo pipefail
 
-BASE_URL="${BASE_URL:-https://murmelbahn.fly.dev}"
+BASE_URL="${BASE_URL:-https://murmelbahn.app}"
 DEST="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/test-data"
 
 codes=()

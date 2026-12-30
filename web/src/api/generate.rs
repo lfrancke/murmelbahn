@@ -28,7 +28,13 @@ use tracing::warn;
 /// Bumped whenever the generator, its checks or the flow model change what a
 /// given set of parameters produces, so old permalinks are recognisable. The
 /// golden test below fails when the output changes without a bump.
-pub const GENERATOR_VERSION: u32 = 13;
+pub const GENERATOR_VERSION: u32 = 14;
+
+/// Version whose links still give the same courses unless the inventory has
+/// one of [`RECOUNTED_SETS`].
+const SAME_FOR_OTHER_SETS: u32 = 13;
+/// Sets whose pieces were counted differently in [`SAME_FOR_OTHER_SETS`].
+const RECOUNTED_SETS: [&str; 3] = ["starter_race", "action_elevation", "go_rotative"];
 
 /// Most suggestions one request returns.
 const SUGGESTIONS: usize = 3;
@@ -466,6 +472,7 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
     for count in stock.elements.values_mut() {
         *count = (*count).max(0);
     }
+    let has_recounted_set = RECOUNTED_SETS.iter().any(|id| inv.sets.contains_key(*id));
     Ok(Prepared {
         code: code_for(&canonical_json),
         canonical_json,
@@ -478,7 +485,8 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
         requested_version: params
             .v
             .or(params.engine.map(u32::from))
-            .filter(|v| *v != GENERATOR_VERSION),
+            .filter(|v| *v != GENERATOR_VERSION)
+            .filter(|v| has_recounted_set || *v != SAME_FOR_OTHER_SETS),
     })
 }
 
@@ -851,12 +859,17 @@ mod tests {
     }
 
     #[test]
-    fn links_of_the_version_before_are_outdated_for_every_stock() {
-        for set in ["starter_xxl", "ext_skytrax", "action_zipline"] {
+    fn version_13_links_are_outdated_only_with_a_recounted_set() {
+        let requested = |set: &str| {
             let mut old = params(&[("starter", 1), (set, 1)], &[], 1, Size::Small);
-            old.v = Some(GENERATOR_VERSION - 1);
-            let requested = prepare(&old, &sets()).expect("valid").requested_version;
-            assert_eq!(requested, Some(GENERATOR_VERSION - 1), "{set}");
+            old.v = Some(SAME_FOR_OTHER_SETS);
+            prepare(&old, &sets()).expect("valid").requested_version
+        };
+        for set in ["starter_xxl", "ext_skytrax", "starter_obstacle"] {
+            assert_eq!(requested(set), None, "{set}");
+        }
+        for set in RECOUNTED_SETS {
+            assert_eq!(requested(set), Some(SAME_FOR_OTHER_SETS), "{set}");
         }
     }
 
@@ -881,13 +894,13 @@ mod tests {
     #[test]
     fn output_matches_its_version() {
         const GOLDEN: [(u32, &str); 7] = [
-            (13, "41caaa9b9382b140"),
-            (13, "ce9bafa5f39de443"),
-            (13, "76c0dc2801ddcf68"),
-            (13, "1d12180710d2e32e"),
-            (13, "c4166161b8ed2f35"),
-            (13, "b6224e4fd4c0bd8b"),
-            (13, "eabd42d796f7edc0"),
+            (14, "41caaa9b9382b140"),
+            (14, "ce9bafa5f39de443"),
+            (14, "76c0dc2801ddcf68"),
+            (14, "d7a04c1867d9e82c"),
+            (14, "c4166161b8ed2f35"),
+            (14, "b6224e4fd4c0bd8b"),
+            (14, "eabd42d796f7edc0"),
         ];
         let cases = [
             params(&[("starter", 1)], &[], 1, Size::Small),

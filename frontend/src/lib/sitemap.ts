@@ -11,9 +11,15 @@ const escape = (s: string) =>
  * through is most likely somebody's test, so it is left out. The format allows
  * 50,000 addresses per file, and every page has an English and a German one.
  */
-export function sitemap(origin: string, paths: string[], index: CourseIndex | null): string {
+export function sitemap(
+  origin: string,
+  paths: string[],
+  index: CourseIndex | null,
+  sets: string[] = []
+): string {
   const entries = paths.map((p) => ({ path: p, day: null as string | null }));
   for (const p of PIECES) entries.push({ path: `/pieces/${infoSlug(p)}`, day: null });
+  for (const id of sets) entries.push({ path: `/sets/${id}`, day: null });
   if (index) {
     for (const c of index.courses) {
       if (!c.title && !c.complete) continue;

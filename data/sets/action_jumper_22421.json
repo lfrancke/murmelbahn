@@ -1,0 +1,17 @@
+{
+  "id": "action_jumper_22421",
+  "names": [
+    {
+      "language_code": "en",
+      "name": "Accessory Jumper (22421, without rails)"
+    },
+    {
+      "language_code": "de",
+      "name": "Action-Stein Jumper (22421, ohne Schienen)"
+    }
+  ],
+  "content": {
+    "Stacker": 4,
+    "Jumper": 1
+  }
+}

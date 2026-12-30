@@ -24,7 +24,7 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
   return {
     sets,
     seo: {
-      title: t(locals.lang).build.kicker,
+      title: t(locals.lang).build.pageTitle,
       description: t(locals.lang).build.description
     }
   };

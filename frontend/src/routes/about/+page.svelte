@@ -16,6 +16,15 @@
     {m.issue}
   </li>
   <li>
+    {m.license[0]}
+    <a class="link" href="https://github.com/lfrancke/murmelbahn/blob/main/LICENSE" rel="noopener">
+      {m.license[1]}
+    </a>{m.license[2]}
+    <a class="link" href="https://github.com/lfrancke/murmelbahn/blob/main/NOTICE" rel="noopener">
+      {m.license[3]}
+    </a>{m.license[4]}
+  </li>
+  <li>
     {m.see}
     <a
       class="link"
@@ -33,7 +42,7 @@
       rel="noopener"
     >
       GraviSheet
-    </a>{m.gravisheet.startsWith('an ') ? ` ${m.gravisheet}` : `, ${m.gravisheet}`}
+    </a>{m.gravisheet.startsWith('an, ') ? ` ${m.gravisheet}` : `, ${m.gravisheet}`}
   </li>
   <li>{m.contact}: <span>murmelbahn (at) lars-francke.de</span></li>
 </ul>

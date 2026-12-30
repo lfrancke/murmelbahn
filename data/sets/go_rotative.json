@@ -25,6 +25,7 @@
     "TwoWay": 1,
     "Spinner": 1,
     "SpiralBase": 2,
+    "SpiralEntrance": 2,
     "SpiralCurve": 12
   }
 }

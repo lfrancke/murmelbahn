@@ -277,9 +277,9 @@ describe('stopReason', () => {
   });
 });
 
-describe('marbleGroups', () => {
-  it('numbers marbles per start and keeps released marbles with their start', async () => {
-    const { marbleGroups } = await import('./route');
+describe('marbleResults', () => {
+  it('says each result once, with the marbles it is true for', async () => {
+    const { marbleResults } = await import('./route');
     const tile = (kind: string) => ({
       kind,
       cell: [0, 0] as [number, number],
@@ -300,7 +300,7 @@ describe('marbleGroups', () => {
       released_by,
       steps: [{ tile: last, entered: null, left: null }]
     });
-    const groups = marbleGroups({
+    const results = marbleResults({
       code: 'X',
       title: '',
       scene: {
@@ -318,12 +318,15 @@ describe('marbleGroups', () => {
         { start: 0, run: run('Released', 0, null, 1) },
         { start: 1, run: run('Finished', 0, 0, 2) },
         { start: 0, run: run('Finished', 1, null, 2) },
-        { start: 3, run: run('Lost', 0, null, 3) }
+        { start: 3, run: run('Lost', 0, null, 3) },
+        { start: 3, run: run('Finished', 1, null, 2) }
       ]
     });
-    expect(groups.map((g) => [g.title, g.lines.map((l) => l.label)])).toEqual([
-      ['Start 1', ['Marble 1', 'Released by the Splash,', 'Marble 2']],
-      ['Start 2', ['Marble 1']]
+    expect(results.map((r) => [r.text, r.ok, r.marbles])).toEqual([
+      ['Drops into the Splash and releases its marbles', true, [0]],
+      ['Released by the Splash, reaches the finish', true, [1]],
+      ['2 marbles reach the finish', true, [2, 4]],
+      ['Our simulation loses this marble at the Starter', false, [3]]
     ]);
   });
 });

@@ -234,7 +234,15 @@ await bothWidths(
       /reach(es)? the finish in our simulation/.test(status),
       status
     );
-    check('course finish: marble list', (await page.$('.marbles li')) !== null);
+    const open = () => page.$eval('.marbles', (e) => e.open);
+    check('course finish: marble list is closed', !(await open()));
+    await page.waitForSelector('.marbles button:not(:disabled)');
+    await page.focus('.marbles > summary');
+    await page.keyboard.press('Enter');
+    check('course finish: marble list opens by keyboard', await open());
+    await page.click('.marbles li button');
+    const pressed = await page.$eval('.marbles li button', (e) => e.getAttribute('aria-pressed'));
+    check('course finish: a marble shows its path', pressed === 'true', pressed);
     check('course finish: model is drawn', await drawn(page, '.course-view canvas'));
   }
 );
@@ -249,7 +257,7 @@ await bothWidths(
     const marbles = await text(page, '.marbles');
     check(
       'course lost: lost wording',
-      /our simulation loses this marble/.test(marbles),
+      /our simulation loses this marble/i.test(marbles),
       marbles.slice(0, 160)
     );
   }
@@ -428,6 +436,8 @@ console.log('resources of the 3D views');
 console.log('print instructions');
 {
   const file = await render('/course/TESTFINISH/print', 'print');
+  const sent = await (await respond('/course/TESTFINISH/print')).text();
+  check('print: the server leaves the steps to the browser', !sent.includes('print-step"'));
   const { page, errors } = await open(file, { width: 1240, height: 1600 });
   await page
     .waitForFunction(
@@ -598,7 +608,7 @@ console.log('Pieces');
     const boxes = await page.$$eval('.boxes a', (els) => els.map((e) => e.getAttribute('href')));
     check(
       'piece: links its boxes',
-      boxes.some((h) => h.startsWith('/sets#set-')),
+      boxes.some((h) => h.startsWith('/sets/')),
       boxes.join()
     );
     const own = await text(page, '.owned');
@@ -637,6 +647,42 @@ console.log('comparing sets');
   await bothWidths('compare, nothing chosen', empty, {}, async (page) => {
     check('compare: two empty choices', (await page.$$('select')).length === 2);
     check('compare: no table yet', (await page.$('table')) === null);
+  });
+}
+
+console.log('a set');
+{
+  check('sets: unknown set is 404', (await respond('/sets/nonsense')).status === 404);
+  check('sets: no page for a built-in name', (await respond('/sets/constructor')).status === 404);
+  const german = await (await respond('/de/sets/action_volcano')).text();
+  check('sets: German page', german.includes('Im Kasten') && german.includes('lang="de"'));
+  const map = await (await respond('/sitemap.xml')).text();
+  check('sitemap: sets', map.includes('/de/sets/action_volcano<'));
+
+  const cascade = await render('/sets/action_cascade', 'set');
+  await bothWidths('set', cascade, {}, async (page) => {
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: 'networkidle0' });
+    const rows = await page.$$eval('.pieces li', (els) => els.length);
+    check('set: its pieces', rows > 0 && rows <= Object.keys(sets.action_cascade.content).length);
+    check('set: nothing personal without boxes', (await page.$('.gains .mine')) === null);
+    await page.click('.own .stepper button:last-child');
+    const stored = await page.evaluate(
+      () => JSON.parse(localStorage.getItem('murmelbahn.inventory')).sets
+    );
+    check('set: counting stores the box', stored.action_cascade === 1, JSON.stringify(stored));
+    await page.evaluate(() => localStorage.clear());
+  });
+  await bothWidths('set, with boxes', cascade, { inventory: INVENTORY }, async (page) => {
+    await page.waitForSelector('.gains .mine');
+    check('set: pieces in the other boxes', (await page.$$('.pieces small')).length > 0);
+    const link = await page.$eval('.ways .primary', (e) => e.href);
+    const p = JSON.parse(Buffer.from(new URL(link).searchParams.get('p'), 'base64url').toString());
+    check(
+      'set: generates with the stored boxes and this one',
+      p.inventory.sets.starter_xxl === 2 && p.inventory.sets.action_cascade === 1,
+      JSON.stringify(p)
+    );
   });
 }
 
@@ -825,7 +871,8 @@ console.log('languages, on the running server');
       INTERNAL_API: `http://127.0.0.1:${await listening(backend)}`,
       HOST: '127.0.0.1',
       PORT: String(port),
-      ORIGIN: origin
+      ORIGIN: origin,
+      FORMER_HOSTS: 'former.localhost'
     },
     stdio: 'ignore'
   });
@@ -1054,6 +1101,49 @@ console.log('languages, on the running server');
     });
   }
   check('share: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+
+  const former = `http://former.localhost:${port}`;
+  const mover = await (await browser.createBrowserContext()).newPage();
+  const kept = {
+    'murmelbahn.inventory': JSON.stringify({ version: 1, sets: { starter: 2 }, corrections: {} }),
+    'murmelbahn.favourites': JSON.stringify({ version: 1, codes: ['TESTFINISH'] })
+  };
+  await mover.goto(`${former}/api/set/list`);
+  await mover.evaluate((all) => {
+    for (const [key, value] of Object.entries(all)) localStorage.setItem(key, value);
+  }, kept);
+  const arrive = async (path) => {
+    await mover.goto(former + path).catch(() => {});
+    await mover.waitForFunction(
+      (o) => location.origin === o && !location.hash.includes('moved='),
+      {},
+      origin
+    );
+    return mover.evaluate(
+      (keys) => ({
+        at: location.pathname + location.search + location.hash,
+        kept: Object.fromEntries(keys.map((k) => [k, localStorage.getItem(k)]))
+      }),
+      Object.keys(kept)
+    );
+  };
+  const moved1 = await arrive('/build?x=1#there');
+  check('move: same page at the new address', /\/build(\?x=1)?#there$/.test(moved1.at), moved1.at);
+  check(
+    'move: boxes and favourites come along',
+    JSON.stringify(moved1.kept) === JSON.stringify(kept),
+    JSON.stringify(moved1.kept)
+  );
+  await mover.evaluate(() =>
+    localStorage.setItem('murmelbahn.inventory', '{"version":1,"sets":{},"corrections":{}}')
+  );
+  const again = await arrive('/build');
+  check(
+    'move: a second visit replaces nothing',
+    again.kept['murmelbahn.inventory'] === '{"version":1,"sets":{},"corrections":{}}',
+    again.kept['murmelbahn.inventory']
+  );
+  await mover.browserContext().close();
   await pc.context.close();
   await tablet.context.close();
   app.kill();
