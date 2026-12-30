@@ -72,3 +72,15 @@ describe('what is kept', () => {
     expect(shelfOf('/course/ABC/preview.jpg', '?size=card')).toBe('pictures');
   });
 });
+
+describe('the course list', () => {
+  it('gets every parameter its own links use', () => {
+    const all =
+      '?q=a&min=1&max=9&plates=2&piece=scoop&complete=1&why=model&power=yes&skytrax=no&sort=missing&mine=almost&fav=1&page=2';
+    const links = filterQuery(parseFilter(new URLSearchParams(all)));
+    expect(links).toBe(all);
+    const url = new URL(`http://x/courses${links}`);
+    dropUnread(url, url.pathname);
+    expect(url.search).toBe(all);
+  });
+});
