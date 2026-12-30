@@ -339,7 +339,14 @@ const en = {
     yes: ['You can build it', ' with your boxes.'],
     short: (n: number) => `With your boxes you are ${n} ${plural(n, 'piece', 'pieces')} short:`,
     more: (n: number) => ` and ${n} more kinds of piece`,
-    help: 'Which box would help most?'
+    boxes: (n: number, fewest: boolean) =>
+      n === 1
+        ? 'One more box is enough:'
+        : fewest
+          ? `You need ${n} more boxes, fewer are not enough:`
+          : `These ${n} boxes would be enough:`,
+    notSold: 'maybe only second-hand',
+    nowhere: (pieces: string) => `In none of the boxes: ${pieces}.`
   },
   sets: {
     title: 'Sets',
@@ -1020,7 +1027,14 @@ const de: Messages = {
     short: (n) =>
       `Mit deinen Kästen ${plural(n, 'fehlt', 'fehlen')} dir ${n} ${plural(n, 'Teil', 'Teile')}:`,
     more: (n) => ` und ${n} weitere Bauteilarten`,
-    help: 'Welcher Kasten hilft am meisten?'
+    boxes: (n, fewest) =>
+      n === 1
+        ? 'Ein Kasten mehr reicht:'
+        : fewest
+          ? `Du brauchst ${n} weitere Kästen, mit weniger geht es nicht:`
+          : `Diese ${n} Kästen würden reichen:`,
+    notSold: 'vielleicht nur gebraucht',
+    nowhere: (pieces) => `In keinem Kasten: ${pieces}.`
   },
   sets: {
     title: 'Sets',

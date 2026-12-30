@@ -128,7 +128,7 @@ export function totalParts(inv: Inventory, setContents: Record<string, Parts>): 
  * work are listed. Towers and basic tiles are not, since the marble's way
  * through them differs.
  */
-const SUBSTITUTES: Record<string, [string, number][]> = {
+export const SUBSTITUTES: Record<string, [string, number][]> = {
   Stacker: [
     ['LightStacker', 1],
     ['StackerSmall', 2],
@@ -155,7 +155,11 @@ export function checkCourse(have: Parts, course: IndexedCourse): CourseCheck {
     if (left < 0) short[part] = -left;
   }
   const swaps: [string, string, number][] = [];
-  for (const [part, missing] of Object.entries(short)) {
+  // Small stackers go to small gaps first, where one is enough instead of two.
+  const gaps = Object.entries(short).sort(
+    ([a], [b]) => Number(b.endsWith('StackerSmall')) - Number(a.endsWith('StackerSmall'))
+  );
+  for (const [part, missing] of gaps) {
     let open = missing;
     for (const [sub, per] of SUBSTITUTES[part] ?? []) {
       const usable = Math.min(open, Math.floor((spare[sub] ?? 0) / per));

@@ -221,6 +221,24 @@ await bothWidths('home', await render('/', 'home'), {}, async (page, width) => {
   if (width === 1440) check('home: hero model is drawn', await drawn(page, '.home-hero canvas'));
 });
 
+console.log('course with missing pieces');
+await bothWidths(
+  'missing pieces',
+  await render('/course/TESTFINISH', 'missing'),
+  { inventory: true },
+  async (page) => {
+    const said = await text(page, '.can');
+    check('missing pieces: says what is missing', /you are \d+ pieces? short/.test(said), said);
+    check('missing pieces: says how many boxes', /more box|boxes would be enough/.test(said), said);
+    const boxes = await page.$$eval('.can .boxes a', (els) =>
+      els.map((e) => e.getAttribute('href').split('/').pop())
+    );
+    // Together with the visitor's two XXL sets, the named boxes have the cannon.
+    const cannon = [...boxes, 'starter_xxl'].some((id) => sets[id]?.content.Cannon);
+    check('missing pieces: the boxes have the missing piece', boxes.length > 0 && cannon, said);
+  }
+);
+
 console.log('course where the marble finishes');
 await bothWidths(
   'course finish',

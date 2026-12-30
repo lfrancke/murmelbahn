@@ -6,6 +6,8 @@
   which box to get next, and have a new course made. Links to the old generator page still work
 - "Save or share" next to your boxes: a link with your whole list, a QR code or a file.
   When the list has changed since you saved it, a line there tells you
+- A course you are short of pieces for names the fewest boxes that make it buildable
+- The course cards on the Build page have the right height in Firefox on phones
 - One search on every page for codes, courses, pieces and sets, by their English or German name
 - The menu is shorter: Build, Courses, Boxes & pieces
 - Links look like links everywhere, and a set in the list opens its page straight away

@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { SetInfo } from '$lib/api';
+  import { boxesFor, type BoxesFor } from '$lib/boxes-for';
+  import { setFacts } from '$lib/set-page';
   import {
     checkCourse,
     loadInventory,
@@ -14,6 +17,9 @@
   import { localPath } from '$lib/i18n/links';
   import type { Lang } from '$lib/i18n/lang';
 
+  /** More kinds of boxes than this fold up. */
+  const MANY = 4;
+
   let { code }: { code: string } = $props();
   const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
   const m = $derived(t(lang));
@@ -22,51 +28,89 @@
     | { kind: 'loading' }
     | { kind: 'no-inventory' }
     | { kind: 'unknown' }
-    | { kind: 'checked'; check: CourseCheck };
-  let state = $state<State>({ kind: 'loading' });
+    | { kind: 'checked'; check: CourseCheck; sets: Record<string, SetInfo> };
+  let answer = $state<State>({ kind: 'loading' });
+  let help = $state<BoxesFor | null>(null);
+  const boxCount = $derived(help?.boxes.reduce((n, b) => n + b.count, 0) ?? 0);
+  const setName = (set: SetInfo) =>
+    (set.names.find((n) => n.language_code === lang) ?? set.names[0]).name;
+  const isSold = (id: string) => setFacts(id).shop !== undefined;
 
   onMount(async () => {
     const inv = loadInventory();
     if (Object.keys(inv.sets).length === 0 && Object.keys(inv.corrections).length === 0) {
-      state = { kind: 'no-inventory' };
+      answer = { kind: 'no-inventory' };
       return;
     }
     try {
       const [index, sets] = await Promise.all([
         fetch('/api/courses/index').then((r) => r.json() as Promise<CourseIndex>),
-        fetch('/api/set/list').then(
-          (r) => r.json() as Promise<Record<string, { content: Record<string, number> }>>
-        )
+        fetch('/api/set/list').then((r) => r.json() as Promise<Record<string, SetInfo>>)
       ]);
       const course = index.courses.find((c) => c.code === code);
       if (!course) {
-        state = { kind: 'unknown' };
+        answer = { kind: 'unknown' };
         return;
       }
       const contents = Object.fromEntries(Object.entries(sets).map(([id, s]) => [id, s.content]));
-      state = { kind: 'checked', check: checkCourse(totalParts(inv, contents), course) };
+      const have = totalParts(inv, contents);
+      const check = checkCourse(have, course);
+      answer = { kind: 'checked', check, sets };
+      // The missing pieces show first, finding the boxes takes a moment.
+      if (check.missingTotal > 0) {
+        setTimeout(() => (help = boxesFor(have, course, contents, isSold)));
+      }
     } catch {
-      state = { kind: 'unknown' };
+      answer = { kind: 'unknown' };
     }
   });
 </script>
 
 <div class="can" aria-live="polite">
-  {#if state.kind === 'no-inventory'}
+  {#if answer.kind === 'no-inventory'}
     <p><a href={localPath('/build', page.data.lang)}>{m.can.countBoxes}</a>{m.can.toSee}</p>
-  {:else if state.kind === 'checked' && state.check.missingTotal === 0}
+  {:else if answer.kind === 'checked' && answer.check.missingTotal === 0}
     <p class="yes"><span class="circled">{m.can.yes[0]}</span>{m.can.yes[1]}</p>
-  {:else if state.kind === 'checked'}
+  {:else if answer.kind === 'checked'}
     <p>
-      <span class="dot"></span>{m.can.short(state.check.missingTotal)}
-      {state.check.missing
+      <span class="dot"></span>{m.can.short(answer.check.missingTotal)}
+      {answer.check.missing
         .slice(0, 6)
         .map(([p, n]) => `${n}× ${partLabel(p, lang)}`)
-        .join(', ')}{state.check.missing.length > 6
-        ? m.can.more(state.check.missing.length - 6)
+        .join(', ')}{answer.check.missing.length > 6
+        ? m.can.more(answer.check.missing.length - 6)
         : ''}.
-      <a href={localPath('/build#next', page.data.lang)}>{m.can.help}</a>
     </p>
+    {#if help}
+      {@const sets = answer.sets}
+      {#snippet boxes(list: BoxesFor['boxes'])}
+        <ul>
+          {#each list as b (b.id)}
+            <li>
+              {b.count > 1 ? `${b.count}× ` : ''}<a href={localPath(`/sets/${b.id}`, lang)}>
+                {setName(sets[b.id])}
+              </a>{#if !isSold(b.id)}<small> ({m.can.notSold})</small>{/if}
+            </li>
+          {/each}
+        </ul>
+      {/snippet}
+      <div class="boxes">
+        {#if help.boxes.length > MANY}
+          <details>
+            <summary>{m.can.boxes(boxCount, help.fewest)}</summary>
+            {@render boxes(help.boxes)}
+          </details>
+        {:else if help.boxes.length}
+          <p>{m.can.boxes(boxCount, help.fewest)}</p>
+          {@render boxes(help.boxes)}
+        {/if}
+        {#if help.nowhere.length}
+          <p>
+            {m.can.nowhere(help.nowhere.map(([p, n]) => `${n}× ${partLabel(p, lang)}`).join(', '))}
+          </p>
+        {/if}
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -74,6 +118,31 @@
   .can p {
     margin: 0;
     color: var(--color-ink);
+  }
+  .boxes {
+    margin-top: 0.3rem;
+  }
+  .boxes ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.2rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .boxes a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    font-weight: 650;
+  }
+  .boxes small {
+    color: var(--color-ink-soft);
+  }
+  .boxes summary {
+    min-height: 2.75rem;
+    padding: 0.6rem 0;
+    cursor: pointer;
   }
   .dot {
     display: inline-block;
