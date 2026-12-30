@@ -353,6 +353,30 @@ const en = {
     notSold: 'maybe only second-hand',
     nowhere: (pieces: string) => `In none of the boxes: ${pieces}.`
   },
+  fit: {
+    ask: 'Replace them with pieces I have',
+    asking: 'Looking for replacements…',
+    ready: 'With these swaps your pieces are enough:',
+    partly: 'Some of the missing pieces can be replaced:',
+    nothing:
+      'We found no way to replace the missing pieces with yours and still have every marble arrive.',
+    unchecked: 'We cannot check any swaps here: our simulation cannot run this course to the end.',
+    becomes: 'becomes',
+    steps: (n: number, list: string) => `(${plural(n, 'step', 'steps')} ${list})`,
+    leaveOut: 'leave out',
+    noMarble: 'no marble needs it',
+    kinds: (n: number) => `Show ${n} kinds of swaps`,
+    missing: (pieces: string, more: number) =>
+      `Still missing: ${pieces}${more > 0 ? ` and ${more} more kinds of piece` : ''}.`,
+    checked:
+      'In our simulation the marbles go the same way as in the original. We have not built it on a table.',
+    showOwn: 'Show this version below',
+    showOriginal: 'Back to the original',
+    shown: 'This is your version, with pieces swapped. The app only has the original.',
+    busy: 'The server is busy. Try again in a few seconds.',
+    tooMany: 'That was a lot in a short time. Try again in a minute.',
+    failed: 'That did not work. Please try again later.'
+  },
   sets: {
     title: 'Sets',
     lead: 'Every set known to the database and the pieces it contains.',
@@ -1072,6 +1096,32 @@ const de: Messages = {
     notSold: 'vielleicht nur gebraucht',
     nowhere: (pieces) => `In keinem Kasten: ${pieces}.`
   },
+  fit: {
+    ask: 'Durch meine Teile ersetzen',
+    asking: 'Suche Ersatz…',
+    ready: 'So getauscht reichen deine Teile:',
+    partly: 'Ein Teil davon lässt sich ersetzen:',
+    nothing:
+      'Wir haben keinen Weg gefunden, die fehlenden Teile durch deine zu ersetzen, bei dem noch jede Kugel ankommt.',
+    unchecked:
+      'Hier können wir keinen Tausch prüfen: Unsere Simulation kann diese Bahn nicht zu Ende spielen.',
+    becomes: 'wird zu',
+    steps: (n, list) => `(${plural(n, 'Schritt', 'Schritte')} ${list})`,
+    leaveOut: 'weglassen',
+    noMarble: 'keine Kugel braucht es',
+    kinds: (n) => `${n} Arten von Tausch zeigen`,
+    missing: (pieces, more) =>
+      `Es fehlen weiter: ${pieces}${more > 0 ? ` und ${more} weitere Arten von Teilen` : ''}.`,
+    checked:
+      'In unserer Simulation laufen die Kugeln denselben Weg wie im Original. Auf dem Tisch gebaut haben wir es nicht.',
+    showOwn: 'Diese Fassung unten zeigen',
+    showOriginal: 'Zurück zum Original',
+    shown: 'Das ist deine Fassung mit getauschten Teilen. In der App gibt es nur das Original.',
+    busy: 'Der Server ist beschäftigt. Versuch es in ein paar Sekunden noch einmal.',
+    tooMany: 'Das war viel in kurzer Zeit. Versuch es in einer Minute noch einmal.',
+    failed: 'Das hat nicht geklappt. Bitte versuch es später noch einmal.'
+  },
+
   sets: {
     title: 'Sets',
     lead: 'Alle Sets, die wir kennen, und die Teile darin.',

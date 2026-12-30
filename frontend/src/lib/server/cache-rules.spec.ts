@@ -21,7 +21,8 @@ describe('what is kept', () => {
       '/build?p=x',
       '/generate',
       '/generate?p=x',
-      '/api/generate'
+      '/api/generate',
+      '/api/generate/fit'
     ])
       expect(fresh(p), p).toBeNull();
   });

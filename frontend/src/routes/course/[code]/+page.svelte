@@ -10,11 +10,18 @@
   import FavouriteButton from '$lib/components/FavouriteButton.svelte';
   import CanIBuild from '$lib/components/CanIBuild.svelte';
   import { t } from '$lib/i18n/messages';
+  import { elementSections } from '$lib/bom';
+  import { fitScene, type Fit } from '$lib/fit';
   import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
   const m = $derived(t(page.data.lang));
+  let swapped = $state.raw<Fit | null>(null);
+  // The version with swapped pieces belongs to the course it was made from.
+  const own = $derived(swapped?.code === data.code ? swapped : null);
+  const model = $derived(own ? fitScene(own) : data.scene);
+  const sections = $derived(own ? elementSections(own.parts, page.data.lang) : data.sections);
   const pieceCount = $derived(
-    data.sections.reduce(
+    sections.reduce(
       (sum: number, s: { rows: { count: number }[] }) =>
         sum + s.rows.reduce((a, r) => a + r.count, 0),
       0
@@ -69,8 +76,15 @@
       {/if}
     </dl>
     <div class="actions">
-      {#if data.scene}
-        <BuildMode data={data.scene} course={data.code} title={data.title} primary />
+      {#if model}
+        {#key model}
+          <BuildMode
+            data={model}
+            course={own ? `${data.code}-own` : data.code}
+            title={data.title}
+            primary
+          />
+        {/key}
         <noscript><a class="pill" href="#build">{m.course.buildIt}</a></noscript>
       {/if}
       <a
@@ -83,36 +97,41 @@
         </span>
       </a>
       <a class="pill" href="#parts">{m.course.parts}</a>
-      {#if data.scene}
+      {#if data.scene && !own}
         <a class="pill print" href={localPath(`/course/${data.code}/print`, page.data.lang)}>
           {m.print.link}
         </a>
       {/if}
     </div>
-    <CanIBuild code={data.code} />
+    {#key data.code}<CanIBuild code={data.code} bind:shown={swapped} />{/key}
   </header>
 
-  {#if data.scene}
-    <section class="model bleed mt-6" aria-label={m.course.model}>
-      <CourseView data={data.scene} />
-    </section>
-    <section class="part" id="build">
-      <h2>{m.course.buildTitle}</h2>
-      <BuildSteps data={data.scene} />
-    </section>
-    <section class="part">
-      <h2>{m.course.plan}</h2>
-      <CoursePlan data={data.scene} />
-    </section>
+  {#if model}
+    {#if own}
+      <p class="own">{m.fit.shown}</p>
+    {/if}
+    {#key model}
+      <section class="model bleed mt-6" aria-label={m.course.model}>
+        <CourseView data={model} />
+      </section>
+      <section class="part" id="build">
+        <h2>{m.course.buildTitle}</h2>
+        <BuildSteps data={model} />
+      </section>
+      <section class="part">
+        <h2>{m.course.plan}</h2>
+        <CoursePlan data={model} />
+      </section>
+    {/key}
   {/if}
 
   <section class="part" id="parts">
     <h2>{m.course.parts}</h2>
-    {#if data.sections.length === 0}
+    {#if sections.length === 0}
       <p>{m.course.noParts}</p>
     {:else}
       <div class="parts-grid">
-        {#each data.sections as section (section.title)}
+        {#each sections as section (section.title)}
           <div class="parts-card">
             <h3>{section.title}</h3>
             <ul>
@@ -133,14 +152,16 @@
       {m.course.edition}
       {data.version}{#if data.created}<span>, {m.course.saved} {data.created}</span>{/if}
     </p>
-    <p class="downloads">
-      {m.course.download}:
-      <a href={localPath(`/course/${data.code}/print`, page.data.lang)}>{m.print.link}</a> ·
-      <a href={`/api/course/${data.code}/bom?format=csv`}>{m.course.csv}</a> ·
-      <a href={`/api/course/${data.code}/bom`}>{m.course.json}</a> ·
-      <a href={`/api/course/${data.code}/dump`}>{m.course.dump}</a> ·
-      <a href={`/api/course/${data.code}/raw`}>{m.course.raw}</a>
-    </p>
+    {#if !own}
+      <p class="downloads">
+        {m.course.download}:
+        <a href={localPath(`/course/${data.code}/print`, page.data.lang)}>{m.print.link}</a> ·
+        <a href={`/api/course/${data.code}/bom?format=csv`}>{m.course.csv}</a> ·
+        <a href={`/api/course/${data.code}/bom`}>{m.course.json}</a> ·
+        <a href={`/api/course/${data.code}/dump`}>{m.course.dump}</a> ·
+        <a href={`/api/course/${data.code}/raw`}>{m.course.raw}</a>
+      </p>
+    {/if}
   </section>
 </article>
 
@@ -167,6 +188,10 @@
     font-size: clamp(2.4rem, 5.5vw, 4.4rem);
     line-height: 0.98;
     overflow-wrap: anywhere;
+  }
+  .own {
+    margin: 1.5rem 0 0.6rem;
+    font-weight: 650;
   }
   .spec {
     display: flex;

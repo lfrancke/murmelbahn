@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { SetInfo } from '$lib/api';
+  import FitCourse from '$lib/components/FitCourse.svelte';
+  import type { Fit } from '$lib/fit';
   import { boxesFor, type BoxesFor } from '$lib/boxes-for';
   import { setFacts } from '$lib/set-page';
   import {
@@ -9,7 +11,8 @@
     partLabel,
     totalParts,
     type CourseCheck,
-    type CourseIndex
+    type CourseIndex,
+    type Parts
   } from '$lib/inventory';
 
   import { page } from '$app/state';
@@ -20,7 +23,7 @@
   /** More kinds of boxes than this fold up. */
   const MANY = 4;
 
-  let { code }: { code: string } = $props();
+  let { code, shown = $bindable(null) }: { code: string; shown?: Fit | null } = $props();
   const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
   const m = $derived(t(lang));
 
@@ -28,7 +31,7 @@
     | { kind: 'loading' }
     | { kind: 'no-inventory' }
     | { kind: 'unknown' }
-    | { kind: 'checked'; check: CourseCheck; sets: Record<string, SetInfo> };
+    | { kind: 'checked'; check: CourseCheck; have: Parts; sets: Record<string, SetInfo> };
   let answer = $state<State>({ kind: 'loading' });
   let help = $state<BoxesFor | null>(null);
   const boxCount = $derived(help?.boxes.reduce((n, b) => n + b.count, 0) ?? 0);
@@ -55,7 +58,7 @@
       const contents = Object.fromEntries(Object.entries(sets).map(([id, s]) => [id, s.content]));
       const have = totalParts(inv, contents);
       const check = checkCourse(have, course);
-      answer = { kind: 'checked', check, sets };
+      answer = { kind: 'checked', check, have, sets };
       // The missing pieces show first, finding the boxes takes a moment.
       if (check.missingTotal > 0) {
         setTimeout(() => (help = boxesFor(have, course, contents, isSold)));
@@ -111,6 +114,7 @@
         {/if}
       </div>
     {/if}
+    <FitCourse {code} have={answer.have} bind:shown />
   {/if}
 </div>
 

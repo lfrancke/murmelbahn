@@ -83,7 +83,7 @@ const RAILS = new Set([
 const WALLS = new Set(['WallSmall', 'WallMedium', 'WallLarge', 'Balcony', 'DoubleBalcony']);
 
 /** The groups of `bomSections`, for a list of physical parts. */
-function elementSections(elements: Record<string, number>, lang: Lang): BomSection[] {
+export function elementSections(elements: Record<string, number>, lang: Lang): BomSection[] {
   const m = t(lang).parts;
   const { Connector: connectors = 0, ...parts } = elements;
   const groups = [HEIGHT, PLATES, RAILS, WALLS];

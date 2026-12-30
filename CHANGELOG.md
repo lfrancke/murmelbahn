@@ -9,6 +9,8 @@
 - "Save or share" next to your boxes: a link with your whole list, a QR code or a file.
   When the list has changed since you saved it, a line there tells you
 - A course you are short of pieces for names the fewest boxes that make it buildable
+- And it can look for swaps: which of the missing pieces you can replace with your own so that the marbles still
+  go the same way, with your version in 3D and in the building steps
 - The course cards on the Build page have the right height in Firefox on phones
 - One search on every page for codes, courses, pieces and sets, by their English or German name
 - The menu is shorter: Build, Courses, Boxes & pieces
