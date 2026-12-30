@@ -23,6 +23,7 @@
 <header>
   <h1 class="page-title">{m.sets.title}</h1>
   <p class="page-lead">{m.sets.lead}</p>
+  <a class="pill" href={localPath('/sets/compare', page.data.lang)}>{m.sets.compare}</a>
   <nav class="families" aria-label={m.sets.families}>
     {#each groups as g (g.category)}
       <a class="family" href={`#${g.category.toLowerCase().replaceAll(' ', '-')}`}>
@@ -61,6 +62,9 @@
               {/each}
             </tbody>
           </table>
+          <a class="compare" href={localPath(`/sets/compare?s=${set.id}`, page.data.lang)}>
+            {m.sets.compareWith}
+          </a>
         </div>
       </details>
     {/each}
@@ -124,6 +128,15 @@
   }
   .set-contents {
     padding: 0 0 1rem 2rem;
+  }
+  header .pill {
+    margin-top: 1.25rem;
+  }
+  .compare {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--color-ink);
   }
   table {
     width: 100%;

@@ -1,7 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { fetchSets, localName } from '$lib/api';
 import { t } from '$lib/i18n/messages';
-import { pieceLabel } from '$lib/scene/names';
+import { setPieces } from '$lib/sets';
 
 export const load: PageServerLoad = async ({ fetch, locals }) => {
   const raw = await fetchSets(fetch);
@@ -9,16 +9,7 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
     .map((s) => ({
       id: s.id,
       name: localName(s, locals.lang),
-      pieces: [
-        ...Object.entries(s.content)
-          .filter(([, count]) => count > 0)
-          .reduce(
-            (m, [part, count]) => m.set(pieceLabel(part), (m.get(pieceLabel(part)) ?? 0) + count),
-            new Map<string, number>()
-          )
-      ]
-        .map(([label, count]) => ({ label, count }))
-        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+      pieces: setPieces(s.content)
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return {

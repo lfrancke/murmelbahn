@@ -3,7 +3,17 @@ import { fetchCourseIndex } from '$lib/api';
 import { generatorEnabled } from '$lib/server/flags';
 import { sitemap } from '$lib/sitemap';
 
-const PATHS = ['/', '/courses', '/build', '/generate', '/pieces', '/sets', '/stats', '/about'];
+const PATHS = [
+  '/',
+  '/courses',
+  '/build',
+  '/generate',
+  '/pieces',
+  '/sets',
+  '/sets/compare',
+  '/stats',
+  '/about'
+];
 
 export const GET: RequestHandler = async ({ url, fetch }) => {
   const paths = generatorEnabled() ? PATHS : PATHS.filter((p) => p !== '/generate');

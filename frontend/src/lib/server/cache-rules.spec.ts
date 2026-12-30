@@ -45,6 +45,8 @@ describe('what is kept', () => {
     expect(read('/?junk=1')).toBe('/');
     expect(read('/courses/?max=40')).toBe('/courses/?max=40');
     expect(read('/course/ABC?build=1&step=3')).toBe('/course/ABC');
+    expect(read('/sets/compare?s=a&s=b&x=1')).toBe('/sets/compare?s=a&s=b');
+    expect(read('/sets?s=a')).toBe('/sets');
     expect(read('/api/courses/index?x=1')).toBe('/api/courses/index');
     expect(read('/api/course/ABC/bom?format=csv&x=1')).toBe('/api/course/ABC/bom?format=csv');
     expect(read('/course/ABC/preview.jpg?size=card&lang=de&x=1')).toBe(

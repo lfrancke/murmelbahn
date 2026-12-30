@@ -17,6 +17,7 @@ Addresses are in English. The German version of a page is at the same address un
 - [Generate](${origin}/generate): new courses from the sets you own, checked in a marble simulation.
 - [Pieces](${origin}/pieces): every piece and the courses that use it.
 - [Sets](${origin}/sets): every set and its pieces.
+- [Compare sets](${origin}/sets/compare): the pieces of two to four sets side by side.
 - [Statistics](${origin}/stats)
 - [About](${origin}/about)
 

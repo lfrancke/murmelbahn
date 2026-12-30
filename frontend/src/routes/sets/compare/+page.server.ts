@@ -1,0 +1,26 @@
+import type { PageServerLoad } from './$types';
+import { fetchSets, localName } from '$lib/api';
+import { t } from '$lib/i18n/messages';
+import { comparedIds, comparePieces, setPieces } from '$lib/sets';
+
+export const load: PageServerLoad = async ({ fetch, locals, url }) => {
+  const raw = Object.values(await fetchSets(fetch));
+  const byId = new Map(raw.map((s) => [s.id, s]));
+  const compared = comparedIds(url.searchParams, new Set(byId.keys())).map((id) => {
+    const set = byId.get(id)!;
+    return { id, name: localName(set, locals.lang), pieces: setPieces(set.content) };
+  });
+  return {
+    choices: raw.map((s) => ({ id: s.id, name: localName(s, locals.lang) })),
+    compared: compared.map(({ id, name, pieces }) => ({
+      id,
+      name,
+      total: pieces.reduce((n, p) => n + p.count, 0)
+    })),
+    rows: comparePieces(compared.map((s) => s.pieces)),
+    seo: {
+      title: t(locals.lang).sets.compare,
+      description: t(locals.lang).sets.compareDescription
+    }
+  };
+};

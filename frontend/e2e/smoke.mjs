@@ -596,6 +596,31 @@ console.log('Pieces');
   });
 }
 
+console.log('comparing sets');
+{
+  const four = '/sets/compare?s=starter&s=starter_xxl&s=pro_starter_vertical&s=starter_speed';
+  await bothWidths('compare', await render(four, 'compare'), {}, async (page) => {
+    const rows = () => page.$$eval('tbody tr', (els) => els.length);
+    const names = await page.$$eval('thead th', (els) => els.length);
+    check('compare: a column per set', names === 5, String(names));
+    const picked = await page.$$eval('select', (els) => els.map((e) => e.value));
+    check(
+      'compare: the sets are chosen in the form',
+      picked.join() === 'starter,starter_xxl,pro_starter_vertical,starter_speed',
+      picked.join()
+    );
+    const all = await rows();
+    const same = await page.$$eval('tbody tr.same', (els) => els.length);
+    await page.click('.only input');
+    check('compare: only differences', (await rows()) === all - same, `${all} ${same}`);
+  });
+  const empty = await render('/sets/compare', 'compare-empty');
+  await bothWidths('compare, nothing chosen', empty, {}, async (page) => {
+    check('compare: two empty choices', (await page.$$('select')).length === 2);
+    check('compare: no table yet', (await page.$('table')) === null);
+  });
+}
+
 console.log('phone');
 {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));

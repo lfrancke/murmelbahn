@@ -318,6 +318,19 @@ const en = {
     piece: 'Piece',
     count: 'Count',
     description: 'Every GraviTrax set known to the database and the pieces it contains.',
+    compare: 'Compare sets',
+    compareWith: 'Compare with another set',
+    compareLead: 'Pick two to four sets to see their pieces side by side.',
+    compareDescription: 'Compare the contents of two to four GraviTrax sets piece by piece.',
+    comparePick: (n: number) => `Set ${n}`,
+    compareNone: 'No set',
+    compareMore: 'Pick another set to compare it with.',
+    compareResult: (differ: number, all: number) =>
+      differ === 0
+        ? 'These sets contain the same pieces.'
+        : `${differ} of ${all} kinds of pieces differ. The highest count is in bold.`,
+    compareOnly: 'Only show differences',
+    compareAbsent: 'none',
     categories: {
       'Starter sets': 'Starter sets',
       Extensions: 'Extensions',
@@ -916,6 +929,19 @@ const de: Messages = {
     piece: 'Bauteil',
     count: 'Anzahl',
     description: 'Alle GraviTrax-Sets, die wir kennen, und die Teile darin.',
+    compare: 'Sets vergleichen',
+    compareWith: 'Mit einem anderen Set vergleichen',
+    compareLead: 'Wähl zwei bis vier Sets und sieh ihre Teile nebeneinander.',
+    compareDescription: 'Vergleiche den Inhalt von zwei bis vier GraviTrax-Sets, Teil für Teil.',
+    comparePick: (n) => `Set ${n}`,
+    compareNone: 'Kein Set',
+    compareMore: 'Wähl noch ein Set zum Vergleichen.',
+    compareResult: (differ, all) =>
+      differ === 0
+        ? 'In diesen Sets stecken die gleichen Teile.'
+        : `${differ} von ${all} Bauteilarten sind unterschiedlich. Die höchste Anzahl ist fett.`,
+    compareOnly: 'Nur Unterschiede zeigen',
+    compareAbsent: 'keins',
     categories: {
       'Starter sets': 'Starter-Sets',
       Extensions: 'Erweiterungen',

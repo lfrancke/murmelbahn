@@ -16,6 +16,7 @@ export function dropTracking(url: URL): void {
 /** Parameters that change what the server answers, by path. */
 const READ: [RegExp, string[]][] = [
   [/^\/courses(\/|\/__data\.json)?$/, [...FILTER_PARAMS, 'mine', 'fav']],
+  [/^\/sets\/compare(\/|\/__data\.json)?$/, ['s']],
   [/^\/generate(\/|\/__data\.json)?$/, ['p', 's']],
   [/\/preview\.(jpg|png)$/, ['size', 'lang']],
   [/^\/api\/course\//, ['format', 'size', 'lang']]
@@ -64,5 +65,5 @@ export type Shelf = 'pages' | 'searches' | 'courses' | 'pictures';
 export function shelfOf(path: string, search: string): Shelf {
   if (isPicture(path)) return 'pictures';
   if (/^\/(api\/)?course\//.test(path)) return 'courses';
-  return /^\/courses/.test(path) && search ? 'searches' : 'pages';
+  return /^\/(courses|sets\/compare)/.test(path) && search ? 'searches' : 'pages';
 }
