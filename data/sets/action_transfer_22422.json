@@ -1,0 +1,16 @@
+{
+  "id": "action_transfer_22422",
+  "names": [
+    {
+      "language_code": "en",
+      "name": "Accessory Transfer (22422, without rails)"
+    },
+    {
+      "language_code": "de",
+      "name": "Action-Stein Transfer (22422, ohne Schienen)"
+    }
+  ],
+  "content": {
+    "Transfer": 3
+  }
+}
