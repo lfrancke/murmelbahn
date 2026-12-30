@@ -1202,7 +1202,7 @@ console.log('languages, on the running server');
   const port = await listening(probe);
   await new Promise((r) => probe.close(r));
   const origin = `http://127.0.0.1:${port}`;
-  const app = spawn(process.execPath, [join(FE, 'build', 'index.js')], {
+  const app = spawn(process.execPath, [join(FE, 'server.js')], {
     env: {
       ...process.env,
       INTERNAL_API: `http://127.0.0.1:${await listening(backend)}`,

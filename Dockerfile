@@ -27,9 +27,11 @@ WORKDIR /app
 COPY --from=rust_builder /usr/local/cargo/bin/murmelbahn-web /usr/local/bin/murmelbahn-web
 COPY data ./data
 COPY LICENSE NOTICE ./
-# SvelteKit server. package.json provides "type": "module" for node to run build/.
+# SvelteKit server. package.json provides "type": "module" for node to run server.js.
 COPY --from=node_builder /app/frontend/build ./frontend/build
 COPY --from=node_builder /app/frontend/package.json ./frontend/package.json
+COPY frontend/server.js ./frontend/server.js
+COPY frontend/server ./frontend/server
 COPY docker/supervisord.conf /etc/supervisord.conf
 
 # MALLOC_ARENA_MAX keeps glibc from holding on to freed memory once per thread,
