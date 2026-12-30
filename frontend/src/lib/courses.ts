@@ -1,6 +1,6 @@
 import { t } from '$lib/i18n/messages';
 import type { Lang } from '$lib/i18n/lang';
-import type { IndexedCourse } from '$lib/inventory';
+import { checkCourse, type IndexedCourse, type Parts } from '$lib/inventory';
 import { pieceSlug } from '$lib/pieces';
 import { pieceLabel } from '$lib/scene/names';
 import { courseReason, courseResult, type Result } from '$lib/scene/route';
@@ -11,14 +11,19 @@ export interface CourseFilter {
   min: number | null;
   max: number | null;
   plates: number | null;
-  /** Piece slug, see `pieceSlug`. */
-  piece: string;
+  /** Slugs of pieces the course has to use, all of them, see `pieceSlug`. */
+  pieces: string[];
   complete: boolean;
   /** Courses that do not run to the end because of the course itself or of the simulation. */
   why: 'any' | 'course' | 'model';
   power: 'any' | 'yes' | 'no';
   skytrax: 'any' | 'yes' | 'no';
-  sort: 'pieces' | 'newest' | 'title' | 'height';
+  /** `missing` needs the visitor's boxes, see `filterInBrowser`. */
+  sort: 'pieces' | 'newest' | 'title' | 'height' | 'missing';
+  /** Buildable with the visitor's boxes, or a few pieces short. */
+  mine: '' | 'buildable' | 'almost';
+  /** Only the visitor's favourites. */
+  fav: boolean;
   page: number;
 }
 
@@ -38,6 +43,10 @@ export const FILTER_PARAMS = [
 ];
 
 export const PAGE_SIZE = 60;
+/** Pieces a course may be short to count as almost buildable. */
+export const ALMOST = 3;
+const MAX_PIECES = 12;
+const SORTS = ['newest', 'title', 'height', 'missing'] as const;
 
 const int = (v: string | null) => {
   if (v === null || v.trim() === '') return null;
@@ -57,13 +66,21 @@ const triState = (v: string | null): 'any' | 'yes' | 'no' =>
   v === 'yes' || v === 'no' ? v : 'any';
 
 export function parseFilter(params: URLSearchParams): CourseFilter {
-  const sort = params.get('sort');
+  const sort = SORTS.find((s) => s === params.get('sort'));
+  const mine = params.get('mine');
   return {
     q: (params.get('q') ?? '').slice(0, 80),
     min: int(params.get('min')),
     max: int(params.get('max')),
     plates: int(params.get('plates')),
-    piece: (params.get('piece') ?? '').slice(0, 80),
+    pieces: [
+      ...new Set(
+        (params.get('piece') ?? '')
+          .split(',')
+          .map((slug) => slug.trim().slice(0, 80))
+          .filter(Boolean)
+      )
+    ].slice(0, MAX_PIECES),
     complete: params.get('complete') === '1',
     why:
       params.get('why') === 'course' || params.get('why') === 'model'
@@ -71,7 +88,9 @@ export function parseFilter(params: URLSearchParams): CourseFilter {
         : 'any',
     power: triState(params.get('power')),
     skytrax: triState(params.get('skytrax')),
-    sort: sort === 'newest' || sort === 'title' || sort === 'height' ? sort : 'pieces',
+    sort: sort ?? 'pieces',
+    mine: mine === 'buildable' || mine === 'almost' ? mine : '',
+    fav: params.get('fav') === '1',
     page: Math.max(1, int(params.get('page')) ?? 1)
   };
 }
@@ -83,22 +102,38 @@ export function filterQuery(f: CourseFilter, page = f.page): string {
   if (f.min !== null) p.set('min', String(f.min));
   if (f.max !== null) p.set('max', String(f.max));
   if (f.plates !== null) p.set('plates', String(f.plates));
-  if (f.piece) p.set('piece', f.piece);
+  if (f.pieces.length) p.set('piece', f.pieces.join(','));
   if (f.complete) p.set('complete', '1');
   if (f.why !== 'any') p.set('why', f.why);
   if (f.power !== 'any') p.set('power', f.power);
   if (f.skytrax !== 'any') p.set('skytrax', f.skytrax);
   if (f.sort !== 'pieces') p.set('sort', f.sort);
+  if (f.mine) p.set('mine', f.mine);
+  if (f.fav) p.set('fav', '1');
   if (page > 1) p.set('page', String(page));
-  const s = p.toString();
+  // Commas are allowed in a query and keep the address readable.
+  const s = p.toString().replaceAll('%2C', ',');
   return s ? `?${s}` : '';
 }
 
-function usesPiece(c: IndexedCourse, slug: string): boolean {
-  return Object.entries(c.parts).some(([part, n]) => n > 0 && pieceSlug(pieceLabel(part)) === slug);
+const slugs = new Map<string, string>();
+function partSlug(part: string): string {
+  let slug = slugs.get(part);
+  if (slug === undefined) slugs.set(part, (slug = pieceSlug(pieceLabel(part))));
+  return slug;
 }
 
-/** Courses matching a filter, sorted; paging is left to the caller. */
+function usesPieces(c: IndexedCourse, wanted: string[]): boolean {
+  if (wanted.length === 0) return true;
+  const used = new Set<string>();
+  for (const [part, n] of Object.entries(c.parts)) if (n > 0) used.add(partSlug(part));
+  return wanted.every((slug) => used.has(slug));
+}
+
+/**
+ * Courses matching a filter, sorted; paging is left to the caller. What needs
+ * the visitor's boxes or favourites is left to `filterInBrowser`.
+ */
 export function filterCourses(courses: IndexedCourse[], f: CourseFilter): IndexedCourse[] {
   const q = f.q.trim().toLowerCase();
   const matches = (wanted: 'any' | 'yes' | 'no', has: boolean | undefined) =>
@@ -109,7 +144,7 @@ export function filterCourses(courses: IndexedCourse[], f: CourseFilter): Indexe
       (f.min === null || c.pieces >= f.min) &&
       (f.max === null || c.pieces <= f.max) &&
       (f.plates === null || (c.plates ?? 0) <= f.plates) &&
-      (!f.piece || usesPiece(c, f.piece)) &&
+      usesPieces(c, f.pieces) &&
       (!f.complete || c.complete === true) &&
       (f.why === 'any' || c.verdict?.blame === f.why) &&
       matches(f.power, c.power) &&
@@ -129,6 +164,31 @@ export function filterCourses(courses: IndexedCourse[], f: CourseFilter): Indexe
     default:
       return out.sort((a, b) => b.pieces - a.pieces || byTitle(a, b));
   }
+}
+
+/** Whether a filter needs what only the visitor's browser knows. */
+export function needsBrowser(f: CourseFilter): boolean {
+  return f.mine !== '' || f.fav || f.sort === 'missing';
+}
+
+/** Applies the whole filter with the visitor's own pieces and favourites. Null counts as no boxes. */
+export function filterInBrowser(
+  courses: IndexedCourse[],
+  f: CourseFilter,
+  have: Parts | null,
+  favourites: ReadonlySet<string>
+): IndexedCourse[] {
+  let out = filterCourses(courses, f);
+  if (f.fav) out = out.filter((c) => favourites.has(c.code));
+  if (!have || (f.mine === '' && f.sort !== 'missing')) return out;
+  const short = new Map(out.map((c) => [c, checkCourse(have, c).missingTotal]));
+  if (f.mine) {
+    const limit = f.mine === 'almost' ? ALMOST : 0;
+    out = out.filter((c) => short.get(c)! <= limit);
+  }
+  // Sorting is stable, so equally short courses stay largest first.
+  if (f.sort === 'missing') out.sort((a, b) => short.get(a)! - short.get(b)!);
+  return out;
 }
 
 /** One line on how a course does in the simulation, as on its own page. */

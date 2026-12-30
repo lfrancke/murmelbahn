@@ -1,5 +1,5 @@
 import type { CourseIndex, IndexedCourse } from '$lib/inventory';
-import { PIECES, type PieceInfo } from '$lib/piece-info';
+import { PIECES, type PieceGroup, type PieceInfo } from '$lib/piece-info';
 import { localPieceName, pieceLabel } from '$lib/scene/names';
 import type { Lang } from '$lib/i18n/lang';
 
@@ -70,6 +70,39 @@ export interface PieceSummary {
   slug: string;
   courses: number;
   pieces: number;
+}
+
+/** A piece to choose courses by. */
+export interface PieceChoice {
+  slug: string;
+  label: string;
+  group: PieceGroup;
+  /** Name of its picture, if it has one. */
+  kind: string | null;
+  courses: number;
+  /** What a search finds it by, in lower case. */
+  words: string;
+}
+
+/** Every piece the courses use, named and sorted for the visitor. */
+export function pieceChoices(index: CourseIndex, lang: Lang): PieceChoice[] {
+  return piecesInIndex(index)
+    .map((p) => {
+      const info = pieceAt(p.slug);
+      const variant =
+        info?.variants.find((v) => pieceSlug(pieceLabel(v.kind)) === p.slug) ?? info?.variants[0];
+      const label = localPieceName(p.label, lang);
+      return {
+        slug: p.slug,
+        label,
+        group: info?.group ?? 'other',
+        kind: variant?.kind ?? null,
+        courses: p.courses,
+        // People search for the name on the box as well as for ours.
+        words: `${label} ${p.label} ${info ? pieceTitle(info, lang) : ''}`.toLowerCase()
+      };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, lang));
 }
 
 const summaries = new WeakMap<CourseIndex, PieceSummary[]>();

@@ -2,9 +2,8 @@ import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { fetchCourseIndex } from '$lib/api';
 import { PAGE_SIZE, filterCourses, parseFilter } from '$lib/courses';
-import { piecesInIndex } from '$lib/pieces';
+import { pieceChoices } from '$lib/pieces';
 import { t } from '$lib/i18n/messages';
-import { localPieceName } from '$lib/scene/names';
 
 export const load: PageServerLoad = async ({ fetch, url, locals }) => {
   const index = await fetchCourseIndex(fetch).catch(() => null);
@@ -20,9 +19,7 @@ export const load: PageServerLoad = async ({ fetch, url, locals }) => {
     matching: matching.length,
     total: index.courses.length,
     pages,
-    pieces: piecesInIndex(index)
-      .map((p) => ({ slug: p.slug, label: localPieceName(p.label, locals.lang) }))
-      .sort((a, b) => a.label.localeCompare(b.label, locals.lang)),
+    pieces: pieceChoices(index, locals.lang),
     largest: index.courses.reduce((most, c) => Math.max(most, c.pieces), 0),
     seo: {
       title: m.nav.courses,

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { filterCourses, filterQuery, parseFilter, simulationLabel, countOf } from './courses';
+import {
+  countOf,
+  filterCourses,
+  filterInBrowser,
+  filterQuery,
+  needsBrowser,
+  parseFilter,
+  simulationLabel
+} from './courses';
 import type { IndexedCourse } from './inventory';
 
 const course = (o: Partial<IndexedCourse>): IndexedCourse => ({
@@ -52,11 +60,54 @@ describe('course filter', () => {
     expect(filterCourses(courses, { ...f, plates: 2 }).map((c) => c.code)).toEqual(['C', 'B']);
     expect(filterCourses(courses, { ...f, complete: true }).map((c) => c.code)).toEqual(['A']);
     expect(filterCourses(courses, { ...f, skytrax: 'no' }).map((c) => c.code)).toEqual(['A', 'B']);
-    expect(filterCourses(courses, { ...f, piece: 'scoop' }).map((c) => c.code)).toEqual(['B']);
+    expect(filterCourses(courses, { ...f, pieces: ['scoop'] }).map((c) => c.code)).toEqual(['B']);
     expect(filterCourses(courses, { ...f, sort: 'newest' })[0].code).toBe('C');
     expect(filterCourses(courses, { ...f, why: 'course' }).map((c) => c.code)).toEqual(['B']);
     expect(filterCourses(courses, { ...f, why: 'model' }).map((c) => c.code)).toEqual(['C']);
     expect(filterQuery({ ...f, why: 'course' })).toBe('?why=course');
+  });
+});
+
+describe('pieces, boxes and favourites', () => {
+  const list = [
+    course({ code: 'BOTH', pieces: 30, parts: { Cascade: 1, Catapult: 2 } }),
+    course({ code: 'ONE', pieces: 40, parts: { Cascade: 1 } }),
+    course({ code: 'FAR', pieces: 90, parts: { Curve: 9 } }),
+    course({ code: 'NEAR', pieces: 20, parts: { Curve: 2 } })
+  ];
+  const at = (q: string) => parseFilter(new URLSearchParams(q));
+  const none = new Set<string>();
+  const codes = (q: string, have: Record<string, number> | null, fav = none) =>
+    filterInBrowser(list, at(q), have, fav).map((c) => c.code);
+
+  it('asks for all chosen pieces', () => {
+    expect(filterCourses(list, at('piece=scoop')).map((c) => c.code)).toEqual(['ONE', 'BOTH']);
+    expect(filterCourses(list, at('piece=scoop,catapult')).map((c) => c.code)).toEqual(['BOTH']);
+    expect(filterCourses(list, at('piece=scoop,nonsense'))).toEqual([]);
+    expect(filterQuery(at('piece=scoop,,catapult,scoop'))).toBe('?piece=scoop,catapult');
+  });
+
+  it('keeps boxes and favourites in the address', () => {
+    expect(filterQuery(at('mine=almost&fav=1&sort=missing'))).toBe(
+      '?sort=missing&mine=almost&fav=1'
+    );
+    expect(filterQuery(at('mine=evil&fav=yes'))).toBe('');
+    expect(needsBrowser(at('q=x&sort=title'))).toBe(false);
+    for (const q of ['mine=buildable', 'fav=1', 'sort=missing'])
+      expect(needsBrowser(at(q))).toBe(true);
+  });
+
+  it('sorts by the fewest missing pieces, then by size', () => {
+    const have = { Curve: 1, Cascade: 1 };
+    expect(codes('sort=missing', have)).toEqual(['ONE', 'NEAR', 'BOTH', 'FAR']);
+    expect(codes('sort=missing', null)).toEqual(['FAR', 'ONE', 'BOTH', 'NEAR']);
+    expect(codes('mine=buildable', have)).toEqual(['ONE']);
+    expect(codes('mine=almost', have)).toEqual(['ONE', 'BOTH', 'NEAR']);
+  });
+
+  it('shows only favourites', () => {
+    expect(codes('fav=1', null, new Set(['NEAR', 'BOTH']))).toEqual(['BOTH', 'NEAR']);
+    expect(codes('fav=1', null)).toEqual([]);
   });
 });
 
