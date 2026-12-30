@@ -11,7 +11,7 @@ const EXPENSIVE = [
   '/api/',
   '/lookup',
   '/lang',
-  ...['/course/*/print', '/generate?'].flatMap((p) => [p, localPath(p, 'de')])
+  ...['/course/*/print', '/build?', '/generate?'].flatMap((p) => [p, localPath(p, 'de')])
 ];
 
 export const GET: RequestHandler = ({ url }) => {

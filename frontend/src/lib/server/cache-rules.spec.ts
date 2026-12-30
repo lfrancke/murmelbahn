@@ -18,6 +18,8 @@ describe('what is kept', () => {
       '/lang?set=de',
       '/lookup?code=A',
       '/metrics',
+      '/build?p=x',
+      '/generate',
       '/generate?p=x',
       '/api/generate'
     ])
@@ -46,6 +48,8 @@ describe('what is kept', () => {
     expect(read('/courses/?max=40')).toBe('/courses/?max=40');
     expect(read('/course/ABC?build=1&step=3')).toBe('/course/ABC');
     expect(read('/sets/compare?s=a&s=b&x=1')).toBe('/sets/compare?s=a&s=b');
+    expect(read('/build?p=a&s=2&x=1')).toBe('/build?p=a&s=2');
+    expect(read('/search?q=loop&x=1')).toBe('/search?q=loop');
     expect(read('/sets?s=a')).toBe('/sets');
     expect(read('/api/courses/index?x=1')).toBe('/api/courses/index');
     expect(read('/api/course/ABC/bom?format=csv&x=1')).toBe('/api/course/ABC/bom?format=csv');
@@ -68,6 +72,7 @@ describe('what is kept', () => {
     expect(shelfOf('/', '')).toBe('pages');
     expect(shelfOf('/courses', '')).toBe('pages');
     expect(shelfOf('/courses', '?q=a')).toBe('searches');
+    expect(shelfOf('/search', '?q=a')).toBe('searches');
     expect(shelfOf('/course/ABC', '')).toBe('courses');
     expect(shelfOf('/api/course/ABC/scene', '')).toBe('courses');
     expect(shelfOf('/api/courses/index', '')).toBe('pages');

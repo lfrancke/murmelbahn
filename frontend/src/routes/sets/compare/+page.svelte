@@ -1,5 +1,6 @@
 <script lang="ts">
   import { breadcrumbs, jsonLdScript } from '$lib/jsonld';
+  import SectionNav from '$lib/components/SectionNav.svelte';
   import SetPicture from '$lib/components/SetPicture.svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -40,7 +41,7 @@
 <svelte:head>{@html jsonLdScript(jsonLd)}</svelte:head>
 
 <header>
-  <a class="back" href={localPath('/sets', lang)}>← {m.sets.title}</a>
+  <SectionNav />
   <h1 class="page-title">{m.sets.compare}</h1>
   <p class="page-lead">{m.sets.compareLead}</p>
 </header>
@@ -136,12 +137,6 @@
 {/if}
 
 <style>
-  .back {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    color: var(--color-ink);
-  }
   form {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
@@ -235,9 +230,6 @@
     color: var(--color-ink-soft);
     font-size: 0.85rem;
     font-weight: 400;
-  }
-  th a {
-    color: var(--color-ink);
   }
   td {
     color: var(--color-ink-soft);

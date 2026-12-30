@@ -1,24 +1,22 @@
 <script lang="ts">
   import { itemList, jsonLdScript } from '$lib/jsonld';
   import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
+  import SectionNav from '$lib/components/SectionNav.svelte';
   import SetPicture from '$lib/components/SetPicture.svelte';
-  import { piecePath } from '$lib/pieces';
   import { localPath } from '$lib/i18n/links';
   import { groupSets } from '$lib/sets';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
-  import { setTexts } from '$lib/i18n/set-page';
-  import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
   const m = $derived(t(page.data.lang));
   const groups = $derived(groupSets(data.sets));
 
-  // A piece page links to a box here, which should then be open.
+  // An address that names a set in this list leads to its page.
   onMount(() => {
-    const target = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
-    if (target instanceof HTMLDetailsElement) {
-      target.open = true;
-      target.scrollIntoView({ block: 'start' });
+    const id = /^#set-(.+)$/.exec(window.location.hash)?.[1];
+    if (id && data.sets.some((s) => s.id === id)) {
+      goto(localPath(`/sets/${id}`, page.data.lang), { replaceState: true });
     }
   });
 
@@ -36,9 +34,9 @@
 <svelte:head>{@html jsonLdScript(jsonLd)}</svelte:head>
 
 <header>
+  <SectionNav />
   <h1 class="page-title">{m.sets.title}</h1>
   <p class="page-lead">{m.sets.lead}</p>
-  <a class="pill" href={localPath('/sets/compare', page.data.lang)}>{m.sets.compare}</a>
   <nav class="families" aria-label={m.sets.families}>
     {#each groups as g (g.category)}
       <a class="family" href={`#${g.category.toLowerCase().replaceAll(' ', '-')}`}>
@@ -51,43 +49,21 @@
 {#each groups as g (g.category)}
   <section class="family-section" id={g.category.toLowerCase().replaceAll(' ', '-')}>
     <h2>{m.sets.categories[g.category] ?? g.category}</h2>
-    {#each g.sets as set (set.id)}
-      <details class="set" id={`set-${set.id}`}>
-        <summary>
-          <SetPicture id={set.id} kinds={set.pictures} />
-          <span class="name">{set.name}</span>
-          <span class="n">{m.common.pieces(set.pieces.reduce((n, p) => n + p.count, 0))}</span>
-        </summary>
-        <div class="set-contents">
-          {#if set.note}<p class="note">{set.note}</p>{/if}
-          <table>
-            <thead><tr><th>{m.sets.piece}</th><th>{m.sets.count}</th></tr></thead>
-            <tbody>
-              {#each set.pieces as piece (piece.label)}
-                <tr>
-                  <td>
-                    {#if piecePath(piece.label)}
-                      <a href={localPath(piecePath(piece.label) ?? '', page.data.lang)}>
-                        {localPieceName(piece.label, page.data.lang)}
-                      </a>
-                    {:else}
-                      {localPieceName(piece.label, page.data.lang)}
-                    {/if}
-                  </td>
-                  <td>{piece.count}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-          <a class="compare" href={localPath(`/sets/${set.id}`, page.data.lang)}>
-            {setTexts(page.data.lang).about}
+    <ul>
+      {#each g.sets as set (set.id)}
+        <li id={`set-${set.id}`}>
+          <a class="set link-card" href={localPath(`/sets/${set.id}`, page.data.lang)}>
+            <SetPicture id={set.id} kinds={set.pictures} />
+            <span class="text">
+              <span class="name link-name">{set.name}</span>
+              {#if set.note}<span class="note">{set.note}</span>{/if}
+            </span>
+            <span class="n">{m.common.pieces(set.pieces)}</span>
+            <span class="arrow" aria-hidden="true">→</span>
           </a>
-          <a class="compare" href={localPath(`/sets/compare?s=${set.id}`, page.data.lang)}>
-            {m.sets.compareWith}
-          </a>
-        </div>
-      </details>
-    {/each}
+        </li>
+      {/each}
+    </ul>
   </section>
 {/each}
 
@@ -102,7 +78,6 @@
     min-height: 44px;
     display: inline-flex;
     align-items: center;
-    color: var(--color-ink);
     font-weight: 600;
   }
   .family-section {
@@ -114,89 +89,56 @@
     border-top: 1px solid var(--color-line);
     font-size: 1.6rem;
   }
-  .set {
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
     border-bottom: 1px solid var(--color-line);
   }
-  .set summary {
+  .set {
     display: flex;
     align-items: center;
     gap: 0.9rem;
     min-height: 48px;
-    padding: 0.5rem 0;
-    cursor: pointer;
-    list-style: none;
+    padding: 0.5rem 0.6rem 0.5rem 0;
   }
-  .set summary::-webkit-details-marker {
-    display: none;
+  .set:hover {
+    background: #e3eff0;
   }
-  .set summary::before {
-    content: '+';
-    width: 1rem;
-    font-weight: 700;
-    color: var(--color-accent-strong);
-  }
-  .set[open] summary::before {
-    content: '−';
-  }
-  .set .name {
+  .text {
+    display: grid;
+    flex: 1;
+    gap: 0.1rem;
     min-width: 0;
+  }
+  .name {
     overflow-wrap: anywhere;
     font-weight: 650;
   }
-  .set .n {
-    flex: none;
-    margin-left: auto;
+  .note,
+  .n {
     color: var(--color-ink-soft);
     font-size: 0.9rem;
   }
-  .set-contents {
-    padding: 0 0 1rem 1.9rem;
-  }
   .note {
     max-width: 60ch;
-    margin: 0 0 0.75rem;
+    line-height: 1.35;
   }
-  header .pill {
-    margin-top: 1.25rem;
+  .n {
+    flex: none;
   }
-  .compare {
-    margin-right: 1.5rem;
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    color: var(--color-ink);
-  }
-  table {
-    width: 100%;
-    max-width: 30rem;
-    border-collapse: collapse;
-  }
-  th {
-    text-align: left;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: var(--color-ink-soft);
-    border-bottom: 1px solid var(--color-control);
-    padding: 0.3rem 0;
-  }
-  th:last-child,
-  td:last-child {
-    text-align: right;
-  }
-  td {
-    padding: 0.3rem 0;
-    border-bottom: 1px solid var(--color-line);
-  }
-  td a {
-    color: var(--color-ink);
+  .arrow {
+    flex: none;
+    color: var(--color-link);
+    font-size: 1.2rem;
+    font-weight: 700;
   }
   @media (max-width: 480px) {
-    .set summary {
+    .set {
       --set-picture: clamp(4rem, 25vw, 6.5rem);
       gap: 0.6rem;
-    }
-    .set summary::before {
-      width: 0.7rem;
     }
   }
 </style>

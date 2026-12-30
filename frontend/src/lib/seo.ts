@@ -1,6 +1,6 @@
 export const SITE_NAME = 'Murmelbahn';
 export const DEFAULT_DESCRIPTION =
-  'Look up any GraviTrax course by its code to see the full bill of materials, or enter the sets you own to find every track you can build.';
+  'What can you build with your GraviTrax? Find courses that fit your boxes, have new ones made, or look up a code from the app. See each course in 3D with every piece it needs.';
 export const PUBLISHER = {
   name: 'Lars Francke',
   url: 'https://github.com/lfrancke'

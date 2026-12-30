@@ -7,23 +7,20 @@
   const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
   const m = $derived(t(lang));
   const path = $derived(barePath(page.url.pathname));
-  const tabs = $derived(
-    [
-      { href: '/courses', section: '/course', label: m.nav.courses, icon: 'course' },
-      { href: '/build', section: '/build', label: m.nav.boxes, icon: 'box' },
-      { href: '/generate', section: '/generate', label: m.nav.generate, icon: 'generate' },
-      { href: '/pieces', section: '/pieces', label: m.nav.pieces, icon: 'piece' }
-    ].filter((tab) => tab.icon !== 'generate' || page.data.generatorEnabled !== false)
-  );
-  const current = (href: string, section: string) =>
-    path === href ? 'page' : path.startsWith(section) ? 'true' : undefined;
+  const tabs = $derived([
+    { href: '/build', sections: ['/build'], label: m.nav.build, icon: 'build' },
+    { href: '/courses', sections: ['/course'], label: m.nav.courses, icon: 'course' },
+    { href: '/sets', sections: ['/sets', '/pieces'], label: m.nav.boxes, icon: 'box' }
+  ]);
+  const current = (href: string, sections: string[]) =>
+    path === href ? 'page' : sections.some((s) => path.startsWith(s)) ? 'true' : undefined;
 </script>
 
 <nav class="tabs" aria-label={m.nav.tabs}>
   <ul>
     {#each tabs as tab (tab.href)}
       <li>
-        <a href={localPath(tab.href, lang)} aria-current={current(tab.href, tab.section)}>
+        <a href={localPath(tab.href, lang)} aria-current={current(tab.href, tab.sections)}>
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
             {#if tab.icon === 'course'}
               <path d="M5.5 5.5h7a4 4 0 0 1 0 8h-2a3.5 3.5 0 0 0 0 7h8" />
@@ -31,12 +28,9 @@
             {:else if tab.icon === 'box'}
               <path d="M3.5 8.5h17v12h-17zM3.5 8.5l3-5h11l3 5M12 3.5v5" />
               <path class="marble" d="M9.5 12h5v3h-5z" />
-            {:else if tab.icon === 'generate'}
-              <path d="M11 2.5l7.8 4.5v4M11 2.5L3.2 7v9L11 20.5" />
-              <path class="marble" d="M17.5 13.5v8M13.5 17.5h8" />
             {:else}
-              <path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z" />
-              <path class="marble" d="M12 2.5c0 6 3 8 8.2 9.5" />
+              <path d="M12 9.5l7 4v5l-7 4-7-4v-5zM5 13.5l7 4 7-4M12 17.5v5" />
+              <circle class="marble" cx="12" cy="4.5" r="2.5" />
             {/if}
           </svg>
           {tab.label}

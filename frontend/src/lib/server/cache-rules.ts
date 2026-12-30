@@ -17,7 +17,8 @@ export function dropTracking(url: URL): void {
 const READ: [RegExp, string[]][] = [
   [/^\/courses(\/|\/__data\.json)?$/, [...FILTER_PARAMS, 'mine', 'fav']],
   [/^\/sets\/compare(\/|\/__data\.json)?$/, ['s']],
-  [/^\/generate(\/|\/__data\.json)?$/, ['p', 's']],
+  [/^\/(build|generate)(\/|\/__data\.json)?$/, ['p', 's']],
+  [/^\/search(\/|\/__data\.json)?$/, ['q']],
   [/\/preview\.(jpg|png)$/, ['size', 'lang']],
   [/^\/api\/course\//, ['format', 'size', 'lang']]
 ];
@@ -41,8 +42,8 @@ export function dropUnread(url: URL, path: string): void {
  */
 export function freshFor(path: string, search: URLSearchParams): number | null {
   if (/^\/(lang|lookup|metrics)(\/|$)/.test(path)) return null;
-  // A generator link has its own address each, and its page is cheap.
-  if (path === '/generate' && search.has('p')) return null;
+  // A generated course has its own address each, and its page is cheap.
+  if (path === '/generate' || (/^\/build(\/|$)/.test(path) && search.has('p'))) return null;
   if (path.startsWith('/api/')) {
     if (path === '/api/courses/index') return 5 * MINUTE;
     return /^\/api\/(set\/list|course\/|piece\/|generate\/placeable)/.test(path) ? HOUR : null;
@@ -65,5 +66,5 @@ export type Shelf = 'pages' | 'searches' | 'courses' | 'pictures';
 export function shelfOf(path: string, search: string): Shelf {
   if (isPicture(path)) return 'pictures';
   if (/^\/(api\/)?course\//.test(path)) return 'courses';
-  return /^\/(courses|sets\/compare)/.test(path) && search ? 'searches' : 'pages';
+  return /^\/(courses|search|sets\/compare)/.test(path) && search ? 'searches' : 'pages';
 }

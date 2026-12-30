@@ -1,5 +1,6 @@
 <script lang="ts">
   import { itemList, jsonLdScript } from '$lib/jsonld';
+  import SectionNav from '$lib/components/SectionNav.svelte';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
   import { localPath } from '$lib/i18n/links';
@@ -34,6 +35,7 @@
 <svelte:head>{@html jsonLdScript(jsonLd)}</svelte:head>
 
 <header class="head">
+  <SectionNav />
   <h1 class="page-title">{m.pieces.title}</h1>
   <p class="page-lead">{m.pieces.lead(data.total)}</p>
   <label class="search">
@@ -53,7 +55,7 @@
     <ul class="register">
       {#each g.pieces as p (p.slug)}
         <li>
-          <a class="piece" href={localPath(`/pieces/${p.slug}`, lang)}>
+          <a class="piece link-card" href={localPath(`/pieces/${p.slug}`, lang)}>
             {#if p.kind}
               <img
                 src={piecePicture(p.kind)}
@@ -66,7 +68,7 @@
             {:else}
               <span class="blank"></span>
             {/if}
-            <span class="name">{p.name}</span>
+            <span class="name link-name">{p.name}</span>
             {#if p.courses}<span class="n">{m.common.courses(p.courses)}</span>{/if}
           </a>
         </li>
@@ -110,8 +112,6 @@
   .piece {
     display: grid;
     gap: 0.1rem;
-    color: var(--color-ink);
-    text-decoration: none;
   }
   .piece img,
   .blank {
@@ -130,10 +130,6 @@
     font-weight: 650;
     line-height: 1.25;
     overflow-wrap: anywhere;
-  }
-  .piece:hover .name {
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
   }
   .n {
     color: var(--color-ink-soft);
@@ -159,7 +155,6 @@
       display: inline-flex;
       align-items: center;
       min-height: 44px;
-      color: var(--color-ink);
       font-weight: 600;
     }
     .group {

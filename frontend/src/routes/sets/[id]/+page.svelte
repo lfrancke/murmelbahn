@@ -95,7 +95,7 @@
       required: data.generate.required,
       size: data.generate.size
     });
-    return localPath(`/generate?p=${p}`, lang);
+    return localPath(`/build?p=${p}`, lang);
   });
 
   const jsonLd = $derived([
@@ -298,10 +298,6 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    color: var(--color-ink);
-  }
-  a {
-    color: var(--color-ink);
   }
   .head {
     display: grid;
@@ -338,7 +334,6 @@
   }
   .facts a,
   .own a {
-    text-decoration: underline;
     text-underline-offset: 0.2em;
   }
   .note {

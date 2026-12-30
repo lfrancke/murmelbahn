@@ -9,8 +9,10 @@
   <div class="wrap">
     <div class="row">
       <span>{m.site.footer}</span>
-      <a href="https://github.com/lfrancke/murmelbahn" rel="noopener">GitHub</a>
+      <a href={localPath('/stats', page.data.lang)}>{m.nav.stats}</a>
       <a href={localPath('/about', page.data.lang)}>{m.nav.about}</a>
+      <a href={localPath('/about#api', page.data.lang)}>{m.nav.api}</a>
+      <a href="https://github.com/lfrancke/murmelbahn" rel="noopener">GitHub</a>
       <span class="note">{m.site.notAffiliated}</span>
     </div>
   </div>
@@ -34,7 +36,6 @@
     display: inline-flex;
     align-items: center;
     min-height: 24px;
-    color: var(--color-ink);
   }
   .note {
     margin-left: auto;

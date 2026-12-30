@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { comparedIds, comparePieces, setPictures, setPieces } from './sets';
+import { comparedIds, comparePieces, setPictures, setPieces, startersFirst } from './sets';
 
 describe('comparing sets', () => {
   it('lists every piece of any set with its count in each', () => {
@@ -49,6 +49,25 @@ describe('set pictures', () => {
       'action_connect',
       'action_sound',
       'power_action_controller'
+    ]);
+  });
+});
+
+describe('starter sets', () => {
+  it('begin with the two plain ones, then go by line', () => {
+    const ids = [
+      'pro_starter_giant',
+      'starter_race',
+      'power_starter_xxl',
+      'starter_xxl',
+      'starter'
+    ];
+    expect(startersFirst(ids.map((id) => ({ id }))).map((s) => s.id)).toEqual([
+      'starter',
+      'starter_xxl',
+      'starter_race',
+      'pro_starter_giant',
+      'power_starter_xxl'
     ]);
   });
 });

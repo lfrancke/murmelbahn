@@ -5,9 +5,9 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 const en = {
   site: {
-    defaultTitle: 'GraviTrax courses with parts list and 3D view',
+    defaultTitle: 'What can you build with your GraviTrax?',
     defaultDescription:
-      'Look up any GraviTrax course by its code to see it in 3D with every piece you need, find the saved courses your boxes can build, and generate new ones.',
+      'Find GraviTrax courses that fit your boxes, have new ones made, or look up a code from the app. See each course in 3D with every piece it needs.',
     footer: 'Murmelbahn, an unofficial GraviTrax course index.',
     notAffiliated: 'Not affiliated with Ravensburger.',
     locale: 'en'
@@ -17,15 +17,16 @@ const en = {
     skip: 'Skip to content',
     tabs: 'Main pages',
     courses: 'Courses',
-    build: 'What can I build?',
-    boxes: 'My boxes',
-    generate: 'Generate',
     pieces: 'Pieces',
     sets: 'Sets',
     stats: 'Statistics',
     about: 'About',
-    menu: 'Menu',
-    language: 'Language'
+    language: 'Language',
+    build: 'Build',
+    boxes: 'Boxes & pieces',
+    compare: 'Compare',
+    search: 'Search',
+    api: 'API'
   },
   common: {
     overloaded:
@@ -40,22 +41,40 @@ const en = {
     next: 'Next',
     previous: 'Previous'
   },
+  search: {
+    title: 'Search',
+    pageTitle: 'Search GraviTrax courses, pieces and sets',
+    description: 'Search all saved GraviTrax courses, every piece and every set by name or number.',
+    label: 'Search courses, pieces and sets',
+    placeholder: 'Code, course, piece or set',
+    go: 'Search',
+    ask: 'Type a course code, or the name of a course, a piece or a set.',
+    found: (n: number, q: string) =>
+      n === 0 ? `Nothing found for “${q}”.` : `${n} ${plural(n, 'result', 'results')} for “${q}”`,
+    asCode: (code: string) => `Open ${code} as a course code`,
+    noneText: 'Check the spelling, or look through the lists:',
+    allCourses: (n: number) => `Show all ${n} courses`,
+    unavailable: 'The courses could not be searched right now. Try again in a minute.'
+  },
   home: {
-    title: 'Look up a GraviTrax course',
-    lead: 'Enter a course code from the GraviTrax app to see the course in 3D, with its parts list and building instructions.',
-    codeLabel: 'Course code',
     show: 'Show course',
     savedLink: (n: number) => `Browse all ${n} saved courses`,
     caption: 'Drawn from the course file. Drag to move it.',
     pathsLabel: 'What you can do here',
     good: 'Courses to start with',
     goodText: 'Named, medium-sized, and in our simulation every marble arrives.',
-    path1Title: 'Count your boxes',
-    path1Text: 'See which saved courses you can build now, and which are a few pieces short.',
     path2Title: 'Build it step by step',
     path2Text: 'Plates first, then each piece in order, with the stackers it stands on.',
     path4Title: 'Find a piece',
-    path4Text: 'Pick a piece, say a Scoop or a Cannon, and see every course that uses it.'
+    path4Text: 'Pick a piece, say a Scoop or a Cannon, and see every course that uses it.',
+    title: 'What can you build with your GraviTrax?',
+    lead: (n: number | null) =>
+      `Find out which of ${n ? `the ${n}` : 'the'} saved courses fit your boxes, have new ones made, or look up a code and see the course run in 3D.`,
+    choose: 'Choose my boxes',
+    continue: 'See what I can build',
+    codeLabel: 'Have a course code from the app?',
+    path3Title: 'Find your next box',
+    path3Text: 'See which box would let you build the most new courses.'
   },
   error: {
     notFound: 'Page not found',
@@ -99,7 +118,7 @@ const en = {
     busy: (seconds: number) =>
       `The server is busy right now. Please try again in ${seconds} seconds.`,
     generatedLabel: (code: string) =>
-      `${code} is the label of a generated course, not a course code from the GraviTrax app. Generated courses come back through the link you copied on the generator page.`,
+      `${code} is the label of a generated course, not a course code from the GraviTrax app. Generated courses come back through the link you copied.`,
     pageTitle: (title: string, code: string) =>
       title === code
         ? `GraviTrax course ${code} with parts list and 3D view`
@@ -331,7 +350,6 @@ const en = {
     pageTitle: 'All GraviTrax sets and what is in the box',
     description: 'Every GraviTrax set known to the database and the pieces it contains.',
     compare: 'Compare sets',
-    compareWith: 'Compare with another set',
     compareLead: 'Pick two to four sets to see their pieces side by side.',
     comparePageTitle: 'Compare GraviTrax sets piece by piece',
     compareDescription: 'Compare the contents of two to four GraviTrax sets piece by piece.',
@@ -439,20 +457,23 @@ const en = {
     gravisheet: 'a spreadsheet version of this data.',
     contact: 'Contact',
     pageTitle: 'About Murmelbahn, a free GraviTrax site',
-    description: 'About the Murmelbahn GraviTrax course index.'
+    description: 'About the Murmelbahn GraviTrax course index.',
+    apiTitle: 'API',
+    apiText:
+      'The data behind this site is open. No key is needed, please go easy on the small server.',
+    apiSets: 'every set and its pieces',
+    apiBom: 'the parts list of a course',
+    apiDump: 'the whole course',
+    apiMore: 'All addresses'
   },
   build: {
-    kicker: 'My boxes',
     pageTitle: 'What can I build with my GraviTrax sets?',
     title: 'What can I build?',
-    lead: 'Count the boxes you own. Every saved course you can build shows up here, and so do the ones a few pieces short. Your list stays in this browser.',
-    boxes: 'Boxes',
     summary: (boxes: number, pieces: number) =>
       `${boxes} ${plural(boxes, 'box', 'boxes')}, ${pieces} pieces`,
     find: 'Find a box',
     editBoxes: 'Change',
     showCourses: (n: number) => `Show ${n} ${plural(n, 'course', 'courses')}`,
-    withPictures: 'Show them with pictures',
     more: 'Show more',
     howMany: (name: string) => `How many of ${name}`,
     oneLess: (name: string) => `One less ${name}`,
@@ -491,9 +512,7 @@ const en = {
     courses: 'Courses',
     indexError: 'The course list could not be loaded. Try again in a minute.',
     loading: 'Loading the saved courses…',
-    toCheck: 'saved courses to check. Add your first box.',
     canBuild: (total: number) => `of ${total} saved courses you can build right now`,
-    lists: 'Course lists',
     buildable: 'Buildable',
     almost: 'A few pieces short',
     nextBox: 'Next box',
@@ -501,24 +520,28 @@ const en = {
       'None yet. Check the courses a few pieces short, or the box that would add the most courses.',
     uses: (n: number, sub: string, m: number, part: string) =>
       `Uses ${n}× ${sub} in place of ${m}× ${part}`,
-    onlyRunning: 'Only courses where a marble gets to the end in our simulation',
-    noneRunning: 'None of them gets a marble to the end in our simulation.',
     noneShort: (n: number) => `No course is up to ${n} pieces short.`,
     missing: 'Missing:',
     noNextBox: 'No single extra box makes another saved course buildable.',
     gained: (n: number) => `${n} more ${plural(n, 'course', 'courses')} buildable`,
     extraCopy: ', as an extra copy',
+    lead: 'Count your boxes. You see every saved course you can build, and you can have a new one made just for them.',
+    boxes: 'My boxes',
+    first: 'Which boxes do you have?',
+    firstText: 'Press + for each one. Your list stays in this browser.',
+    noscript:
+      'Counting boxes needs JavaScript, because your list stays in your browser. You can still look at all courses and sets.',
+    extras: 'Lost pieces, other devices and files',
+    lists: 'Which courses',
+    show: 'Show them',
+    makeNew: 'Make me a new one',
+    all: 'Search and filter them',
+    nextText: 'With one more of these boxes you could build the most new courses.',
     description:
-      'Enter the GraviTrax boxes you own to see which saved courses you can build and which are a few pieces short.'
+      'Enter the GraviTrax boxes you own to see which saved courses you can build, which are a few pieces short, and to generate new ones.'
   },
   generate: {
     title: 'A new course from your boxes',
-    lead: 'Pick a size and the pieces you want in it. The parts of every suggestion are in your boxes. In our simulation all tracks connect and keep going downhill, and every marble arrives, even when the pieces run a bit worse. The first one has been built on a real table: it held together and showed three problems, which are fixed.',
-    noscript:
-      'Generating uses the boxes you counted on What can I build?, which this browser keeps for you. That needs JavaScript.',
-    noBoxes: 'You have not counted any boxes yet.',
-    addBoxes: 'Add your boxes',
-    thenBack: 'first, then come back.',
     size: 'Size',
     sizes: {
       small: ['Small', 'about 20 track pieces, plus stackers'],
@@ -532,15 +555,11 @@ const en = {
     pickText: 'Every suggestion has all the pieces you choose.',
     pickDone: 'Done',
     onlyMine: (owned: number, all: number) => `Only pieces in my boxes (${owned} of ${all})`,
-    notOwned: 'Not in your boxes',
     notOwnedShort: 'not in your boxes',
-    requiredMissing: (pieces: string) =>
-      `Not in your boxes: ${pieces}. Add the box that has it on What can I build?, or drop it here.`,
     workingBig: 'Generating a big course from your boxes. This takes a few seconds…',
     generating: 'Generating…',
     again: 'Generate new ones',
     go: 'Generate',
-    using: (n: number) => `Using ${n} ${plural(n, 'box', 'boxes')} from What can I build?`,
     working: 'Generating courses from your boxes…',
     olderVersion:
       'This link was made with an older version of the generator, so it now shows different courses.',
@@ -564,9 +583,12 @@ const en = {
     unreachable: 'The generator could not be reached. Try again in a moment.',
     failed: 'Something went wrong while generating.',
     badLink: 'This link does not hold a course.',
-    pageTitle: 'GraviTrax generator: a new course from your sets',
-    description:
-      'Generate a new GraviTrax course from the boxes you own, checked in our simulation, with building instructions.'
+    lead: 'All its pieces are in your boxes, and in our simulation every marble arrives. The first one built on a real table held together and showed three problems, which are fixed.',
+    requiredMissing: (pieces: string) =>
+      `Not in your boxes: ${pieces}. Add the box that has it, or drop it here.`,
+    linkLead:
+      'This course was made for the boxes named in its link. The same link always leads back here.',
+    ownTitle: 'What can you build?'
   },
   favourites: {
     one: 'Favourite',
@@ -656,9 +678,9 @@ const deStack = (large: number, small: number) => {
 
 const de: Messages = {
   site: {
-    defaultTitle: 'GraviTrax-Bahnen mit Teileliste und 3D-Ansicht',
+    defaultTitle: 'Was kannst du mit deinem GraviTrax bauen?',
     defaultDescription:
-      'Gib den Code einer GraviTrax-Bahn ein und sieh sie in 3D mit allen Teilen, die du brauchst. Finde gespeicherte Bahnen, die du mit deinen Kästen bauen kannst, und lass dir neue erzeugen.',
+      'Finde GraviTrax-Bahnen, die zu deinen Kästen passen, lass dir neue machen oder gib einen Code aus der App ein. Du siehst jede Bahn in 3D und mit allen Teilen.',
     footer: 'Murmelbahn, ein inoffizielles Verzeichnis von GraviTrax-Bahnen.',
     notAffiliated: 'Kein Angebot von Ravensburger.',
     locale: 'de'
@@ -668,15 +690,16 @@ const de: Messages = {
     skip: 'Zum Inhalt springen',
     tabs: 'Hauptseiten',
     courses: 'Bahnen',
-    build: 'Was kann ich bauen?',
-    boxes: 'Kästen',
-    generate: 'Erzeugen',
     pieces: 'Bauteile',
     sets: 'Sets',
     stats: 'Statistik',
-    about: 'Über',
-    menu: 'Menü',
-    language: 'Sprache'
+    about: 'Über die Seite',
+    language: 'Sprache',
+    build: 'Bauen',
+    boxes: 'Kästen & Teile',
+    compare: 'Vergleichen',
+    search: 'Suchen',
+    api: 'API'
   },
   common: {
     overloaded:
@@ -690,24 +713,42 @@ const de: Messages = {
     next: 'Weiter',
     previous: 'Zurück'
   },
+  search: {
+    title: 'Suchen',
+    pageTitle: 'GraviTrax-Bahnen, Teile und Sets suchen',
+    description:
+      'Durchsuche alle gespeicherten GraviTrax-Bahnen, alle Teile und alle Sets nach Name oder Nummer.',
+    label: 'Bahnen, Teile und Sets suchen',
+    placeholder: 'Code, Bahn, Teil oder Set',
+    go: 'Suchen',
+    ask: 'Gib einen Bahn-Code ein oder den Namen einer Bahn, eines Teils oder eines Sets.',
+    found: (n, q) => (n === 0 ? `Nichts gefunden für „${q}“.` : `${n} Treffer für „${q}“`),
+    asCode: (code) => `${code} als Bahn-Code öffnen`,
+    noneText: 'Prüf die Schreibweise oder sieh dir die Listen an:',
+    allCourses: (n) => `Alle ${n} Bahnen zeigen`,
+    unavailable:
+      'Die Bahnen lassen sich gerade nicht durchsuchen. Versuch es in einer Minute noch einmal.'
+  },
   home: {
-    title: 'GraviTrax-Bahn nachschlagen',
-    lead: 'Gib den Code einer Bahn aus der GraviTrax-App ein. Du bekommst die Bahn in 3D, die Teileliste und eine Bauanleitung.',
-    codeLabel: 'Bahn-Code',
     show: 'Bahn zeigen',
     savedLink: (n: number) => `Alle ${n} gespeicherten Bahnen ansehen`,
     caption: 'Aus der Bahndatei gezeichnet. Zum Verschieben ziehen.',
     pathsLabel: 'Was du hier tun kannst',
     good: 'Bahnen für den Anfang',
     goodText: 'Mit Namen, mittelgroß, und in unserer Simulation kommt jede Kugel an.',
-    path1Title: 'Zähl deine Kästen',
-    path1Text:
-      'Sieh, welche gespeicherten Bahnen du jetzt bauen kannst und bei welchen nur wenige Teile fehlen.',
     path2Title: 'Schritt für Schritt bauen',
     path2Text:
       'Erst die Grundplatten, dann jedes Teil der Reihe nach, mit den Höhensteinen darunter.',
     path4Title: 'Ein Teil suchen',
-    path4Text: 'Wähle ein Teil und sieh jede gespeicherte Bahn, die es benutzt.'
+    path4Text: 'Wähle ein Teil und sieh jede gespeicherte Bahn, die es benutzt.',
+    title: 'Was kannst du mit deinem GraviTrax bauen?',
+    lead: (n) =>
+      `Finde heraus, welche der ${n ? `${n} ` : ''}gespeicherten Bahnen zu deinen Kästen passen, lass dir neue machen oder gib einen Code ein und sieh die Bahn in 3D laufen.`,
+    choose: 'Meine Kästen wählen',
+    continue: 'Zeigen, was ich bauen kann',
+    codeLabel: 'Hast du einen Bahn-Code aus der App?',
+    path3Title: 'Den nächsten Kasten finden',
+    path3Text: 'Sieh, mit welchem Kasten du die meisten neuen Bahnen bauen kannst.'
   },
   error: {
     notFound: 'Seite nicht gefunden',
@@ -751,7 +792,7 @@ const de: Messages = {
     busy: (seconds) =>
       `Der Server ist gerade ausgelastet. Bitte versuch es in ${seconds} Sekunden noch einmal.`,
     generatedLabel: (code) =>
-      `${code} ist die Bezeichnung einer erzeugten Bahn, kein Bahn-Code aus der GraviTrax-App. Erzeugte Bahnen holst du über den Link zurück, den du auf der Generator-Seite kopiert hast.`,
+      `${code} ist die Bezeichnung einer erzeugten Bahn, kein Bahn-Code aus der GraviTrax-App. Erzeugte Bahnen holst du über den Link zurück, den du kopiert hast.`,
     pageTitle: (title, code) =>
       title === code
         ? `GraviTrax-Bahn ${code} mit Teileliste und 3D-Ansicht`
@@ -980,7 +1021,6 @@ const de: Messages = {
     pageTitle: 'Alle GraviTrax-Sets und was drin ist',
     description: 'Alle GraviTrax-Sets, die wir kennen, und die Teile darin.',
     compare: 'Sets vergleichen',
-    compareWith: 'Mit einem anderen Set vergleichen',
     compareLead: 'Wähl zwei bis vier Sets und sieh ihre Teile nebeneinander.',
     comparePageTitle: 'GraviTrax-Sets vergleichen, Teil für Teil',
     compareDescription: 'Vergleiche den Inhalt von zwei bis vier GraviTrax-Sets, Teil für Teil.',
@@ -1086,19 +1126,22 @@ const de: Messages = {
     gravisheet: 'an, eine Tabellenversion dieser Daten.',
     contact: 'Kontakt',
     pageTitle: 'Über Murmelbahn, die freie Seite zu GraviTrax',
-    description: 'Über Murmelbahn, das Verzeichnis von GraviTrax-Bahnen.'
+    description: 'Über Murmelbahn, das Verzeichnis von GraviTrax-Bahnen.',
+    apiTitle: 'API',
+    apiText:
+      'Die Daten hinter dieser Seite sind offen. Du brauchst keinen Schlüssel, aber geh bitte sparsam mit dem kleinen Server um.',
+    apiSets: 'alle Sets und ihre Teile',
+    apiBom: 'die Teileliste einer Bahn',
+    apiDump: 'die ganze Bahn',
+    apiMore: 'Alle Adressen'
   },
   build: {
-    kicker: 'Meine Kästen',
     pageTitle: 'Was kann ich mit meinen GraviTrax-Sets bauen?',
     title: 'Was kann ich bauen?',
-    lead: 'Zähl die Kästen, die du hast. Hier erscheint jede gespeicherte Bahn, die du bauen kannst, und auch die, bei denen nur wenige Teile fehlen. Deine Liste bleibt in diesem Browser.',
-    boxes: 'Kästen',
     summary: (boxes, pieces) => `${boxes} ${plural(boxes, 'Kasten', 'Kästen')}, ${pieces} Teile`,
     find: 'Kasten suchen',
     editBoxes: 'Ändern',
     showCourses: (n) => `${n} ${plural(n, 'Bahn', 'Bahnen')} zeigen`,
-    withPictures: 'Mit Bildern zeigen',
     more: 'Mehr zeigen',
     howMany: (name) => `Wie viele ${name}`,
     oneLess: (name) => `Einen ${name} weniger`,
@@ -1138,33 +1181,35 @@ const de: Messages = {
     indexError:
       'Die Liste der Bahnen konnte nicht geladen werden. Versuch es in einer Minute noch einmal.',
     loading: 'Die gespeicherten Bahnen werden geladen…',
-    toCheck: 'gespeicherte Bahnen zum Prüfen. Füg deinen ersten Kasten hinzu.',
     canBuild: (total) => `von ${total} gespeicherten Bahnen kannst du jetzt bauen`,
-    lists: 'Listen der Bahnen',
     buildable: 'Baubar',
     almost: 'Wenige Teile fehlen',
     nextBox: 'Nächster Kasten',
     nothingYet:
       'Noch keine. Sieh dir die Bahnen an, bei denen wenige Teile fehlen, oder welcher Kasten am meisten bringt.',
     uses: (n, sub, m, part) => `Nimmt ${n}× ${sub} statt ${m}× ${part}`,
-    onlyRunning: 'Nur Bahnen, in denen in unserer Simulation eine Kugel bis zum Ende kommt',
-    noneRunning: 'In keiner davon kommt in unserer Simulation eine Kugel bis zum Ende.',
     noneShort: (n) => `Bei keiner Bahn fehlen höchstens ${n} Teile.`,
     missing: 'Es fehlen:',
     noNextBox: 'Kein einzelner weiterer Kasten macht eine weitere Bahn baubar.',
     gained: (n) => `${n} ${plural(n, 'weitere Bahn', 'weitere Bahnen')} baubar`,
     extraCopy: ', als zweites Exemplar',
+    lead: 'Zähl deine Kästen. Du siehst jede gespeicherte Bahn, die du bauen kannst, und kannst dir eine neue machen lassen, die genau dazu passt.',
+    boxes: 'Meine Kästen',
+    first: 'Welche Kästen hast du?',
+    firstText: 'Drück für jeden Kasten auf +. Deine Liste bleibt in diesem Browser.',
+    noscript:
+      'Zum Zählen der Kästen ist JavaScript nötig, weil deine Liste in deinem Browser bleibt. Alle Bahnen und Sets kannst du trotzdem ansehen.',
+    extras: 'Verlorene Teile, andere Geräte und Dateien',
+    lists: 'Welche Bahnen',
+    show: 'Zeigen',
+    makeNew: 'Eine neue erzeugen',
+    all: 'Durchsuchen und filtern',
+    nextText: 'Mit einem dieser Kästen kämen die meisten neuen Bahnen dazu.',
     description:
-      'Gib an, welche GraviTrax-Kästen du hast, und sieh, welche gespeicherten Bahnen du bauen kannst und wo nur wenige Teile fehlen.'
+      'Gib an, welche GraviTrax-Kästen du hast. Du siehst, welche gespeicherten Bahnen du bauen kannst und wo nur wenige Teile fehlen, und kannst neue erzeugen.'
   },
   generate: {
     title: 'Eine neue Bahn aus deinen Kästen',
-    lead: 'Wähl eine Größe und die Teile, die drin sein sollen. Die Teile für jeden Vorschlag sind in deinen Kästen. In unserer Simulation hängen alle Strecken zusammen und haben Gefälle, und jede Kugel kommt an, auch wenn die Teile etwas schlechter laufen. Die erste wurde auf einem echten Tisch gebaut: Sie hat gehalten und drei Fehler gezeigt, die behoben sind.',
-    noscript:
-      'Zum Erzeugen braucht es die Kästen, die du unter „Was kann ich bauen?“ gezählt hast und die dieser Browser speichert. Dafür ist JavaScript nötig.',
-    noBoxes: 'Du hast noch keine Kästen gezählt.',
-    addBoxes: 'Füg zuerst deine Kästen hinzu',
-    thenBack: 'und komm dann zurück.',
     size: 'Größe',
     sizes: {
       small: ['Klein', 'etwa 20 Streckenteile, dazu Höhensteine'],
@@ -1178,15 +1223,11 @@ const de: Messages = {
     pickText: 'In jedem Vorschlag kommen alle gewählten Teile vor.',
     pickDone: 'Fertig',
     onlyMine: (owned: number, all: number) => `Nur Teile aus meinen Kästen (${owned} von ${all})`,
-    notOwned: 'Nicht in deinen Kästen',
     notOwnedShort: 'nicht in deinen Kästen',
-    requiredMissing: (pieces: string) =>
-      `Nicht in deinen Kästen: ${pieces}. Füg den Kasten mit diesem Teil unter Was kann ich bauen? hinzu oder wähl es hier ab.`,
     workingBig: 'Eine große Bahn aus deinen Kästen wird erzeugt. Das dauert ein paar Sekunden…',
     generating: 'Wird erzeugt…',
     again: 'Neue erzeugen',
     go: 'Erzeugen',
-    using: (n) => `Mit ${n} ${plural(n, 'Kasten', 'Kästen')} aus „Was kann ich bauen?“`,
     working: 'Bahnen aus deinen Kästen werden erzeugt…',
     olderVersion:
       'Dieser Link stammt von einer älteren Version des Generators, deshalb zeigt er jetzt andere Bahnen.',
@@ -1210,9 +1251,12 @@ const de: Messages = {
     unreachable: 'Der Generator ist nicht erreichbar. Versuch es gleich noch einmal.',
     failed: 'Beim Erzeugen ist etwas schiefgegangen.',
     badLink: 'Dieser Link enthält keine Bahn.',
-    pageTitle: 'GraviTrax-Generator: neue Bahnen aus deinen Sets',
-    description:
-      'Erzeuge eine neue GraviTrax-Bahn aus deinen Kästen, in unserer Simulation geprüft, mit Bauanleitung.'
+    lead: 'Alle Teile dafür sind in deinen Kästen, und in unserer Simulation kommt jede Kugel an. Die erste auf einem echten Tisch hat gehalten und drei Fehler gezeigt, die behoben sind.',
+    requiredMissing: (pieces: string) =>
+      `Nicht in deinen Kästen: ${pieces}. Füg den Kasten mit diesem Teil hinzu oder wähl es hier ab.`,
+    linkLead:
+      'Diese Bahn wurde für die Kästen gemacht, die im Link stehen. Derselbe Link führt immer hierher zurück.',
+    ownTitle: 'Was kannst du bauen?'
   },
   favourites: {
     one: 'Favorit',

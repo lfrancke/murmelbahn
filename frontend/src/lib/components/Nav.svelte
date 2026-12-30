@@ -2,6 +2,7 @@
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
   import { barePath, localPath } from '$lib/i18n/links';
+  import SearchField from './SearchField.svelte';
   import { LANGS, type Lang } from '$lib/i18n/lang';
   const path = $derived(barePath(page.url.pathname));
   const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
@@ -14,25 +15,19 @@
     const { pathname, search, hash } = window.location;
     (e.currentTarget as HTMLAnchorElement).href = switchHref(to, pathname + search + hash);
   }
-  // On phones the links that the tab bar does not have open as a popover,
-  // which needs no JavaScript.
-  let menu: HTMLUListElement;
+  // On phones the search opens as a popover, which needs no JavaScript.
+  let search: HTMLDivElement;
   $effect(() => {
-    void path;
-    if ('hidePopover' in menu && menu.matches(':popover-open')) menu.hidePopover();
+    void page.url;
+    if ('hidePopover' in search && search.matches(':popover-open')) search.hidePopover();
   });
-  const allLinks = $derived([
-    { href: '/courses', label: m.nav.courses, tab: true },
-    { href: '/build', label: m.nav.build, tab: true },
-    { href: '/generate', label: m.nav.generate, tab: true },
-    { href: '/pieces', label: m.nav.pieces, tab: true },
-    { href: '/sets', label: m.nav.sets, tab: false },
-    { href: '/stats', label: m.nav.stats, tab: false },
-    { href: '/about', label: m.nav.about, tab: false }
+  const links = $derived([
+    { href: '/build', sections: ['/build'], label: m.nav.build },
+    { href: '/courses', sections: ['/course'], label: m.nav.courses },
+    { href: '/sets', sections: ['/sets', '/pieces'], label: m.nav.boxes }
   ]);
-  const links = $derived(
-    allLinks.filter((l) => l.href !== '/generate' || page.data.generatorEnabled !== false)
-  );
+  const current = (href: string, sections: string[]) =>
+    path === href ? 'page' : sections.some((s) => path.startsWith(s)) ? 'true' : undefined;
 </script>
 
 <header>
@@ -40,14 +35,30 @@
     <a href={localPath('/', page.data.lang)} class="brand">
       <span class="marble" aria-hidden="true"></span>Murmelbahn
     </a>
-    <button type="button" class="nav-toggle" popovertarget="primary-links">{m.nav.menu}</button>
-    <ul id="primary-links" popover bind:this={menu}>
+    <button
+      type="button"
+      class="search-toggle"
+      popovertarget="site-search"
+      aria-label={m.nav.search}
+    >
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5l5 5" />
+      </svg>
+    </button>
+    <div
+      id="site-search"
+      popover
+      bind:this={search}
+      ontoggle={(e) => {
+        if (e.newState === 'open') search.querySelector('input')?.focus();
+      }}
+    >
+      <SearchField id="site-search-field" />
+    </div>
+    <ul id="primary-links">
       {#each links as link (link.href)}
-        <li class:tab={link.tab}>
-          <a
-            href={localPath(link.href, lang)}
-            aria-current={path.startsWith(link.href) ? 'page' : undefined}
-          >
+        <li class="main">
+          <a href={localPath(link.href, lang)} aria-current={current(link.href, link.sections)}>
             {link.label}
           </a>
         </li>
@@ -99,49 +110,56 @@
     border-radius: 50%;
     background: radial-gradient(circle at 35% 30%, #ffc4a6, var(--color-accent) 50%, #a8380f);
   }
-  ul {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 1.4rem;
+  #site-search {
+    display: block;
     position: static;
+    flex: 0 1 21rem;
     width: auto;
     height: auto;
     overflow: visible;
-    margin: 0 0 0 auto;
+    margin: 0;
     padding: 0;
     border: 0;
     background: none;
     color: inherit;
+  }
+  ul {
+    display: flex;
+    gap: 0 1.6rem;
+    margin: 0 0 0 auto;
+    padding: 0;
     list-style: none;
   }
   ul a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    border-bottom: 3px solid transparent;
+    border-bottom: 3px solid var(--color-line);
     padding-top: 3px;
     color: var(--color-ink);
-    font-weight: 550;
+    font-size: 1.05rem;
+    font-weight: 600;
     text-decoration: none;
   }
   ul a:hover {
-    border-bottom-color: var(--color-line);
+    border-bottom-color: var(--color-control);
   }
-  ul a[aria-current='page'] {
+  .main a[aria-current] {
     border-bottom-color: var(--color-accent);
-    font-weight: 700;
+    font-weight: 750;
   }
   .langs {
-    display: flex;
-    gap: 0.6rem;
     margin-left: 0.4rem;
     padding-left: 1.2rem;
     border-left: 1px solid var(--color-line);
   }
   .langs span {
-    display: contents;
+    display: flex;
+    gap: 0.6rem;
   }
   .langs a {
+    justify-content: center;
+    min-width: 24px;
     font-size: 0.9rem;
     color: var(--color-ink-soft);
   }
@@ -150,77 +168,74 @@
     font-weight: 750;
     border-bottom-color: var(--color-ink);
   }
-  .nav-toggle {
+  .search-toggle {
     display: none;
   }
   @media (max-width: 760px) {
     nav {
       min-height: 3.5rem;
-      column-gap: 1rem;
+      column-gap: 0.5rem;
     }
     .brand {
       font-size: clamp(1.25rem, 6.2vw, 1.5rem);
       min-height: 44px;
     }
-    .nav-toggle {
-      display: inline-flex;
-      align-items: center;
-      margin-left: auto;
-      min-height: 44px;
-      padding: 0 0.9rem;
-      border-radius: var(--radius-control);
-      border: 1.5px solid var(--color-control);
-      background: transparent;
-      color: var(--color-ink);
-      font: 650 0.95rem var(--font-sans);
-      cursor: pointer;
-    }
-    ul {
-      flex-direction: column;
-      width: 100%;
-      margin: 0;
-    }
-    .tab {
+    /* The tab bar has the main pages. */
+    .main {
       display: none;
     }
-    ul a {
-      width: 100%;
-      border-bottom: 1px solid var(--color-line);
-      font-size: 1.1rem;
-    }
-    ul a[aria-current='page'] {
-      border-bottom: 1px solid var(--color-line);
-    }
-    ul a[aria-current='page']::after {
-      content: '';
-      width: 0.6rem;
-      height: 0.6rem;
-      margin-left: 0.6rem;
-      border-radius: 50%;
-      background: var(--color-accent);
+    ul {
+      margin: 0;
     }
     .langs {
-      margin: 0.5rem 0 0;
+      margin: 0;
       padding: 0;
       border: 0;
-      gap: 1.2rem;
+    }
+    .langs span {
+      gap: 0.1rem;
     }
     .langs a {
-      width: auto;
-      border-bottom: 3px solid transparent;
+      min-width: 36px;
+      font-size: 0.95rem;
+    }
+    #site-search {
+      order: 1;
+      flex: 1 0 100%;
+      margin-bottom: 0.6rem;
     }
   }
   @supports selector(:popover-open) {
     @media (max-width: 760px) {
-      ul {
+      .search-toggle {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        margin-left: auto;
+        border: 1.5px solid var(--color-control);
+        border-radius: var(--radius-control);
+        background: var(--color-card);
+        color: var(--color-ink);
+        cursor: pointer;
+      }
+      .search-toggle svg {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2.2;
+        stroke-linecap: round;
+      }
+      #site-search {
         position: absolute;
         inset: 3.5rem 0 auto;
-        padding: 0 max(1rem, 4vw, env(safe-area-inset-right)) 0.75rem
+        margin: 0;
+        padding: 0.4rem max(1rem, 4vw, env(safe-area-inset-right)) 0.9rem
           max(1rem, 4vw, env(safe-area-inset-left));
-        border-block: 1px solid var(--color-line);
+        border-bottom: 1px solid var(--color-line);
         background: var(--color-paper);
+        box-shadow: var(--shadow-card);
       }
-      ul:not(:popover-open) {
+      #site-search:not(:popover-open) {
         display: none;
       }
     }

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { loadInventory } from '$lib/inventory';
   import { jsonLdScript } from '$lib/jsonld';
   import { SITE_NAME, PUBLISHER } from '$lib/seo';
   import { page } from '$app/state';
@@ -9,6 +11,11 @@
   import { localPath } from '$lib/i18n/links';
   let { data } = $props();
   const m = $derived(t(page.data.lang));
+  let counted = $state(false);
+  onMount(() => {
+    const inv = loadInventory();
+    counted = Object.keys(inv.sets).length + Object.keys(inv.corrections).length > 0;
+  });
   const origin = $derived(page.data.origin as string | undefined);
   const websiteJsonLd = $derived({
     '@context': 'https://schema.org',
@@ -36,8 +43,18 @@
 <section class="home-hero">
   <div class="pitch">
     <h1>{m.home.title}</h1>
-    <p class="lead">{m.home.lead}</p>
-    <form action="/lookup" method="get" role="search" class="lookup">
+    <p class="lead">{m.home.lead(data.courseCount)}</p>
+    <a class="boxes" href={localPath('/build', page.data.lang)}>
+      {#if data.starters.length}
+        <span class="box-pictures">
+          {#each data.starters as s (s.id)}<SetPicture {...s} />{/each}
+        </span>
+      {/if}
+      <span class="pill primary">{counted ? m.home.continue : m.home.choose}</span>
+    </a>
+  </div>
+  <div class="known-code">
+    <form action="/lookup" method="get" class="lookup">
       <input type="hidden" name="lang" value={page.data.lang} />
       <label for="code">{m.home.codeLabel}</label>
       <div class="field">
@@ -50,7 +67,7 @@
           autocomplete="off"
           spellcheck="false"
         />
-        <button type="submit" class="pill primary">{m.home.show}</button>
+        <button type="submit" class="pill">{m.home.show}</button>
       </div>
     </form>
     {#if data.courseCount}
@@ -71,16 +88,6 @@
       </figcaption>
     </figure>
   {/if}
-  <a class="boxes" href={localPath('/build', page.data.lang)}>
-    {#if data.starters.length}
-      <span class="box-pictures">
-        {#each data.starters as s (s.id)}<SetPicture {...s} />{/each}
-      </span>
-    {/if}
-    <span class="what">{m.home.path1Title}</span>
-    <span class="why">{m.home.path1Text}</span>
-    <span class="pill">{m.nav.build}</span>
-  </a>
 </section>
 
 {#if data.good.length}
@@ -90,7 +97,7 @@
     <ul>
       {#each data.good as c (c.code)}
         <li>
-          <a href={localPath(`/course/${c.code}`, page.data.lang)}>
+          <a class="link-card" href={localPath(`/course/${c.code}`, page.data.lang)}>
             <img
               src={cardPicture(c.code)}
               alt=""
@@ -99,7 +106,7 @@
               loading="lazy"
               decoding="async"
             />
-            <span class="what">{c.title}</span>
+            <span class="what link-name">{c.title}</span>
             <span class="why">
               {m.common.pieces(c.pieces)}{c.plates ? ` · ${m.common.plates(c.plates)}` : ''}
             </span>
@@ -115,16 +122,24 @@
   <ol>
     <li>
       <a
+        class="link-card"
         href={localPath(data.scene ? `/course/${data.scene.code}#build` : '/build', page.data.lang)}
       >
-        <span class="what">{m.home.path2Title}</span>
+        <span class="what link-name">{m.home.path2Title}</span>
         <span class="why">{m.home.path2Text}</span>
         <span class="where">{data.scene?.title || m.nav.courses}</span>
       </a>
     </li>
     <li>
-      <a href={localPath('/pieces', page.data.lang)}>
-        <span class="what">{m.home.path4Title}</span>
+      <a class="link-card" href={localPath('/build#next', page.data.lang)}>
+        <span class="what link-name">{m.home.path3Title}</span>
+        <span class="why">{m.home.path3Text}</span>
+        <span class="where">{m.build.nextBox}</span>
+      </a>
+    </li>
+    <li>
+      <a class="link-card" href={localPath('/pieces', page.data.lang)}>
+        <span class="what link-name">{m.home.path4Title}</span>
         <span class="why">{m.home.path4Text}</span>
         <span class="where">{m.nav.pieces}</span>
       </a>
@@ -154,8 +169,8 @@
     line-height: 1.5;
     max-width: 34rem;
   }
-  .lookup {
-    margin-top: 2rem;
+  .lookup,
+  .boxes {
     max-width: 32rem;
   }
   .lookup label {
@@ -204,9 +219,6 @@
     margin: 1.25rem 0 0;
     font-size: 1rem;
   }
-  .count a {
-    color: var(--color-ink);
-  }
   .stage {
     grid-column: 2;
     grid-row: 1 / span 2;
@@ -226,7 +238,6 @@
     color: var(--color-ink-soft);
   }
   figcaption a {
-    color: var(--color-ink);
     font-weight: 700;
   }
   figcaption .note {
@@ -234,8 +245,8 @@
   }
   .boxes {
     display: grid;
-    justify-items: start;
-    gap: 0.5rem;
+    gap: 0.9rem;
+    margin-top: 1.5rem;
     padding: 1.1rem 1.2rem 1.25rem;
     border-radius: var(--radius-card);
     background: var(--color-card);
@@ -249,13 +260,13 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.6rem;
     width: 100%;
-    margin-bottom: 0.3rem;
   }
   .boxes .pill {
-    margin-top: 0.3rem;
+    min-height: 52px;
+    font-size: 1.1rem;
   }
   .boxes:hover .pill {
-    background: #e3eff0;
+    background: #f06f3f;
   }
   .good {
     margin-top: clamp(2.5rem, 5vw, 4rem);
@@ -284,8 +295,6 @@
     border-radius: var(--radius-card);
     background: var(--color-card);
     box-shadow: var(--shadow-card);
-    color: var(--color-ink);
-    text-decoration: none;
   }
   .good img {
     display: block;
@@ -299,11 +308,6 @@
   .good .what {
     font-size: 1.15rem;
     overflow-wrap: anywhere;
-  }
-  .good a:hover .what,
-  .boxes:hover .what {
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
   }
   .toc {
     margin-top: clamp(3rem, 6vw, 5rem);
@@ -327,12 +331,6 @@
     align-items: baseline;
     padding: 1.1rem 0;
     border-bottom: 1px solid var(--color-line);
-    color: var(--color-ink);
-    text-decoration: none;
-  }
-  ol a:hover .what {
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
   }
   .what {
     font: 750 1.35rem var(--font-display);
@@ -363,7 +361,7 @@
       font-size: 1.05rem;
       line-height: 1.45;
     }
-    .lookup {
+    .boxes {
       margin-top: 1rem;
     }
     .count {

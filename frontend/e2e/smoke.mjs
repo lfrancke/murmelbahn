@@ -271,9 +271,13 @@ console.log('German');
     const lang = await page.evaluate(() => document.documentElement.lang);
     check('home de: html lang is de', lang === 'de', lang);
     const h1 = await text(page, 'h1');
-    check('home de: German headline', /GraviTrax-Bahn nachschlagen/.test(h1), h1);
+    check('home de: German headline', /Was kannst du mit deinem GraviTrax bauen/.test(h1), h1);
     const nav = await text(page, 'header nav');
-    check('home de: German navigation', /Was kann ich bauen\?/.test(nav), nav.slice(0, 120));
+    check(
+      'home de: German navigation',
+      /Bauen.*Bahnen.*Kästen & Teile/.test(nav),
+      nav.slice(0, 120)
+    );
   });
   await bothWidths(
     'course de',
@@ -503,7 +507,7 @@ await bothWidths(
   }
 );
 
-// The generate page and its parameters, for the shared link check below.
+// A generated course and its parameters, for the shared link check below.
 let generatePage, generateParams;
 
 console.log('generate');
@@ -517,7 +521,7 @@ console.log('generate');
       size: 'medium'
     })
   ).toString('base64url');
-  const file = await render(`/generate?p=${params}`, 'generate');
+  const file = await render(`/build?p=${params}`, 'generate');
   generatePage = file;
   generateParams = params;
   await bothWidths(
@@ -621,6 +625,69 @@ console.log('Pieces');
     const names = await page.$$eval('.piece .name', (els) => els.map((e) => e.textContent.trim()));
     check('pieces: search finds a part by its name', names.join() === 'Spiral', names.join());
   });
+}
+
+console.log('search');
+{
+  await bothWidths('search', await render('/search?q=vulkan', 'search'), {}, async (page) => {
+    const found = await page.$$eval('main section a.link-card', (els) =>
+      els.map((e) => e.getAttribute('href'))
+    );
+    check(
+      'search: a German name finds piece and set',
+      found.some((h) => h.startsWith('/pieces/')) && found.some((h) => h.startsWith('/sets/')),
+      found.join()
+    );
+  });
+  const answer = await (await respond('/search?q=volcano')).text();
+  check('search: English names', answer.includes('/sets/action_volcano'));
+  check('search: results are not indexed', answer.match(/content="noindex"/g)?.length === 1);
+  const none = await (await respond('/search?q=qqqqzz')).text();
+  check(
+    'search: nothing found leads to the lists',
+    /class="pill[^"]*" href="\/courses"/.test(none)
+  );
+  const odd = await (await respond('/search?q=%3Cscript%3Ealert(1)')).text();
+  check('search: shows the words as text', !odd.includes('<script>alert(1)'));
+  const long = await respond(`/search?q=${'a'.repeat(5000)}`);
+  check('search: a very long text is no error', long.status === 200, String(long.status));
+}
+
+console.log('links look like links');
+for (const route of [
+  '/',
+  '/build',
+  '/courses',
+  '/sets',
+  '/sets/starter',
+  '/sets/compare?s=starter&s=starter_xxl',
+  '/pieces',
+  '/pieces/scoop',
+  '/stats',
+  '/about',
+  '/search?q=curve',
+  '/course/TESTFINISH'
+]) {
+  const { page } = await open(await render(route, 'links'), {
+    inventory: true,
+    width: 390,
+    height: 844
+  });
+  // Underlined, or shaped as a button, in the text the link shows.
+  const plain = await page.$$eval('main a, footer a, header ul a', (els) => {
+    const line = (e) => {
+      const s = getComputedStyle(e);
+      // A line on an element without a box of its own is not drawn.
+      if (s.display === 'contents') return false;
+      return s.textDecorationLine.includes('underline') || parseFloat(s.borderBottomWidth) > 0;
+    };
+    return els
+      .filter((a) => a.textContent.trim() && a.getClientRects().length)
+      .filter((a) => !line(a) && ![...a.querySelectorAll('*')].some(line))
+      .map((a) => a.textContent.trim().slice(0, 30));
+  });
+  check(`links: ${route}`, plain.length === 0, plain.slice(0, 5).join(' | '));
+  await page.close();
 }
 
 console.log('comparing sets');
@@ -734,13 +801,15 @@ console.log('phone');
   const { page, errors } = await open(courses, phone);
   const first = await page.$eval('.card', (e) => e.getBoundingClientRect().top);
   check('phone: first course near the top', first < 320, `${first}px`);
-  await page.click('.nav-toggle');
-  check('phone: menu opens', await shown(page, '#primary-links a[href="/sets"]'));
-  await page.keyboard.press('Escape');
+  await page.click('.search-toggle');
+  await wait(100);
   check(
-    'phone: Escape closes the menu',
-    await page.$eval('#primary-links', (e) => !e.matches(':popover-open'))
+    'phone: the search opens with the focus in its field',
+    (await shown(page, '#site-search-field')) &&
+      (await page.evaluate(() => document.activeElement?.id)) === 'site-search-field'
   );
+  await page.keyboard.press('Escape');
+  check('phone: Escape closes the search', !(await shown(page, '#site-search-field')));
 
   await page.click('.pick');
   await wait(500);
@@ -796,7 +865,7 @@ console.log('phone');
   const build = await open(await render('/build', 'phone-build'), { ...phone, inventory: true });
   const top = await build.page.$eval('.big-number', (e) => e.getBoundingClientRect().top);
   check('phone: what can be built is near the top', top < 320, `${top}px`);
-  await build.page.click('.folded button');
+  await build.page.click('.change');
   check('phone: the way to the courses stays in reach', await shown(build.page, '.done button'));
   await build.page.click('.done button');
   await wait(200);
@@ -903,7 +972,13 @@ console.log('languages, on the running server');
     ['file under the prefix', '/de/sitemap.xml', german, '404'],
     ['page data', '/sets/__data.json', german, '200'],
     ['lookup on a German page', '/lookup?code=abc-123&lang=de', english, '303 /de/course/ABC123'],
-    ['switch', '/lang?set=en&to=%2Fsets', german, '303 /sets']
+    ['switch', '/lang?set=en&to=%2Fsets', german, '303 /sets'],
+    ['old generator page', '/generate', english, '301 /build#new'],
+    ['old generator page, German', '/de/generate', english, '301 /de/build#new'],
+    ['kept generated course', '/generate?p=abc&s=2', english, '301 /build?p=abc&s=2'],
+    ['kept generated course, German', '/generate?p=abc&s=2', german, '302 /de/generate?p=abc&s=2'],
+    ['code in the search', '/search?q=testfinish', english, '303 /course/TESTFINISH'],
+    ['code in the German search', '/de/search?q=TESTFINISH', english, '303 /de/course/TESTFINISH']
   ]) {
     const got = await goesTo(path, headers);
     check(`${name}: ${path}`, got === expected, got);
@@ -938,11 +1013,11 @@ console.log('languages, on the running server');
   await settle();
   check('browser: German home', at() === '/de', at());
   await page.evaluate(() => (window.stayed = true));
-  await page.click('#primary-links a[href="/de/pieces"]');
+  await page.click('#primary-links a[href="/de/build"]');
   await settle();
   check(
     'browser: a link stays German without a reload',
-    at() === '/de/pieces' && (await page.evaluate(() => window.stayed === true)),
+    at() === '/de/build' && (await page.evaluate(() => window.stayed === true)),
     `${at()} ${await h1()}`
   );
   await page.goto(`${origin}/de/courses?max=100`, { waitUntil: 'load' });
@@ -1004,6 +1079,114 @@ console.log('languages, on the running server');
     JSON.stringify(without)
   );
 
+  // The ways visitors take, from the first page to what they came for.
+  for (const width of [1440, 390, 320]) {
+    const context = await browser.createBrowserContext();
+    const p = await context.newPage();
+    p.on('pageerror', (err) => errors.push(err.message));
+    await p.setViewport({ width, height: width > 600 ? 900 : 844 });
+    const where = () => new URL(p.url()).pathname + new URL(p.url()).hash;
+    const top = (selector) => p.$eval(selector, (e) => e.getBoundingClientRect().top);
+    const scrolled = () => p.evaluate(() => window.scrollY);
+    await p.goto(`${origin}/`, { waitUntil: 'load' });
+    await settle();
+    await p.click('a.boxes');
+    await settle();
+    const plus = '.set-list li:first-child .stepper button:last-child';
+    await p.click(plus);
+    const [y, row] = [await scrolled(), await top(plus)];
+    await p.keyboard.press('Enter');
+    await new Promise((done) => setTimeout(done, 300));
+    check(
+      `first visit @${width}: counting moves nothing and keeps the focus`,
+      (await scrolled()) === y &&
+        (await top(plus)) === row &&
+        (await p.$eval(plus, (e) => document.activeElement === e))
+    );
+    const counts = await p.evaluate(() => localStorage.getItem('murmelbahn.inventory'));
+    check(
+      `first visit @${width}: the first box is the Starter-Set`,
+      JSON.parse(counts).sets.starter === 2,
+      counts
+    );
+    await p.click('.done button');
+    await settle();
+    check(
+      `first visit @${width}: leads to what can be built`,
+      (await top('.big-number')) < 500 && (await p.$('.editor')) === null,
+      String(await top('.big-number'))
+    );
+    await p.reload({ waitUntil: 'load' });
+    await settle();
+    check(`next visit @${width}: the boxes are folded`, (await p.$('.editor')) === null);
+    await p.click('.change');
+    check(`next visit @${width}: and open again`, (await p.$('.editor')) !== null);
+
+    await p.goto(`${origin}/`, { waitUntil: 'load' });
+    await settle();
+    await p.click('.toc a[href="/build#next"]');
+    await settle();
+    check(
+      `next box @${width}: opens the list`,
+      where() === '/build#next' &&
+        (await p.$('.views button:last-child[aria-pressed=true]')) !== null,
+      where()
+    );
+    await p.click('.top .pill');
+    await settle();
+    await p.click('.go');
+    await new Promise((done) => setTimeout(done, 2000));
+    const made = await top('.made').catch(() => null);
+    check(
+      `new course @${width}: is made on the same page`,
+      where() === '/build' && made !== null && made < 200 && (await p.$('.made canvas')) !== null,
+      `${where()} ${made}`
+    );
+    await p.goto(`${origin}/build?p=${generateParams}`, { waitUntil: 'load' });
+    await new Promise((done) => setTimeout(done, 2500));
+    check(
+      `kept course @${width}: stands on top`,
+      (await top('.made')) < (await top('.boxes')) && (await text(p, 'h1')) === 'Generated course',
+      await text(p, 'h1')
+    );
+
+    await p.goto(`${origin}/about`, { waitUntil: 'load' });
+    await settle();
+    if (width < 761) await p.click('.search-toggle');
+    await p.type('#site-search-field', 'testfinish');
+    await p.keyboard.press('Enter');
+    await new Promise((done) => setTimeout(done, 1500));
+    check(`code @${width}: the search opens the course`, where() === '/course/TESTFINISH', where());
+    await p.goto(`${origin}/sets#set-action_volcano`, { waitUntil: 'load' });
+    await settle();
+    check(
+      `set in the list @${width}: leads to its page`,
+      where() === '/sets/action_volcano',
+      where()
+    );
+    check(`journeys @${width}: no horizontal scroll`, (await overflow(p)) <= 0);
+    await context.close();
+  }
+  {
+    const context = await browser.createBrowserContext();
+    const p = await context.newPage();
+    await p.setJavaScriptEnabled(false);
+    await p.setViewport({ width: 390, height: 844 });
+    await p.goto(`${origin}/`, { waitUntil: 'load' });
+    await p.click('.search-toggle');
+    await p.type('#site-search-field', 'vulkan');
+    await p.keyboard.press('Enter');
+    await settle();
+    check(
+      'without JavaScript: the search answers',
+      (await p.$$('main a[href="/sets/action_volcano"]')).length === 1,
+      p.url()
+    );
+    await p.goto(`${origin}/build`, { waitUntil: 'load' });
+    check('without JavaScript: Build says what helps', (await text(p, 'noscript')).length > 20);
+    await context.close();
+  }
+
   // One device shares its boxes, another with a German browser takes them.
   const device = async (language, inventory) => {
     const context = await browser.createBrowserContext();
@@ -1027,6 +1210,8 @@ console.log('languages, on the running server');
   const pc = await device('en-GB', JSON.stringify(mine));
   await pc.p.goto(`${origin}/build`, { waitUntil: 'load' });
   await settle();
+  await press(pc.p, '.change');
+  await press(pc.p, '.extras > summary');
   await press(pc.p, '.share > button');
   const link = `${origin}/build#boxes=1;ext_tunnel,starter_xxl*2;Curve-3`;
   check('share: a QR code is drawn', (await pc.p.$('.qr svg path')) !== null);
@@ -1068,7 +1253,8 @@ console.log('languages, on the running server');
     JSON.stringify(await stored(tablet.p))
   );
   // Lost pieces: straight in, and by counting down past zero.
-  await tablet.p.evaluate(() => (document.querySelector('.corrections').open = true));
+  await press(tablet.p, '.change');
+  await press(tablet.p, '.extras > summary');
   const change = () => text(tablet.p, '.correction .change');
   const saved = async () => (await stored(tablet.p)).corrections;
   await tablet.p.select('.add-part select', 'Cross');

@@ -13,7 +13,13 @@
 
   const pageSeo = $derived(
     page.data.seo as
-      | { title?: string; description?: string; image?: string; imageSize?: [number, number] }
+      | {
+          title?: string;
+          description?: string;
+          image?: string;
+          imageSize?: [number, number];
+          noindex?: boolean;
+        }
       | undefined
   );
   const origin = $derived((page.data.origin as string | undefined) ?? '');
@@ -66,6 +72,8 @@
   <!-- Generous robots directives, the hub is intentionally public. -->
   <meta
     name="robots"
-    content={failed ? 'noindex' : 'index, follow, max-image-preview:large, max-snippet:-1'}
+    content={failed || pageSeo?.noindex
+      ? 'noindex'
+      : 'index, follow, max-image-preview:large, max-snippet:-1'}
   />
 </svelte:head>

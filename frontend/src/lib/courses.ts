@@ -1,5 +1,6 @@
 import { t } from '$lib/i18n/messages';
 import type { Lang } from '$lib/i18n/lang';
+import { fold, rank } from '$lib/fold';
 import { checkCourse, type IndexedCourse, type Parts } from '$lib/inventory';
 import { goodFirst, pieceSlug } from '$lib/pieces';
 import { pieceLabel } from '$lib/scene/names';
@@ -130,17 +131,25 @@ function usesPieces(c: IndexedCourse, wanted: string[]): boolean {
   return wanted.every((slug) => used.has(slug));
 }
 
+const names = new WeakMap<IndexedCourse, string[]>();
+/** What a search finds a course by. */
+function namesOf(c: IndexedCourse): string[] {
+  let own = names.get(c);
+  if (!own) names.set(c, (own = [fold(c.title), fold(c.code)]));
+  return own;
+}
+
 /**
  * Courses matching a filter, sorted; paging is left to the caller. What needs
  * the visitor's boxes or favourites is left to `filterInBrowser`.
  */
 export function filterCourses(courses: IndexedCourse[], f: CourseFilter): IndexedCourse[] {
-  const q = f.q.trim().toLowerCase();
+  const q = fold(f.q);
   const matches = (wanted: 'any' | 'yes' | 'no', has: boolean | undefined) =>
     wanted === 'any' || (wanted === 'yes') === !!has;
   const out = courses.filter(
     (c) =>
-      (!q || c.title.toLowerCase().includes(q) || c.code.toLowerCase().includes(q)) &&
+      (!q || rank(namesOf(c), q) !== null) &&
       (f.min === null || c.pieces >= f.min) &&
       (f.max === null || c.pieces <= f.max) &&
       (f.plates === null || (c.plates ?? 0) <= f.plates) &&

@@ -37,6 +37,17 @@ export function groupSets<T extends { id: string; name: string }>(
   })).filter((g) => g.sets.length > 0);
 }
 
+const LINES = ['classic', 'pro', 'power', 'go', 'game', 'advent'];
+
+/** Starter sets with the two plain ones first, then by product line. The order within one stays. */
+export function startersFirst<T extends { id: string }>(sets: T[]): T[] {
+  const place = (id: string) => {
+    const plain = ['starter', 'starter_xxl'].indexOf(id);
+    return plain >= 0 ? plain : 2 + LINES.indexOf(setLine(id));
+  };
+  return [...sets].sort((a, b) => place(a.id) - place(b.id));
+}
+
 const INFO = new Map<string, PieceInfo>();
 for (const info of PIECES) for (const part of info.parts) INFO.set(part, info);
 
