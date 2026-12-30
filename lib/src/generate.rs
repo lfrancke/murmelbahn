@@ -15,6 +15,7 @@ pub mod catalogue;
 pub mod demo;
 pub mod flow;
 mod search;
+pub mod swap;
 pub mod verdict;
 
 pub use search::{Settings, generate, generate_with};

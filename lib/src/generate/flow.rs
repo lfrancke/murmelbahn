@@ -8,8 +8,11 @@ use std::collections::{HashMap, HashSet};
 
 use crate::app::course::Course;
 use crate::app::layer::TileKind;
-use crate::app::placement::SIDE_OFFSETS;
-use crate::app::scene::{CELL_RADIUS, EXIT_DISTANCE, SMALL_STACKER_HEIGHT, Scene, SceneRailEnd};
+use crate::app::placement::{PlacedTile as ScenePiece, SIDE_OFFSETS};
+use crate::app::scene::{
+    CELL_RADIUS, EXIT_DISTANCE, SMALL_STACKER_HEIGHT, Scene, SceneRail, SceneRailEnd, SceneRope,
+    SceneSpan, ropes, spans,
+};
 use crate::generate::catalogue::{Catalogue, Hold, Port, Throw, TileSpec, Transition};
 
 pub type Cell = (i32, i32);
@@ -227,9 +230,26 @@ impl Board {
     }
 
     pub fn from_scene(scene: &Scene) -> Board {
+        Board::joined(&scene.tiles, &scene.rails, &scene.spans, &scene.ropes)
+    }
+
+    /// The board of loose pieces, with bridges and ropes where they come down.
+    pub(crate) fn from_pieces<'a>(
+        tiles: &[ScenePiece],
+        rails: impl IntoIterator<Item = &'a SceneRail>,
+        cat: &Catalogue,
+    ) -> Board {
+        Board::joined(tiles, rails, &spans(tiles, cat), &ropes(tiles, cat))
+    }
+
+    fn joined<'a>(
+        tiles: &[ScenePiece],
+        rails: impl IntoIterator<Item = &'a SceneRail>,
+        spans: &[SceneSpan],
+        ropes: &[SceneRope],
+    ) -> Board {
         let mut board = Board {
-            tiles: scene
-                .tiles
+            tiles: tiles
                 .iter()
                 .map(|t| PlacedTile {
                     cell: (t.cell[0], t.cell[1]),
@@ -242,17 +262,17 @@ impl Board {
         };
         let key = |e: &SceneRailEnd| ((e.cell[0], e.cell[1]), e.side.rem_euclid(6) as u8);
         let height = |e: &SceneRailEnd| e.point.map(|p| p[1]);
-        for rail in &scene.rails {
+        for rail in rails {
             let [a, b] = &rail.ends;
             board.add_rail(key(a), height(a), key(b), height(b));
         }
         // An unfolded bridge joins its tile to the piece it comes down on
         // like a straight rail.
-        for span in &scene.spans {
+        for span in spans {
             let [a, b] = &span.ends;
             board.add_rail(key(a), height(a), key(b), height(b));
         }
-        board.ropes = scene.ropes.iter().map(|r| (r.start, r.end)).collect();
+        board.ropes = ropes.iter().map(|r| (r.start, r.end)).collect();
         board
     }
 
