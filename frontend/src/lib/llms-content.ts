@@ -17,6 +17,7 @@ Addresses are in English. The German version of a page is at the same address un
 - [Pieces](${origin}/pieces): every piece, with a page per piece: what it does, the sets it comes in and the courses that use it.
 - [Sets](${origin}/sets): every set and its pieces, with a page per set: article numbers, all pieces and the courses it can build.
 - ${origin}/course/CODE : a course by its app code, in 3D with its parts list. ${origin}/course/CODE/print has building instructions to print.
+- [All sets and pieces](${origin}/sets/table): one table with how many of each piece every set has.
 - [Compare sets](${origin}/sets/compare): the pieces of two to four sets side by side.
 - Search: ${origin}/search?q=WORDS finds courses, pieces and sets by name, English or German, and sets by article number.
 - [Statistics](${origin}/stats)

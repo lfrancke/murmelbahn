@@ -668,6 +668,7 @@ for (const route of [
   '/sets',
   '/sets/starter',
   '/sets/compare?s=starter&s=starter_xxl',
+  '/sets/table',
   '/pieces',
   '/pieces/scoop',
   '/stats',
@@ -722,6 +723,79 @@ console.log('comparing sets');
   });
 }
 
+console.log('all sets and pieces');
+{
+  const html = await (await respond('/sets/table')).text();
+  check('table: the page stays small', html.length < 450_000, `${html.length}`);
+  const filled = Object.values(sets).reduce(
+    (n, s) => n + Object.values(s.content).reduce((a, b) => a + b, 0),
+    0
+  );
+  const file = await render('/sets/table', 'table');
+  const { page, errors } = await open(file, { inventory: true });
+  const seen = await page.evaluate(() => ({
+    sets: document.querySelectorAll('thead tr:last-child th').length - 1,
+    total: [...document.querySelectorAll('tbody td')].reduce((n, e) => n + Number(e.innerText), 0),
+    foot: [...document.querySelectorAll('tfoot td')].reduce((n, e) => n + Number(e.innerText), 0),
+    list: document.querySelectorAll('.list').length
+  }));
+  check(
+    'table: every piece of every set',
+    seen.sets === Object.keys(sets).length && seen.total === filled && seen.foot === filled,
+    JSON.stringify({ ...seen, filled })
+  );
+  check('table: no list for phones next to it', seen.list === 0);
+  const stuck = await page.evaluate(async () => {
+    const box = document.querySelector('.scroller');
+    box.scrollTo(3000, 2000);
+    await new Promise((done) => requestAnimationFrame(done));
+    const at = (q) => document.querySelector(q).getBoundingClientRect();
+    const edge = box.getBoundingClientRect();
+    return [at('thead').top - edge.top, at('tbody tr:nth-child(2) th').left - edge.left];
+  });
+  check(
+    'table: names stay in sight',
+    stuck.every((n) => Math.abs(n) < 3),
+    stuck.join()
+  );
+
+  await page.type('.find input', 'kaskade');
+  const hit = await page.evaluate(() => {
+    const row = document.querySelector('tr.hit').getBoundingClientRect();
+    const box = document.querySelector('.scroller').getBoundingClientRect();
+    return [document.querySelectorAll('tr.hit').length, row.top > box.top && row.top < box.bottom];
+  });
+  check('table: a searched piece is marked and in sight', hit[0] === 1 && hit[1], hit.join());
+  await page.select('.filters select', 'action-pieces');
+  await page.click('.tick input');
+  check(
+    'table: the filters are in the address',
+    page.url().endsWith('?family=action-pieces&mine=1&piece=kaskade'),
+    page.url()
+  );
+  await page.select('.filters select', '');
+  const own = await page.evaluate(() => ({
+    sets: document.querySelectorAll('thead tr:last-child th').length - 2,
+    have: Number(document.querySelector('tfoot .have').innerText)
+  }));
+  const twice = 2 * Object.values(sets.starter_xxl.content).reduce((a, b) => a + b, 0);
+  check('table: own boxes count', own.sets === 1 && own.have === twice, JSON.stringify(own));
+  check('table: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await page.close();
+
+  for (const width of [390, 320]) {
+    const phone = await open(file, { width, height: 700, query: '?piece=curve' });
+    check(`table @${width}: a list, no table`, (await phone.page.$('table')) === null);
+    await phone.page.click('.list summary');
+    await phone.page.waitForSelector('.list li a');
+    const first = await phone.page.$eval('.list li', (e) => e.innerText);
+    check(`table @${width}: a piece opens to its sets`, /\d+×/.test(first), first);
+    check(`table @${width}: no horizontal scroll`, (await overflow(phone.page)) <= 0);
+    check(`table @${width}: no page errors`, phone.errors.length === 0, phone.errors.join(' | '));
+    await phone.page.close();
+  }
+}
+
 console.log('a set');
 {
   check('sets: unknown set is 404', (await respond('/sets/nonsense')).status === 404);
@@ -730,6 +804,7 @@ console.log('a set');
   check('sets: German page', german.includes('Im Kasten') && german.includes('lang="de"'));
   const map = await (await respond('/sitemap.xml')).text();
   check('sitemap: sets', map.includes('/de/sets/action_volcano<'));
+  check('sitemap: the table', map.includes('/de/sets/table<'));
 
   const cascade = await render('/sets/action_cascade', 'set');
   await bothWidths('set', cascade, {}, async (page) => {

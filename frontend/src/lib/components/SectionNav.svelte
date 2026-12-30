@@ -8,7 +8,7 @@
 </script>
 
 <nav aria-label={m.boxes}>
-  {#each [['/sets', m.sets], ['/pieces', m.pieces], ['/sets/compare', m.compare]] as [href, label] (href)}
+  {#each [['/sets', m.sets], ['/pieces', m.pieces], ['/sets/table', m.table], ['/sets/compare', m.compare]] as [href, label] (href)}
     <a href={localPath(href, page.data.lang)} aria-current={path === href ? 'page' : undefined}>
       {label}
     </a>
@@ -48,6 +48,18 @@
     }
     a {
       padding: 0 0.8rem;
+    }
+  }
+  @media (max-width: 420px) {
+    nav {
+      gap: 0;
+      width: auto;
+    }
+    a {
+      flex: 1 1 auto;
+      justify-content: center;
+      padding: 0 0.3rem;
+      font-size: 0.95rem;
     }
   }
 </style>

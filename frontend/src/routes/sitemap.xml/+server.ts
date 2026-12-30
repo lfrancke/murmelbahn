@@ -2,7 +2,17 @@ import type { RequestHandler } from './$types';
 import { fetchCourseIndex, fetchSets } from '$lib/api';
 import { sitemap } from '$lib/sitemap';
 
-const PATHS = ['/', '/build', '/courses', '/pieces', '/sets', '/sets/compare', '/stats', '/about'];
+const PATHS = [
+  '/',
+  '/build',
+  '/courses',
+  '/pieces',
+  '/sets',
+  '/sets/table',
+  '/sets/compare',
+  '/stats',
+  '/about'
+];
 
 export const GET: RequestHandler = async ({ url, fetch }) => {
   // Both live in the backend's memory, so this costs no database query.
