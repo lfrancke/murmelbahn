@@ -135,3 +135,8 @@ export function englishName(set: SetInfo): string {
 export function localName(set: SetInfo, lang: 'en' | 'de'): string {
   return set.names.find((n) => n.language_code === lang)?.name ?? englishName(set);
 }
+
+/** What to know about the contents of a set, or null when there is nothing to say. */
+export function localNote(set: SetInfo, lang: 'en' | 'de'): string | null {
+  return set.notes?.find((n) => n.language_code === lang)?.text ?? null;
+}

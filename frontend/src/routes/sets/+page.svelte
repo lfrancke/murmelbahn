@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { itemList, jsonLdScript } from '$lib/jsonld';
   import { onMount } from 'svelte';
   import SetPicture from '$lib/components/SetPicture.svelte';
   import { piecePath } from '$lib/pieces';
@@ -20,7 +21,19 @@
       target.scrollIntoView({ block: 'start' });
     }
   });
+
+  const jsonLd = $derived(
+    itemList(
+      page.data.origin,
+      page.data.lang,
+      data.seo.title,
+      groups.flatMap((g) => g.sets.map((s): [string, string] => [s.name, `/sets/${s.id}`]))
+    )
+  );
 </script>
+
+<!-- eslint-disable-next-line svelte/no-at-html-tags -- jsonLdScript sanitizes its input -->
+<svelte:head>{@html jsonLdScript(jsonLd)}</svelte:head>
 
 <header>
   <h1 class="page-title">{m.sets.title}</h1>

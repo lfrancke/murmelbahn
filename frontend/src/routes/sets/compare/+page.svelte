@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { breadcrumbs, jsonLdScript } from '$lib/jsonld';
   import SetPicture from '$lib/components/SetPicture.svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -26,7 +27,17 @@
       noScroll: true
     });
   }
+
+  const jsonLd = $derived(
+    breadcrumbs(page.data.origin, lang, [
+      [m.sets.title, '/sets'],
+      [m.sets.compare, '/sets/compare']
+    ])
+  );
 </script>
+
+<!-- eslint-disable-next-line svelte/no-at-html-tags -- jsonLdScript sanitizes its input -->
+<svelte:head>{@html jsonLdScript(jsonLd)}</svelte:head>
 
 <header>
   <a class="back" href={localPath('/sets', lang)}>← {m.sets.title}</a>
@@ -73,6 +84,10 @@
     </label>
   {/if}
 </div>
+
+{#each data.compared.filter((s) => s.note) as s (s.id)}
+  <p class="note"><strong>{s.name}:</strong> {s.note}</p>
+{/each}
 
 {#if data.compared.length > 0}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users have to be able to scroll it) -->
@@ -167,6 +182,10 @@
   .only input {
     width: 1.25rem;
     height: 1.25rem;
+  }
+  .note {
+    max-width: 44rem;
+    margin: 0.5rem 0;
   }
   .scroller {
     margin-top: 0.75rem;

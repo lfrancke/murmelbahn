@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import PiecePicture from '$lib/components/PiecePicture.svelte';
+  import SetPicture from '$lib/components/SetPicture.svelte';
   import { encodeParams } from '$lib/generator';
   import { localPath } from '$lib/i18n/links';
   import { t } from '$lib/i18n/messages';
@@ -13,7 +14,8 @@
     type Inventory,
     type Parts
   } from '$lib/inventory';
-  import { jsonLdScript } from '$lib/jsonld';
+  import { breadcrumbs, jsonLdScript, webPage } from '$lib/jsonld';
+  import { cardPicture } from '$lib/pictures';
   import { piecePath } from '$lib/pieces';
   import { localPieceName, pieceLabel } from '$lib/scene/names';
   import { arrival, bestCourses, manualUrl, ownGains, withCount } from '$lib/set-page';
@@ -96,15 +98,18 @@
     return localPath(`/generate?p=${p}`, lang);
   });
 
-  const link = (path: string) => `${page.data.origin ?? ''}${localPath(path, lang)}`;
-  const jsonLd = $derived({
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: m.sets.title, item: link('/sets') },
-      { '@type': 'ListItem', position: 2, name: data.name, item: link(`/sets/${data.id}`) }
-    ]
-  });
+  const jsonLd = $derived([
+    webPage(page.data.origin, lang, `/sets/${data.id}`, data.seo.title, {
+      '@type': 'Thing',
+      name: `GraviTrax ${data.name}`,
+      ...(data.otherName ? { alternateName: `GraviTrax ${data.otherName}` } : {}),
+      ...(data.facts.articles ? { identifier: data.facts.articles } : {})
+    }),
+    breadcrumbs(page.data.origin, lang, [
+      [m.sets.title, '/sets'],
+      [data.name, `/sets/${data.id}`]
+    ])
+  ]);
 </script>
 
 <!-- eslint-disable-next-line svelte/no-at-html-tags -- jsonLdScript sanitizes its input -->
@@ -166,6 +171,9 @@
     </dl>
     {#if data.note}<p class="note">{data.note}</p>{/if}
   </div>
+  {#if data.pictures.length > 0}
+    <div class="stage"><SetPicture id={data.id} kinds={data.pictures} /></div>
+  {/if}
   <div class="own" class:owned={count > 0} class:loaded>
     <span class="own-title" id="own-title">{s.own}</span>
     <div class="stepper" role="group" aria-label={m.build.howMany(data.name)}>
@@ -251,7 +259,7 @@
           <li>
             <a href={localPath(`/course/${c.code}`, lang)}>
               <img
-                src={`/course/${c.code}/preview.jpg?size=card`}
+                src={cardPicture(c.code)}
                 alt=""
                 width="480"
                 height="300"
@@ -299,7 +307,14 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
     gap: 1.5rem clamp(1.5rem, 4vw, 4rem);
+    grid-template-rows: auto 1fr;
     align-items: start;
+  }
+  .head > :first-child {
+    grid-row: 1 / -1;
+  }
+  .stage {
+    --set-picture: 100%;
   }
   .facts {
     display: flex;
@@ -497,6 +512,13 @@
   @media (max-width: 760px) {
     .head {
       grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
+    }
+    .head > :first-child {
+      grid-row: auto;
+    }
+    .stage {
+      --set-picture: min(100%, 18rem);
     }
     .facts {
       gap: 0.75rem 1.75rem;

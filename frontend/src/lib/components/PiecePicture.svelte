@@ -1,5 +1,6 @@
 <!-- A piece by its product name. Decorative: the name is always next to it. -->
 <script lang="ts">
+  import { piecePicture } from '$lib/pictures';
   import { pieceKind } from '$lib/set-page';
   let { label }: { label: string } = $props();
   const MARBLES: Record<string, string> = {
@@ -15,14 +16,7 @@
 
 <span class="picture" aria-hidden="true">
   {#if kind}
-    <img
-      src={`/pieces/${kind}.webp`}
-      alt=""
-      width="480"
-      height="360"
-      loading="lazy"
-      decoding="async"
-    />
+    <img src={piecePicture(kind)} alt="" width="480" height="360" loading="lazy" decoding="async" />
   {:else if marble}
     <svg viewBox="0 0 48 36">
       <ellipse cx="24" cy="28" rx="8" ry="2" fill="#000" opacity=".2" />

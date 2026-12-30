@@ -5,6 +5,7 @@ import {
   fetchPlaceable,
   fetchSets,
   localName,
+  localNote,
   type PlaceablePiece,
   type SetInfo
 } from '$lib/api';
@@ -18,14 +19,14 @@ import {
   bestCourses,
   generateWith,
   otherEditions,
-  pieceKind,
   rarestFirst,
   setFacts,
   setGains,
   specialPieces,
   STARTER
 } from '$lib/set-page';
-import { setPieces } from '$lib/sets';
+import { piecePicture } from '$lib/pictures';
+import { setPictures, setPieces } from '$lib/sets';
 
 const COURSES = 6;
 
@@ -64,13 +65,14 @@ export const load: PageServerLoad = async ({ fetch, params, locals }) => {
   const gains = index ? setGains(set.id, contents, index) : null;
   const name = localName(set, lang);
   const total = pieces.reduce((n, p) => n + p.count, 0);
-  const portrait = [...special, ...pieces].map((p) => pieceKind(p.label)).find(Boolean);
+  const pictures = setPictures(sets)[set.id];
 
   return {
     id: set.id,
     name,
     otherName: otherName(set, lang),
-    note: set.notes?.find((n) => n.language_code === lang)?.text ?? null,
+    pictures,
+    note: localNote(set, lang),
     facts: setFacts(set.id),
     pieces,
     total,
@@ -101,9 +103,9 @@ export const load: PageServerLoad = async ({ fetch, params, locals }) => {
         )
       : null,
     seo: {
-      title: name,
+      title: m.pageTitle(name),
       description: m.description(name, total),
-      ...(portrait ? { image: `/pieces/${portrait}.webp`, imageSize: [480, 360] } : {})
+      ...(pictures[0] ? { image: piecePicture(pictures[0]), imageSize: [480, 360] } : {})
     }
   };
 };
