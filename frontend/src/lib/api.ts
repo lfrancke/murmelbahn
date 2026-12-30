@@ -85,8 +85,26 @@ export function fetchBom(code: string, fetcher: typeof fetch) {
   return getJson<Bom>(`/api/course/${encodeURIComponent(code)}/bom`, fetcher);
 }
 
-export function fetchCourseIndex(fetcher: typeof fetch) {
-  return getJson<CourseIndex>('/api/courses/index', fetcher);
+const INDEX_FRESH_MS = 5 * 60_000;
+let index: { value: CourseIndex; at: number } | null = null;
+let loadingIndex: Promise<CourseIndex | null> | null = null;
+
+/**
+ * The course index, kept between requests: most pages need it and reading it
+ * takes longer than everything else about them. An outdated one is still used
+ * while a new one loads. Callers share the object and must not change it.
+ */
+export async function fetchCourseIndex(fetcher: typeof fetch): Promise<CourseIndex | null> {
+  if (index && Date.now() - index.at < INDEX_FRESH_MS) return index.value;
+  loadingIndex ??= getJson<CourseIndex>('/api/courses/index', fetcher)
+    .then((value) => {
+      if (value) index = { value, at: Date.now() };
+      return value;
+    })
+    .finally(() => (loadingIndex = null));
+  if (!index) return loadingIndex;
+  loadingIndex.catch(() => {});
+  return index.value;
 }
 
 export async function fetchSets(fetcher: typeof fetch): Promise<SetList> {

@@ -72,8 +72,16 @@ export interface PieceSummary {
   pieces: number;
 }
 
-/** Every piece in the index, with how many courses use it. */
+const summaries = new WeakMap<CourseIndex, PieceSummary[]>();
+
+/** Every piece in the index, with how many courses use it. Counted once per index. */
 export function piecesInIndex(index: CourseIndex): PieceSummary[] {
+  let pieces = summaries.get(index);
+  if (!pieces) summaries.set(index, (pieces = countPieces(index)));
+  return pieces;
+}
+
+function countPieces(index: CourseIndex): PieceSummary[] {
   const by = new Map<string, PieceSummary>();
   for (const c of index.courses) {
     const seen = new Set<string>();
