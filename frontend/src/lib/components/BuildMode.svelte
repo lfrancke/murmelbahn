@@ -71,7 +71,7 @@
   // Opened from the page, so going back in the browser returns to it.
   let pushed = false;
   // Kept while the mode is open, so every step has its pictures without a network.
-  let pictures: HTMLImageElement[] = [];
+  const pictures: HTMLImageElement[] = [];
 
   function remember() {
     saveProgress(course, hash, { step, placed: [...placed], gathered: [...gathered] });
@@ -119,13 +119,13 @@
     screen = resumable ? 'step' : 'gather';
     plan = false;
     isOpen = true;
-    pictures = everything.flatMap((p) => {
-      const kind = p.kind && pieceKind(pieceLabel(p.kind));
-      if (!kind) return [];
+    for (const part of everything) {
+      const kind = part.kind && pieceKind(pieceLabel(part.kind));
+      if (!kind) continue;
       const picture = new Image();
       picture.src = smallPiecePicture(kind);
-      return [picture];
-    });
+      pictures.push(picture);
+    }
     buildMode.open = true;
     dialog.showModal();
   }
@@ -142,7 +142,7 @@
   function hide() {
     if (!isOpen) return;
     isOpen = false;
-    pictures = [];
+    pictures.length = 0;
     pushed = false;
     buildMode.open = false;
     dialog.close();
