@@ -760,7 +760,7 @@ const de: Messages = {
     marble: 'Kugel',
     pause: 'Pause',
     roll: 'Rollen',
-    pauseAria: 'Kugel anhalten',
+    pauseAria: 'Pause: Kugel anhalten',
     rollAria: 'Kugel rollen lassen',
     restart: 'Von vorn',
     restartAria: 'Von vorn: Kugel noch einmal rollen lassen',
