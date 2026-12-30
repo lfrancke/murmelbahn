@@ -299,8 +299,9 @@ pub(crate) const START_TILES: [TileKind; 4] = [
 /// lever and the elevator lift the marble, the funnel (`Spiral`) drops it
 /// through a clear layer into a catch like a drop, the volcano lets three
 /// marbles out, the transfer hands the marble on a little lower, and the
-/// screws, the tip tube and the queue take it in above groove height.
-pub(crate) const EXTRA_ACTION_TILES: [TileKind; 32] = [
+/// screws and the queue take it in above groove height. The tip tube is not
+/// here: it lets no marble out before it holds three.
+pub(crate) const EXTRA_ACTION_TILES: [TileKind; 31] = [
     TileKind::Lever,
     TileKind::Elevator,
     TileKind::Spiral,
@@ -312,7 +313,6 @@ pub(crate) const EXTRA_ACTION_TILES: [TileKind; 32] = [
     TileKind::ScrewSmall,
     TileKind::ScrewMedium,
     TileKind::ScrewLarge,
-    TileKind::TipTube,
     TileKind::Queue,
     TileKind::Flip,
     TileKind::Bridge,
@@ -1273,7 +1273,6 @@ impl Builder<'_> {
             TileKind::ScrewSmall
             | TileKind::ScrewMedium
             | TileKind::ScrewLarge
-            | TileKind::TipTube
             | TileKind::Queue
             | TileKind::MixerOffsetExits
             | TileKind::MixerSameExits

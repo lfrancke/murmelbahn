@@ -31,8 +31,8 @@ use tracing::warn;
 pub const GENERATOR_VERSION: u32 = 12;
 
 /// Versions whose links still give the same courses unless the inventory has
-/// SkyTrax pieces.
-const SAME_WITHOUT_SKYTRAX: [u32; 2] = [10, 11];
+/// SkyTrax pieces or a TipTube.
+const SAME_FOR_OTHER_STOCKS: [u32; 2] = [10, 11];
 
 /// Most suggestions one request returns.
 const SUGGESTIONS: usize = 3;
@@ -470,10 +470,10 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
     for count in stock.elements.values_mut() {
         *count = (*count).max(0);
     }
-    let has_skytrax = stock
+    let has_changed_pieces = stock
         .elements
         .iter()
-        .any(|(e, n)| *n > 0 && format!("{e:?}").starts_with("Kst"));
+        .any(|(e, n)| *n > 0 && (*e == Element::TipTube || format!("{e:?}").starts_with("Kst")));
     Ok(Prepared {
         code: code_for(&canonical_json),
         canonical_json,
@@ -487,7 +487,7 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
             .v
             .or(params.engine.map(u32::from))
             .filter(|v| *v != GENERATOR_VERSION)
-            .filter(|v| has_skytrax || !SAME_WITHOUT_SKYTRAX.contains(v)),
+            .filter(|v| has_changed_pieces || !SAME_FOR_OTHER_STOCKS.contains(v)),
     })
 }
 
@@ -860,8 +860,8 @@ mod tests {
     }
 
     #[test]
-    fn links_from_before_the_spirals_are_outdated_only_with_skytrax() {
-        for v in SAME_WITHOUT_SKYTRAX {
+    fn older_links_are_outdated_only_with_skytrax_or_a_tip_tube() {
+        for v in SAME_FOR_OTHER_STOCKS {
             let requested = |set: &str| {
                 let mut old = params(&[("starter", 1), (set, 1)], &[], 1, Size::Small);
                 old.v = Some(v);
@@ -869,7 +869,23 @@ mod tests {
             };
             assert_eq!(requested("starter_xxl"), None);
             assert_eq!(requested("ext_skytrax"), Some(v));
+            assert_eq!(requested("action_tiptube"), Some(v));
         }
+    }
+
+    #[test]
+    fn a_link_that_requires_a_tip_tube_names_it() {
+        let p = params(
+            &[("starter_xxl", 1), ("action_tiptube", 1)],
+            &["TipTube"],
+            1,
+            Size::Small,
+        );
+        let prepared = prepare(&p, &sets()).expect("valid request");
+        let Err(GenerateError::CannotPlace { kind }) = run(&prepared, None, None) else {
+            panic!("a course with a TipTube");
+        };
+        assert_eq!(kind, TileKind::TipTube);
     }
 
     /// Courses the generator gives for fixed parameters. When this fails,
@@ -881,7 +897,7 @@ mod tests {
             (12, "bc70bf654467cda2"),
             (12, "2e8317bf996c1cef"),
             (12, "35f3748ad5fdac58"),
-            (12, "645a13644e08087f"),
+            (12, "f1023197c6d4ec4f"),
             (12, "0787c3a09282698b"),
             (12, "b004368e1866af73"),
             (12, "12bc64a87df061e5"),
