@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tracing::warn;
 
 /// Bumped whenever the generator, its checks or the flow model change what a
@@ -44,7 +44,7 @@ const DEFAULT_CONCURRENCY: usize = 1;
 /// Longest a generation may run. The search counts its work in steps so links
 /// reproduce, and this is only a safety net that returns its best courses so
 /// far.
-const BUDGET: Duration = Duration::from_secs(3);
+pub(super) const BUDGET: Duration = Duration::from_secs(3);
 /// Safety net for the two biggest sizes. They take up to about 2.5 s on one
 /// core of a desktop CPU, and a shared server core can be twice as slow. A
 /// result cut short by the net is marked truncated and never cached.
@@ -175,9 +175,9 @@ struct Suggestion {
 }
 
 #[derive(Serialize)]
-struct Marble {
-    start: usize,
-    run: Run,
+pub(super) struct Marble {
+    pub(super) start: usize,
+    pub(super) run: Run,
 }
 
 #[derive(Serialize)]
@@ -211,7 +211,7 @@ struct Placeable {
 /// Error body: a machine-readable reason, a sentence, and the piece the
 /// reason is about so the frontend can name it.
 #[derive(Debug, Serialize)]
-struct ApiError {
+pub(super) struct ApiError {
     #[serde(skip)]
     status: StatusCode,
     error: &'static str,
@@ -223,7 +223,7 @@ struct ApiError {
 }
 
 impl ApiError {
-    fn new(status: StatusCode, error: &'static str, message: impl Into<String>) -> Self {
+    pub(super) fn new(status: StatusCode, error: &'static str, message: impl Into<String>) -> Self {
         ApiError {
             status,
             error,
@@ -353,6 +353,47 @@ impl GenerateLimits {
             Err(((cost - *tokens) * 60.0 / REQUESTS_PER_MINUTE).ceil() as u64)
         }
     }
+
+    pub(super) fn cached(&self, key: &str) -> Option<Arc<Vec<u8>>> {
+        let mut cache = self.cache.lock().expect("cache lock is not poisoned");
+        cache.get(key)
+    }
+
+    pub(super) fn keep(&self, key: String, body: Arc<Vec<u8>>) {
+        let mut cache = self.cache.lock().expect("cache lock is not poisoned");
+        cache.put(key, body);
+    }
+
+    /// A slot to work in, paid for with `cost` tokens of the client, or the
+    /// answer that says when to come back.
+    pub(super) fn start(
+        &self,
+        big: bool,
+        client: &str,
+        cost: f64,
+    ) -> Result<OwnedSemaphorePermit, ApiError> {
+        let slot = if big { &self.big } else { &self.running };
+        let Ok(permit) = slot.clone().try_acquire_owned() else {
+            return Err(ApiError {
+                retry_after: Some(5),
+                ..ApiError::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "busy",
+                    "The generator is busy, try again in a few seconds",
+                )
+            });
+        };
+        // The token is taken only once the request can actually run.
+        self.allow(client, cost).map_err(|wait| ApiError {
+            retry_after: Some(wait),
+            ..ApiError::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "rate_limited",
+                "Too many courses generated in a short time, try again in a moment",
+            )
+        })?;
+        Ok(permit)
+    }
 }
 
 /// Reference label for a set of canonical parameters: "MB" and the first
@@ -392,10 +433,10 @@ impl Prepared {
     }
 }
 
-fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError> {
-    let inv = &params.inventory;
-    if inv.sets.len() > MAX_SETS || params.required.len() > MAX_REQUIRED {
-        return Err(ApiError::bad("Too many sets or required pieces"));
+/// The parts an inventory adds up to, or why it is not a valid one.
+pub(super) fn stock_of(inv: &InventoryParams, sets: &SetRepo) -> Result<BillOfMaterials, ApiError> {
+    if inv.sets.len() > MAX_SETS {
+        return Err(ApiError::bad("Too many sets"));
     }
     for (id, count) in &inv.sets {
         if !sets.sets.contains_key(id) {
@@ -419,6 +460,24 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
         }
         extra_elements.insert(element, *count);
     }
+    let inventory = Inventory {
+        sets: inv.sets.iter().map(|(k, v)| (k.clone(), *v)).collect(),
+        extra_elements,
+    };
+    let mut stock = BillOfMaterials::from_inventory(&inventory, sets)
+        .map_err(|e| ApiError::bad(e.to_string()))?;
+    for count in stock.elements.values_mut() {
+        *count = (*count).max(0);
+    }
+    Ok(stock)
+}
+
+fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError> {
+    let inv = &params.inventory;
+    if params.required.len() > MAX_REQUIRED {
+        return Err(ApiError::bad("Too many required pieces"));
+    }
+    let stock = stock_of(inv, sets)?;
     let mut required = Vec::new();
     for kind in &params.required {
         let Ok(kind) = serde_json::from_value::<TileKind>(serde_json::json!(kind)) else {
@@ -463,15 +522,6 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
         .expect("parameters serialise"),
     );
 
-    let inventory = Inventory {
-        sets: inv.sets.iter().map(|(k, v)| (k.clone(), *v)).collect(),
-        extra_elements,
-    };
-    let mut stock = BillOfMaterials::from_inventory(&inventory, sets)
-        .map_err(|e| ApiError::bad(e.to_string()))?;
-    for count in stock.elements.values_mut() {
-        *count = (*count).max(0);
-    }
     let has_recounted_set = RECOUNTED_SETS.iter().any(|id| inv.sets.contains_key(*id));
     Ok(Prepared {
         code: code_for(&canonical_json),
@@ -584,7 +634,7 @@ fn respond(
 }
 
 /// Sets its flag when dropped.
-struct CancelOnDrop(Arc<AtomicBool>);
+pub(super) struct CancelOnDrop(pub(super) Arc<AtomicBool>);
 
 impl Drop for CancelOnDrop {
     fn drop(&mut self) {
@@ -592,7 +642,7 @@ impl Drop for CancelOnDrop {
     }
 }
 
-fn json_body(body: Arc<Vec<u8>>) -> Response {
+pub(super) fn json_body(body: Arc<Vec<u8>>) -> Response {
     (
         [(header::CONTENT_TYPE, "application/json")],
         body.as_ref().clone(),
@@ -637,43 +687,16 @@ pub async fn generate(
     let limits = &state.generate_limits;
     // The same parameters always give the same courses, so a cached answer is
     // exact and costs neither work nor a rate-limit token.
-    let cached = limits
-        .cache
-        .lock()
-        .expect("cache lock is not poisoned")
-        .get(&cache_key);
-    if let Some(body) = cached {
+    if let Some(body) = limits.cached(&cache_key) {
         counter!("murmelbahn.generate.cache_hits").increment(1);
         return json_body(body);
     }
 
     let big = prepared.size.big();
-    let slot = if big { &limits.big } else { &limits.running };
-    let Ok(permit) = slot.clone().try_acquire_owned() else {
-        return ApiError {
-            retry_after: Some(5),
-            ..ApiError::new(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "busy",
-                "The generator is busy, try again in a few seconds",
-            )
-        }
-        .into_response();
+    let permit = match limits.start(big, &client_key(&headers), prepared.size.tokens()) {
+        Ok(permit) => permit,
+        Err(e) => return e.into_response(),
     };
-    // The token is taken only once the request can actually run.
-    let cost = prepared.size.tokens();
-    if let Err(wait) = limits.allow(&client_key(&headers), cost) {
-        drop(permit);
-        return ApiError {
-            retry_after: Some(wait),
-            ..ApiError::new(
-                StatusCode::TOO_MANY_REQUESTS,
-                "rate_limited",
-                "Too many courses generated in a short time, try again in a moment",
-            )
-        }
-        .into_response();
-    }
 
     let budget = if big { BIG_BUDGET } else { BUDGET };
     let deadline = Instant::now() + budget;
@@ -703,11 +726,7 @@ pub async fn generate(
             if response.truncated {
                 warn!("A generation hit its safety net; not caching it");
             } else {
-                limits
-                    .cache
-                    .lock()
-                    .expect("cache lock is not poisoned")
-                    .put(cache_key, body.clone());
+                limits.keep(cache_key, body.clone());
             }
             json_body(body)
         }
@@ -736,6 +755,27 @@ mod tests {
         }
         assert!(limits.allow("client", 1.0).is_err());
         assert!(limits.allow("other", 1.0).is_ok());
+    }
+
+    #[test]
+    fn a_taken_slot_costs_no_token() {
+        let limits = GenerateLimits {
+            running: Arc::new(Semaphore::new(1)),
+            ..GenerateLimits::default()
+        };
+        let permit = limits.start(false, "client", 1.0).expect("a free slot");
+        let busy = limits
+            .start(false, "client", 1.0)
+            .expect_err("the slot is taken");
+        assert_eq!(busy.status, StatusCode::SERVICE_UNAVAILABLE);
+        drop(permit);
+        for _ in 1..REQUESTS_PER_MINUTE as usize {
+            assert!(limits.start(false, "client", 1.0).is_ok());
+        }
+        let spent = limits
+            .start(false, "client", 1.0)
+            .expect_err("no token is left");
+        assert_eq!(spent.status, StatusCode::TOO_MANY_REQUESTS);
     }
 
     #[test]

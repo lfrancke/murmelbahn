@@ -108,7 +108,7 @@ pub struct SceneBalcony {
     pub level: i32,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct SceneRail {
     pub kind: RailKind,
     /// Set for straight rails only.
@@ -138,7 +138,7 @@ impl SceneRail {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct SceneRailEnd {
     pub cell: [i32; 2],
     /// World side the exit faces, indexing the neighbour offsets
@@ -254,6 +254,15 @@ impl Scene {
         };
         scene.fill_piece_data();
         scene
+    }
+
+    /// Puts other tiles and rails in the place of the scene's own.
+    pub(crate) fn replace_pieces(&mut self, tiles: Vec<PlacedTile>, rails: Vec<SceneRail>) {
+        self.tiles = tiles;
+        self.rails = rails;
+        self.exits.clear();
+        self.grooves.clear();
+        self.fill_piece_data();
     }
 
     /// Looks up what the catalogue knows about the scene's pieces.

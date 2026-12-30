@@ -87,7 +87,7 @@ impl Verdict {
 }
 
 /// Kinds that put marbles into a course, also those without path data.
-fn is_start_kind(kind: &TileKind, cat: &Catalogue) -> bool {
+pub(crate) fn is_start_kind(kind: &TileKind, cat: &Catalogue) -> bool {
     cat.get(kind).is_some_and(|s| s.is_start())
         || matches!(
             kind,

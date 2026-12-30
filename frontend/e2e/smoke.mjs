@@ -52,6 +52,18 @@ function apiAnswer(path) {
   if (path.startsWith('/api/courses/index')) return fixture('index.json');
   if (path.startsWith('/api/set/list')) return JSON.stringify(sets);
   if (path.startsWith('/api/generate/placeable')) return fixture('placeable.json');
+  if (path === '/api/generate/fit') {
+    const original = JSON.parse(scenes.TESTFINISH);
+    const at = original.scene.tiles.findIndex((x) => x.kind === 'Curve');
+    const tiles = original.scene.tiles.map((x, i) => (i === at ? { ...x, kind: 'Cross' } : x));
+    return JSON.stringify({
+      ...original,
+      scene: { ...original.scene, tiles },
+      status: 'ready',
+      swaps: [{ from: 'Curve', to: 'Cross', counts: [1, 1], tile: at }],
+      parts: { CurveTunnel: 1 }
+    });
+  }
   if (path.startsWith('/api/generate')) return fixture('generate.json');
   return null;
 }
@@ -242,6 +254,15 @@ await bothWidths(
     );
     const cannon = boxes.some((id) => sets[id]?.content.Cannon);
     check('missing pieces: the boxes have the missing piece', boxes.length > 0 && cannon, said);
+    const parts = await text(page, '#parts');
+    await page.click('.fit button');
+    await page.waitForSelector('.own');
+    const swaps = await text(page, '.fit');
+    check('missing pieces: names the swap', /1× Curve.*1× Cross.*step \d/s.test(swaps), swaps);
+    check('missing pieces: lists the new parts', (await text(page, '#parts')) !== parts);
+    await page.click('.fit button');
+    check('missing pieces: goes back', !(await page.$('.own')));
+    check('missing pieces: lists the old parts', (await text(page, '#parts')) === parts);
   }
 );
 
