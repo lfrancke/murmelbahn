@@ -1235,12 +1235,69 @@ console.log('languages, on the running server');
   const pc = await device('en-GB', JSON.stringify(mine));
   await pc.p.goto(`${origin}/build`, { waitUntil: 'load' });
   await settle();
-  await press(pc.p, '.change');
-  await press(pc.p, '.extras > summary');
-  await press(pc.p, '.share > button');
+  check('save: no reminder before anything was saved', (await pc.p.$('.changed')) === null);
+  await press(pc.p, '.save-toggle');
   const link = `${origin}/build#boxes=1;ext_tunnel,starter_xxl*2;Curve-3`;
   check('share: a QR code is drawn', (await pc.p.$('.qr svg path')) !== null);
-  if (process.env.QR_SHOT) await (await pc.p.$('.share')).screenshot({ path: process.env.QR_SHOT });
+  check(
+    'save: the link holds the whole list',
+    (await pc.p.$eval('.address', (e) => e.value)) === link
+  );
+  if (process.env.QR_SHOT) await (await pc.p.$('.save')).screenshot({ path: process.env.QR_SHOT });
+  await pc.p.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => void (window.copiedText = text);
+  });
+  await press(pc.p, '.save .primary');
+  check(
+    'save: copying hands out the link',
+    (await pc.p.evaluate(() => window.copiedText)) === link
+  );
+  check('save: no reminder right after saving', (await pc.p.$('.changed')) === null);
+  await pc.p.evaluate(() => {
+    const inv = JSON.parse(localStorage.getItem('murmelbahn.inventory'));
+    inv.sets.ext_tunnel = 2;
+    localStorage.setItem('murmelbahn.inventory', JSON.stringify(inv));
+  });
+  await pc.p.reload({ waitUntil: 'load' });
+  await settle();
+  check('save: a changed list gets a reminder', (await pc.p.$('.changed')) !== null);
+  await press(pc.p, '.changed .pill:last-child');
+  await pc.p.reload({ waitUntil: 'load' });
+  await settle();
+  check('save: a dismissed reminder stays away', (await pc.p.$('.changed')) === null);
+
+  // A file from the earlier export, first into an empty list, then over an existing one.
+  const file = join(FE, 'build', 'e2e-list.json');
+  writeFileSync(
+    file,
+    JSON.stringify({ version: 1, sets: { starter: 1 }, corrections: { Cross: 2 } })
+  );
+  const fresh = await device('en-GB', null);
+  await fresh.p.goto(`${origin}/build`, { waitUntil: 'load' });
+  await settle();
+  check(
+    'save: an empty list offers to load one',
+    (await text(fresh.p, '.save-toggle')) === 'Already have a list?'
+  );
+  await press(fresh.p, '.save-toggle');
+  await (await fresh.p.$('.save input[type=file]')).uploadFile(file);
+  await settle();
+  await press(fresh.p, '.incoming .primary');
+  check(
+    'save: a file fills an empty list',
+    (await stored(fresh.p)).sets.starter === 1 && (await stored(fresh.p)).corrections.Cross === 2,
+    JSON.stringify(await stored(fresh.p))
+  );
+  await press(fresh.p, '.save-toggle');
+  writeFileSync(file, JSON.stringify({ starter_xxl: 1 }));
+  await (await fresh.p.$('.save input[type=file]')).uploadFile(file);
+  await settle();
+  check(
+    'save: a file never replaces a list without asking',
+    (await stored(fresh.p)).sets.starter === 1 && (await fresh.p.$('.incoming')) !== null
+  );
+  await fresh.context.close();
+  rmSync(file);
 
   const tablet = await device('de-DE,de', null);
   await tablet.p.goto(link, { waitUntil: 'load' });

@@ -4,6 +4,8 @@
 
 - One page for "What can I build?": count your boxes and see below what you can build, what is nearly possible,
   which box to get next, and have a new course made. Links to the old generator page still work
+- "Save or share" next to your boxes: a link with your whole list, a QR code or a file.
+  When the list has changed since you saved it, a line there tells you
 - One search on every page for codes, courses, pieces and sets, by their English or German name
 - The menu is shorter: Build, Courses, Boxes & pieces
 - Links look like links everywhere, and a set in the list opens its page straight away

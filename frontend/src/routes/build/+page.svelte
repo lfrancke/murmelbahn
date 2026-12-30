@@ -6,6 +6,7 @@
   import BoxEditor from '$lib/components/BoxEditor.svelte';
   import BuildableCourses, { type View } from '$lib/components/BuildableCourses.svelte';
   import GeneratorForm from '$lib/components/GeneratorForm.svelte';
+  import SaveList from '$lib/components/SaveList.svelte';
   import { ALMOST } from '$lib/courses';
   import { decodeParams, encodeParams, type GenerateParams } from '$lib/generator';
   import type { Lang } from '$lib/i18n/lang';
@@ -20,6 +21,7 @@
     type CourseIndex,
     type Inventory
   } from '$lib/inventory';
+  import { loadSaved, outdated, savedList, storeSaved, type SavedList } from '$lib/saved-list';
   import { addInventories, inventoryFromHash, sameInventory } from '$lib/share-inventory';
 
   let { data } = $props();
@@ -63,6 +65,7 @@
 
   onMount(() => {
     inv = loadInventory();
+    saved = loadSaved();
     loaded = true;
     editing = empty;
     readHash();
@@ -84,7 +87,16 @@
     if (loaded) saveInventory($state.snapshot(inv));
   });
 
-  /** An inventory someone shared through the address, until the visitor decides. */
+  let saving = $state(false);
+  let saved = $state.raw<SavedList | null>(null);
+  const changed = $derived(!editing && !empty && outdated(saved, inv));
+
+  function keepSaved(next: SavedList) {
+    saved = next;
+    storeSaved(next);
+  }
+
+  /** An inventory from an address or a file, until the visitor decides. */
   let shared = $state<Inventory | null>(null);
   let sharedNote = $state('');
   const sharedBoxes = $derived(
@@ -95,10 +107,15 @@
   function readHash() {
     if (window.location.hash === '#next') view = 'next';
     const found = inventoryFromHash(window.location.hash);
-    if (!found) return;
+    if (found) offer(found);
+  }
+
+  function offer(found: Inventory) {
+    saving = false;
     sharedNote = '';
     if (sameInventory(found, inv)) {
       sharedNote = m.build.shareSame;
+      keepSaved(savedList(found));
       dropHash();
     } else shared = found;
   }
@@ -113,6 +130,7 @@
     if (!shared) return;
     const taken = $state.snapshot(shared) as Inventory;
     inv = add ? addInventories($state.snapshot(inv) as Inventory, taken) : taken;
+    if (!add) keepSaved(savedList(taken));
     sharedNote = m.build.shareTaken;
     editing = false;
     dropHash();
@@ -209,11 +227,23 @@
         {#if !editing}<p class="names">{ownedNames}</p>{/if}
       {/if}
     </div>
-    {#if !editing}
-      <button type="button" class="pill change" onclick={() => (editing = true)}>
-        {m.build.editBoxes}
+    <div class="boxes-actions">
+      <button
+        type="button"
+        class="pill save-toggle"
+        disabled={!loaded}
+        aria-expanded={saving}
+        aria-controls="save-list"
+        onclick={() => (saving = !saving)}
+      >
+        {empty ? m.build.loadTitle : m.build.saveTitle}
       </button>
-    {/if}
+      {#if !editing}
+        <button type="button" class="pill change" onclick={() => (editing = true)}>
+          {m.build.editBoxes}
+        </button>
+      {/if}
+    </div>
   </div>
   <noscript>
     <p>
@@ -222,6 +252,17 @@
       <a href={localPath('/sets', lang)}>{m.nav.sets}</a>
     </p>
   </noscript>
+  {#if loaded}
+    <SaveList
+      {inv}
+      {empty}
+      bind:open={saving}
+      {changed}
+      onsave={() => keepSaved(savedList($state.snapshot(inv) as Inventory))}
+      onload={offer}
+      ondismiss={() => saved && keepSaved({ ...saved, quiet: true })}
+    />
+  {/if}
   {#if editing}
     <div class="editor">
       {#key loaded}<BoxEditor bind:inv sets={data.sets} />{/key}
@@ -291,16 +332,22 @@
     margin: 0.2rem 0 0;
     color: var(--color-ink-soft);
   }
-  .line {
+  .boxes-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 0.75rem 1rem;
+  }
+  .boxes-head > div:first-child {
+    flex: 1 1 18rem;
+  }
+  .line {
     padding: 0.9rem 1.1rem;
     border-radius: var(--radius-card);
     background: var(--color-brass-soft);
   }
-  .line > div {
+  .line > div:first-child {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -322,8 +369,10 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
   }
-  .change {
-    flex: none;
+  .boxes-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
   .editor {
     margin-top: 1rem;
@@ -400,6 +449,9 @@
     }
     .done .pill {
       width: 100%;
+    }
+    .boxes-actions .pill {
+      padding: 0 0.8rem;
     }
   }
 </style>

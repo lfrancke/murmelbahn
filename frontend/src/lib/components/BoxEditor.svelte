@@ -14,12 +14,10 @@
 <script lang="ts">
   import { page } from '$app/state';
   import SetPicture from '$lib/components/SetPicture.svelte';
-  import { saveBlob } from '$lib/download';
   import type { Lang } from '$lib/i18n/lang';
   import { t } from '$lib/i18n/messages';
-  import { emptyInventory, parseInventory, partLabel, type Inventory } from '$lib/inventory';
+  import { emptyInventory, partLabel, type Inventory } from '$lib/inventory';
   import { fold } from '$lib/fold';
-  import { inventoryHash } from '$lib/share-inventory';
   import { groupSets, startersFirst } from '$lib/sets';
 
   let { inv = $bindable(), sets }: { inv: Inventory; sets: Box[] } = $props();
@@ -31,7 +29,6 @@
   );
 
   let filter = $state('');
-  let importError = $state('');
   // Boxes owned when the editor opens come first. The grouping stays, so rows
   // do not jump while counting.
   const ownedAtOpen = Object.keys(inv.sets);
@@ -79,51 +76,9 @@
     newPart = '';
   }
 
-  let sharing = $state(false);
-  let qr = $state('');
-  let copied = $state(false);
-  // The bare address: the other device shows its own language.
-  const shareUrl = $derived(
-    sharing ? `${window.location.origin}/build${inventoryHash($state.snapshot(inv))}` : ''
-  );
-  $effect(() => {
-    if (!shareUrl) return;
-    const url = shareUrl;
-    import('uqr').then(({ renderSVG }) => {
-      if (url === shareUrl) qr = renderSVG(url, { ecc: 'L', border: 3 });
-    });
-  });
-
-  async function copyShare() {
-    await navigator.clipboard.writeText(shareUrl);
-    copied = true;
-    setTimeout(() => (copied = false), 2000);
-  }
-
-  async function sendShare() {
-    // Rejects when the visitor closes the system's share sheet.
-    await navigator.share({ title: m.build.title, url: shareUrl }).catch(() => {});
-  }
-
   function clearAll() {
     inv = emptyInventory();
     touched = [];
-  }
-
-  function exportFile() {
-    const blob = new Blob([JSON.stringify(inv, null, 2)], { type: 'application/json' });
-    saveBlob(blob, 'gravitrax-inventory.json');
-  }
-
-  async function importFile(e: Event) {
-    const file = (e.target as HTMLInputElement).files?.[0];
-    if (!file) return;
-    try {
-      inv = parseInventory(JSON.parse(await file.text()));
-      importError = '';
-    } catch {
-      importError = m.build.importError;
-    }
   }
 </script>
 
@@ -191,9 +146,8 @@
       </details>
     {/each}
     <details class="family extras">
-      <summary><span>{m.build.extras}</span></summary>
+      <summary><span>{m.build.corrections}</span></summary>
       <div class="corrections">
-        <h3>{m.build.corrections}</h3>
         <p>{m.build.correctionsText}</p>
         {#each correctionRows as part (part)}
           {@const n = inv.corrections[part] ?? 0}
@@ -236,48 +190,9 @@
           </button>
         </div>
       </div>
-
-      <div class="share">
-        <button
-          type="button"
-          class="pill"
-          disabled={empty}
-          aria-expanded={sharing}
-          onclick={() => (sharing = !sharing)}
-        >
-          {m.build.share}
-        </button>
-        {#if sharing && !empty}
-          <div class="share-panel">
-            <div class="qr" role="img" aria-label={m.build.shareQr}>
-              <!-- eslint-disable-next-line svelte/no-at-html-tags -- drawn by the QR library from our own address -->
-              {@html qr}
-            </div>
-            <div>
-              <p>{m.build.shareText}</p>
-              <button type="button" class="pill" onclick={copyShare}>
-                {copied ? m.generate.copied : m.generate.copy}
-              </button>
-              {#if 'share' in navigator}
-                <button type="button" class="pill" onclick={sendShare}>{m.build.shareSend}</button>
-              {/if}
-              <p class="fine-print">{m.build.sharePrivacy}</p>
-            </div>
-          </div>
-        {/if}
-      </div>
-
-      <div class="file-actions">
-        <button type="button" class="pill" onclick={exportFile}>{m.build.export}</button>
-        <label class="pill import">
-          {m.build.import}
-          <input type="file" accept="application/json,.json" onchange={importFile} />
-        </label>
-        {#if !empty}
-          <button type="button" class="pill" onclick={clearAll}>{m.build.clear}</button>
-        {/if}
-      </div>
-      {#if importError}<p class="error" role="alert">{importError}</p>{/if}
+      {#if !empty}
+        <button type="button" class="pill clear" onclick={clearAll}>{m.build.clear}</button>
+      {/if}
     </details>
   </div>
 {/if}
@@ -403,11 +318,7 @@
   .corrections {
     max-width: 40rem;
   }
-  .corrections h3 {
-    margin-top: 0.25rem;
-  }
-  .corrections p,
-  .fine-print {
+  .corrections p {
     color: var(--color-ink-soft);
     font-size: 0.95rem;
   }
@@ -420,8 +331,7 @@
   .correction .change {
     min-width: 6.5rem;
   }
-  .add-part,
-  .file-actions {
+  .add-part {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -431,45 +341,11 @@
   .add-part label {
     flex: 1 1 14rem;
   }
-  .share {
+  .clear {
     margin-top: 1.5rem;
-  }
-  .share-panel {
-    display: grid;
-    grid-template-columns: minmax(9rem, 14rem) minmax(0, 26rem);
-    gap: 1.25rem;
-    margin-top: 1rem;
-  }
-  .share-panel p {
-    margin: 0 0 0.75rem;
-  }
-  .share-panel .fine-print {
-    margin: 0.75rem 0 0;
-  }
-  .qr {
-    overflow: hidden;
-    border-radius: var(--radius-control);
-    background: #fff;
-  }
-  .qr :global(svg) {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-  .import input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    opacity: 0;
-  }
-  .import:focus-within {
-    outline: 3px solid var(--color-accent);
   }
   .empty {
     color: var(--color-ink-soft);
-  }
-  .error {
-    color: #b3261e;
   }
   @media (max-width: 760px) {
     /* Cards would make the list of starter sets several screens long. */
@@ -486,12 +362,6 @@
     }
     .set-name {
       flex: 1;
-    }
-    .share-panel {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .qr {
-      max-width: 15rem;
     }
   }
 </style>

@@ -7,7 +7,8 @@ export const MOVED_KEYS = [
   'murmelbahn.inventory',
   'mb_inventory',
   'murmelbahn.favourites',
-  'murmelbahn.build'
+  'murmelbahn.build',
+  'murmelbahn.saved'
 ];
 
 const PART = 'moved=';
