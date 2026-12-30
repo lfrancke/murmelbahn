@@ -49,13 +49,14 @@ describe('course filter', () => {
   it('ignores nonsense values', () => {
     const f = parseFilter(new URLSearchParams('min=-3&sort=evil&page=0&power=maybe'));
     expect(f.min).toBeNull();
-    expect(f.sort).toBe('pieces');
+    expect(f.sort).toBe('good');
     expect(f.page).toBe(1);
     expect(f.power).toBe('any');
   });
 
   it('filters and sorts', () => {
-    const f = parseFilter(new URLSearchParams(''));
+    const f = parseFilter(new URLSearchParams('sort=pieces'));
+    expect(filterQuery(f)).toBe('?sort=pieces');
     expect(filterCourses(courses, f).map((c) => c.code)).toEqual(['A', 'C', 'B']);
     expect(filterCourses(courses, { ...f, plates: 2 }).map((c) => c.code)).toEqual(['C', 'B']);
     expect(filterCourses(courses, { ...f, complete: true }).map((c) => c.code)).toEqual(['A']);
@@ -64,7 +65,21 @@ describe('course filter', () => {
     expect(filterCourses(courses, { ...f, sort: 'newest' })[0].code).toBe('C');
     expect(filterCourses(courses, { ...f, why: 'course' }).map((c) => c.code)).toEqual(['B']);
     expect(filterCourses(courses, { ...f, why: 'model' }).map((c) => c.code)).toEqual(['C']);
-    expect(filterQuery({ ...f, why: 'course' })).toBe('?why=course');
+    expect(filterQuery({ ...f, why: 'course' })).toBe('?why=course&sort=pieces');
+  });
+
+  it('starts with named, medium-sized courses that run', () => {
+    const runs = { title: 'x', complete: true, marbles: 2, finishing: 1 };
+    const list = [
+      course({ ...runs, code: 'HUGE', pieces: 900 }),
+      course({ code: 'NONE', pieces: 950 }),
+      course({ code: 'STUCK', title: 'y', pieces: 100 }),
+      course({ ...runs, code: 'SOME', pieces: 170 }),
+      course({ ...runs, code: 'PLAIN', pieces: 60, finishing: 2, parts: { Curve: 3 } }),
+      course({ ...runs, code: 'RICH', pieces: 50, finishing: 2, parts: { Curve: 3, Cascade: 1 } })
+    ];
+    const order = filterCourses(list, parseFilter(new URLSearchParams(''))).map((c) => c.code);
+    expect(order).toEqual(['RICH', 'PLAIN', 'SOME', 'HUGE', 'STUCK', 'NONE']);
   });
 });
 
@@ -81,7 +96,10 @@ describe('pieces, boxes and favourites', () => {
     filterInBrowser(list, at(q), have, fav).map((c) => c.code);
 
   it('asks for all chosen pieces', () => {
-    expect(filterCourses(list, at('piece=scoop')).map((c) => c.code)).toEqual(['ONE', 'BOTH']);
+    expect(filterCourses(list, at('piece=scoop&sort=pieces')).map((c) => c.code)).toEqual([
+      'ONE',
+      'BOTH'
+    ]);
     expect(filterCourses(list, at('piece=scoop,catapult')).map((c) => c.code)).toEqual(['BOTH']);
     expect(filterCourses(list, at('piece=scoop,nonsense'))).toEqual([]);
     expect(filterQuery(at('piece=scoop,,catapult,scoop'))).toBe('?piece=scoop,catapult');

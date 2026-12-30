@@ -265,7 +265,7 @@
     grid-template-columns: auto auto;
     gap: 0.1rem 0.7rem;
     border-radius: var(--radius-control);
-    background: rgb(17 20 23 / 0.8);
+    background: var(--color-overlay);
     color: #eef0ec;
     font:
       0.75rem/1.35 ui-monospace,
@@ -433,6 +433,7 @@
     margin-left: auto;
   }
   .controls button {
+    white-space: nowrap;
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;

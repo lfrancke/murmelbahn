@@ -89,7 +89,6 @@
     align-items: center;
     gap: 0.6rem;
     font: 850 1.65rem var(--font-display);
-    font-stretch: 125%;
     letter-spacing: -0.02em;
     color: var(--color-ink);
     text-decoration: none;

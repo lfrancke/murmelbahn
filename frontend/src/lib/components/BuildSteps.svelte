@@ -245,13 +245,12 @@
   }
   .slider input {
     width: 100%;
-    accent-color: var(--color-accent);
+    accent-color: var(--color-brass);
   }
   .count {
     margin: 0;
     color: var(--color-ink);
     font: 800 1.05rem var(--font-display);
-    font-stretch: 112%;
   }
   .panel h3 {
     margin: 0.2rem 0 0.8rem;
@@ -284,7 +283,7 @@
     height: 1.6rem;
     border-radius: 50%;
     background: var(--color-brass);
-    color: #1c1f22;
+    color: var(--color-ink);
     font: 700 0.95rem var(--font-display);
   }
   .take summary {

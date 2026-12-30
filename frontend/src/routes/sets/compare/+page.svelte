@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SetPicture from '$lib/components/SetPicture.svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { localPath } from '$lib/i18n/links';
@@ -82,6 +83,7 @@
           <th scope="col">{m.sets.piece}</th>
           {#each data.compared as s (s.id)}
             <th scope="col">
+              <span class="head-picture"><SetPicture id={s.id} kinds={s.pictures} /></span>
               {s.name}
               <small>{m.common.pieces(s.total)}</small>
             </th>
@@ -165,7 +167,6 @@
   .only input {
     width: 1.25rem;
     height: 1.25rem;
-    accent-color: var(--color-ink);
   }
   .scroller {
     margin-top: 0.75rem;
@@ -202,6 +203,12 @@
   }
   thead th:first-child {
     font-weight: 650;
+  }
+  .head-picture {
+    --set-picture: 7.5rem;
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 0.4rem;
   }
   small {
     display: block;

@@ -17,8 +17,9 @@ use crate::app::placement::{PlacedTile, SIDE_OFFSETS};
 use crate::app::scene::{CELL_RADIUS, EXIT_DISTANCE, SMALL_STACKER_HEIGHT, Scene};
 use crate::generate::flow::{Run, world_side};
 
-/// Bumped when the same course gives a different picture.
-pub const PICTURE_VERSION: u32 = 2;
+/// Bumped when the same course gives a different picture, together with
+/// `VERSION` in `frontend/src/lib/pictures.ts`.
+pub const PICTURE_VERSION: u32 = 3;
 
 /// JPEG quality. The pictures are about a fifth of the size of a PNG, and thin
 /// lines still look clean.
@@ -36,15 +37,16 @@ const INK: u32 = 0x14252a;
 const INK_SOFT: u32 = 0x4a5c61;
 const ACCENT: u32 = 0xe8572a;
 const TABLE: u32 = 0x0f7282;
-const PLATE: u32 = 0x1f8796;
-const PLATE_EDGE: u32 = 0x3a9dab;
+const PLATE: u32 = 0x0c6272;
+const PLATE_EDGE: u32 = 0x2a8494;
 const GLASS: u32 = 0xc9f0f6;
 const STACKER: u32 = 0xd3e3e6;
 const STACKER_DARK: u32 = 0x93b5bb;
-const TILE: u32 = 0xf6efe0;
-const TILE_SHADE: u32 = 0xd8ccb2;
-const TILE_DARK: u32 = 0xb9ab8e;
-const GROOVE: u32 = 0x33474f;
+const TILE: u32 = 0xffffff;
+const TILE_SHADE: u32 = 0xd3d3dd;
+const TILE_DARK: u32 = 0xa9a9b9;
+const GROOVE: u32 = 0xa3a1b4;
+const GROOVE_LIGHT: u32 = 0xcfcddb;
 const LIP: u32 = 0xffffff;
 const RAIL: u32 = 0xf4fbfc;
 const WALL: u32 = 0x9dbcc4;
@@ -123,7 +125,7 @@ fn rim(kind: &TileKind) -> u32 {
         "Ribbon",
         "MultiJunction",
     ]) {
-        0xcfc5b0
+        0xb9b9c9
     } else {
         0x4a78c9
     }
@@ -319,13 +321,16 @@ impl Canvas {
         for g in &grooves {
             self.line(g.clone(), colour(LIP), 0.8);
         }
+        for g in &grooves {
+            self.line(g.clone(), colour(GROOVE), 0.6);
+        }
         for g in grooves {
-            self.line(g, colour(GROOVE), 0.52);
+            self.line(g, colour(GROOVE_LIGHT), 0.2);
         }
         let mark = rim(&tile.kind);
         self.line(lid, colour(mark), 0.3);
         // Pieces that do something get a filled middle in their colour.
-        if !matches!(mark, 0xcfc5b0 | 0x6b7f8c) {
+        if !matches!(mark, 0xb9b9c9 | 0x6b7f8c) {
             let dot = self.hexagon(cell, top, CELL_RADIUS * 0.36);
             self.fill(dot, colour(mark));
         }
@@ -540,9 +545,9 @@ struct Fonts {
 fn fonts() -> &'static Fonts {
     static FONTS: OnceLock<Fonts> = OnceLock::new();
     FONTS.get_or_init(|| Fonts {
-        heading: FontRef::try_from_slice(include_bytes!("../../assets/archivo-heading.ttf"))
+        heading: FontRef::try_from_slice(include_bytes!("../../assets/nunito-heading.ttf"))
             .expect("bundled font"),
-        text: FontRef::try_from_slice(include_bytes!("../../assets/archivo-text.ttf"))
+        text: FontRef::try_from_slice(include_bytes!("../../assets/nunito-text.ttf"))
             .expect("bundled font"),
     })
 }

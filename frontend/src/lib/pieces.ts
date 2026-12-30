@@ -72,16 +72,50 @@ export interface PieceSummary {
   pieces: number;
 }
 
-/** A piece to choose courses by. */
-export interface PieceChoice {
+/** A piece in the dialog for choosing pieces. */
+export interface PickablePiece {
   slug: string;
   label: string;
   group: PieceGroup;
   /** Name of its picture, if it has one. */
   kind: string | null;
-  courses: number;
   /** What a search finds it by, in lower case. */
   words: string;
+  /** A second line, such as how many there are. */
+  note?: string;
+  /** Shown, but not to be chosen. */
+  off?: boolean;
+}
+
+/** A piece to choose courses by. */
+export interface PieceChoice extends PickablePiece {
+  courses: number;
+}
+
+const BY_KIND = new Map(PIECES.flatMap((info) => info.variants.map((v) => [v.kind, { info, v }])));
+
+/**
+ * Tiles by kind, to choose from. Kinds that share a product name also get what
+ * sets them apart, so that no two read the same.
+ */
+export function tileChoices(kinds: string[], lang: Lang): PickablePiece[] {
+  const names = kinds.map((k) => pieceLabel(k, lang));
+  return kinds
+    .map((kind, i) => {
+      const found = BY_KIND.get(kind);
+      const info = found?.info ?? pieceAt(pieceSlug(pieceLabel(kind)));
+      const apart =
+        names.filter((n) => n === names[i]).length > 1 && found?.v.name?.[lang === 'de' ? 1 : 0];
+      const label = apart ? `${names[i]} (${apart})` : names[i];
+      return {
+        slug: kind,
+        label,
+        group: info?.group ?? 'other',
+        kind: found ? kind : (info?.variants[0]?.kind ?? null),
+        words: `${label} ${pieceLabel(kind)} ${info ? pieceTitle(info, lang) : ''}`.toLowerCase()
+      };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, lang));
 }
 
 /** Every piece the courses use, named and sorted for the visitor. */
@@ -134,19 +168,66 @@ function countPieces(index: CourseIndex): PieceSummary[] {
 /** Size most people can build in an evening, for sorting. */
 const HANDY: [number, number] = [40, 180];
 
+const isHandy = (c: IndexedCourse) => c.pieces >= HANDY[0] && c.pieces <= HANDY[1];
+
 /**
  * Courses using a part: those where marbles get to the end first, then those
  * of a size one can build, then the ones using the most of it.
  */
 export function coursesWithPart(courses: IndexedCourse[], part: string): IndexedCourse[] {
-  const handy = (c: IndexedCourse) => c.pieces >= HANDY[0] && c.pieces <= HANDY[1];
   return courses
     .filter((c) => (c.parts[part] ?? 0) > 0)
     .sort(
       (a, b) =>
         Number(!!b.complete) - Number(!!a.complete) ||
-        Number(handy(b)) - Number(handy(a)) ||
+        Number(isHandy(b)) - Number(isHandy(a)) ||
         b.parts[part] - a.parts[part] ||
         a.pieces - b.pieces
     );
+}
+
+/**
+ * Named courses of a size one can build, where marbles get to the end, come
+ * first: those where every marble arrives, then those with the most kinds of
+ * pieces. Named courses that run follow, then named ones, then the rest, each
+ * largest first.
+ */
+export function goodFirst(courses: IndexedCourse[]): IndexedCourse[] {
+  const rank = (c: IndexedCourse) => {
+    if (!c.title) return 3;
+    if (!c.complete) return 2;
+    return isHandy(c) ? 0 : 1;
+  };
+  return courses
+    .map((c) => ({
+      c,
+      rank: rank(c),
+      all: Number(!!c.marbles && c.finishing === c.marbles),
+      kinds: Object.values(c.parts).filter((n) => n > 0).length
+    }))
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        (a.rank === 0 ? b.all - a.all || b.kinds - a.kinds : 0) ||
+        b.c.pieces - a.c.pieces ||
+        (a.c.title || a.c.code).localeCompare(b.c.title || b.c.code)
+    )
+    .map((x) => x.c);
+}
+
+/** The first good courses, with only one of a series such as "Track 1" and "Track 2". */
+export function goodCourses(courses: IndexedCourse[], count: number): IndexedCourse[] {
+  const series = new Set<string>();
+  return goodFirst(courses)
+    .filter((c) => {
+      const name =
+        c.title
+          .toLowerCase()
+          .split(/[^\p{L}]+/u)
+          .find(Boolean) ?? c.title;
+      if (!c.title || !c.complete || series.has(name)) return false;
+      series.add(name);
+      return true;
+    })
+    .slice(0, count);
 }
