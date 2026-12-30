@@ -119,5 +119,5 @@
   "VerticalCannon300": {"tiles":[{"kind":"VerticalCannon300","cell":[0,0],"level":0,"rotation":4},{"kind":"Starter","cell":[-1,0],"level":0,"rotation":4},{"kind":"GoalBasin","cell":[0,1],"level":20,"rotation":4}]},
   "VerticalCannon60": {"tiles":[{"kind":"VerticalCannon60","cell":[0,0],"level":0,"rotation":0},{"kind":"Starter","cell":[-1,0],"level":21,"rotation":4},{"kind":"GoalBasin","cell":[0,1],"level":0,"rotation":0}]},
   "Volcano": {"tiles":[{"kind":"Volcano","cell":[0,0],"level":0,"rotation":3},{"kind":"Starter","cell":[0,1],"level":0,"rotation":0},{"kind":"GoalBasin","cell":[-1,1],"level":0,"rotation":3},{"kind":"GoalBasin","cell":[0,-1],"level":0,"rotation":3},{"kind":"GoalBasin","cell":[1,0],"level":0,"rotation":3}]},
-  "ZiplineStart": {"tiles":[{"kind":"ZiplineStart","cell":[0,0],"level":0,"rotation":4},{"kind":"ZiplineEnd","cell":[-4,0],"level":0,"rotation":1},{"kind":"Starter","cell":[1,0],"level":0,"rotation":1},{"kind":"GoalBasin","cell":[-5,0],"level":0,"rotation":4}]}
+  "ZiplineStart": {"tiles":[{"kind":"ZiplineStart","cell":[0,0],"level":4,"rotation":4},{"kind":"ZiplineEnd","cell":[-4,0],"level":0,"rotation":1},{"kind":"Starter","cell":[1,0],"level":4,"rotation":1},{"kind":"GoalBasin","cell":[-5,0],"level":0,"rotation":4}]}
 }

@@ -297,7 +297,12 @@ fn feeders(demo: &Demo, starts: &[TileKind]) -> Vec<Demo> {
 fn search(kind: &TileKind) -> Option<Demo> {
     let catalogue = Catalogue::shared();
     let spec = catalogue.get(kind)?;
-    let level = 0;
+    // The rope goes down to the end piece.
+    let level = if *kind == TileKind::ZiplineStart {
+        4
+    } else {
+        0
+    };
     let mut base = Demo {
         tiles: vec![tile(kind.clone(), [0, 0], level, 0)],
         rails: Vec::new(),

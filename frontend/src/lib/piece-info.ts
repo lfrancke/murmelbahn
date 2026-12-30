@@ -365,8 +365,8 @@ export const PIECES: PieceInfo[] = [
     group: 'action',
     variants: [{ kind: 'ZiplineStart' }],
     text: [
-      'A marble knocks a heavy ball off the start. The ball runs down the rope and knocks loose a marble that waits at the end piece. The end stands four cells away and faces away from the start. It works once.',
-      'Eine Kugel stößt am Start eine schwere Kugel an. Die saust am Seil hinunter und stößt am Ende eine wartende Kugel los. Das Endstück steht vier Felder entfernt und zeigt vom Start weg. Das geht einmal.'
+      'A marble knocks a heavy ball off the start. The ball runs down the rope and knocks loose a marble that waits at the end piece. The end stands four cells away, lower than the start, and faces away from it. Keep the space under the rope free. It works once.',
+      'Eine Kugel stößt am Start eine schwere Kugel an. Die saust am Seil hinunter und stößt am Ende eine wartende Kugel los. Das Endstück steht vier Felder entfernt, tiefer als der Start, und zeigt von ihm weg. Lass den Platz unter dem Seil frei. Das geht einmal.'
     ]
   },
   {
