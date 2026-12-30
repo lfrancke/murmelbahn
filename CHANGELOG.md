@@ -1,5 +1,65 @@
 # Murmelbahn Changelog
 
+## 2026-12-30
+
+- The site has its own address: [murmelbahn.app](https://murmelbahn.app).
+  Old links lead there and take your boxes and favourites along, and the API still answers at the old address
+- New look, with a small picture for every set
+- Every set has its own page with its pieces, article numbers, a link to the manual and what the box adds to yours
+- Compare the pieces of two to four sets
+- Checked the set contents against the official manuals
+  - New: two Spider-Man sets, Ball Box, Magnetic Stick, Adapter-Set and the second editions of five action pieces
+  - Corrected: Elevation, Race and GO Rotative, and marbles that are part of a weight no longer count as loose ones
+- Generator
+  - Builds with SkyTrax pieces ([#30](https://github.com/lfrancke/murmelbahn/issues/30))
+  - Keeps ropes clear of other pieces, lets ziplines go down and starts no slide right after a fall
+- Mark favourite courses, and find courses by their pieces or by how many you are missing
+- Enter lost and extra pieces for your boxes ([#29](https://github.com/lfrancke/murmelbahn/issues/29))
+- On phones, the main pages are in a bar at the bottom
+- The marbles of a course are one line that opens
+- Fixed: printing a very large course could take the whole site down for a moment
+- The code and data have a [NOTICE](NOTICE) file with the attribution to pass on
+
+## 2026-12-22
+
+- Every piece has a page that explains it and shows it at work in 3D
+- Pictures of all stored courses in the course list
+- Full-screen build mode for a phone next to the table
+- Copy your boxes to another device with a link or QR code, without an account
+- German pages have their own addresses under `/de`
+- Corrected the contents of seven boxes, added The Game: Switch and German names for 24 boxes
+- The simulation knows the Splitter, Helix, Carousel and Dipper
+- Generated courses have more slope and room for error
+
+## 2026-12-08
+
+- The generator places many more kinds of pieces
+
+## 2026-12-06
+
+- Building instructions to print, with a picture per step
+- Generated courses are built on several levels, in five sizes, and you get up to three different suggestions
+- The simulation knows the Turntable and the Volcano
+- Removed the Tunnels Expansion set, which was a copy of Expansion Tunnel
+
+## 2026-12-05
+
+- See any course in 3D, with marbles running through it in our own simulation, which also says why a marble stops
+- Building instructions step by step on the course page
+- Generate new courses from your boxes
+- A list of all stored courses with filters, and a statistics page
+- "What can I build?" also shows courses you are only a few pieces short of
+- The site is available in German
+- API: the old endpoint for buildable courses is gone, `/api/courses/index` has the parts of all courses
+
+## 2026-06-26
+
+- New website, rendered on the server
+- Added the missing GraviTrax sets
+- SkyTrax pieces count when checking what you can build
+- Light stackers are counted separately from ordinary ones
+- Fixed the wall lengths, rail lengths and heights of SkyTrax courses, and errors on some of them
+
 ## 2026-06-13
 
 - Support for the GraviTrax 2.8 "SkyTrax" update

@@ -440,6 +440,8 @@ console.log('resources of the 3D views');
 console.log('print instructions');
 {
   const file = await render('/course/TESTFINISH/print', 'print');
+  const sent = await (await respond('/course/TESTFINISH/print')).text();
+  check('print: the server leaves the steps to the browser', !sent.includes('print-step"'));
   const { page, errors } = await open(file, { width: 1240, height: 1600 });
   await page
     .waitForFunction(
