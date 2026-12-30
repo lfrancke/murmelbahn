@@ -1,7 +1,18 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { exitPoint, levelHeight, MARBLE_RADIUS, marbleWay, worldSide } from './geometry';
-import { armAngle, armOf, inScoop, movingParts, poseOf, type Move } from './movement';
+import {
+  LINK_LENGTH,
+  armAngle,
+  armOf,
+  inScoop,
+  linkAngles,
+  linkTo,
+  movingParts,
+  poseOf,
+  type Link,
+  type Move
+} from './movement';
 import { reached, progress } from './timing';
 import type { Marble, Scene, SceneTile } from './types';
 
@@ -120,6 +131,24 @@ describe('moving parts', () => {
         poseOf(part, moves, 50);
         expect(poseOf(part, moves, 0)).toEqual(rest);
       }
+  });
+
+  it('unroll a bridge ahead of the marble and leave it open', () => {
+    const [first] = movingParts('Bridge') as Link[];
+    const link = linkTo(first, { distance: 10.82, height: -0.45 });
+    const moves = [move(10, 18), move(40, 48)];
+    const rest = linkAngles(link, moves, 0);
+    expect(rest.every((a) => a > 0.5)).toBe(true);
+    for (let on = 0; on < 4; on++) {
+      const now = linkAngles(link, moves, 10 + 2 * on);
+      expect(now[0]).toBeCloseTo(link.lean);
+      for (let i = 1; i <= on; i++) expect(now[i]).toBeCloseTo(0);
+      if (on < 2) expect(now[3]).toBeCloseTo(rest[3]);
+    }
+    expect(linkAngles(link, moves, 30)).toEqual(linkAngles(link, moves, 45));
+    expect(linkAngles(link, moves, 0)).toEqual(rest);
+    // Its end lies where the marble rolls on.
+    expect(link.pivot[1] + Math.sin(link.lean) * 4 * LINK_LENGTH * link.stretch).toBeCloseTo(-0.45);
   });
 
   it('wind a marble down a spiral', () => {

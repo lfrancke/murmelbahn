@@ -1150,14 +1150,9 @@ def bridge_link(kind):
     cut(trough, channel([Vector((0, -0.5, 0)), Vector((0, long + 0.5, 0))], ACCENT, GROOVE))
     parts = [soften(trough, 0.045)]
     for y in (0.62, long / 2, long - 0.62):
-        rib = lathe([(0.6, -0.05), (0.66, -0.05), (0.66, 0.05), (0.6, 0.05)], ACCENT, pick(24, 12), closed=True)
-        moved(rib, turn=math.pi / 2)
-        moved(rib, (0, y, GROOVE))
-        cut(rib, box((3, 3, 3), (0, y, GROOVE + 1.42), ACCENT))
-        if fine:
-            parts.append(rib)
-        else:
-            bpy.data.objects.remove(rib)
+        rib = box((1.3, 0.12, 0.62), (0, y, 0.12), ACCENT)
+        cut(rib, channel([Vector((0, -0.5, -0.02)), Vector((0, long + 0.5, -0.02))], ACCENT, GROOVE + 0.03))
+        parts.append(soften(rib, 0.025))
     for t in (-1, 1):
         eye = lathe([(0.15, -0.05), (0.15, 0.05)], ACCENT, pick(14, 6))
         parts.append(soften(moved(moved(eye, turn=math.pi / 2, axis="Y"), (t * 0.55, 0, 0)), 0.02))

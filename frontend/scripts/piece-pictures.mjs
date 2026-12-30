@@ -90,8 +90,8 @@ const PARTS = {
   BasicStraight: { ...empty, tiles: [tile('BasicStraight')] }
 };
 
-/** Pieces with a high back, turned so that their front is seen. */
-const TURNED = /^(Lever|Dynamo|TurboLift|VerticalCannon.*)$/;
+/** Pieces with something high, turned so that their front is seen. */
+const TURNED = /^(Bridge|Lever|Dynamo|TurboLift|VerticalCannon.*)$/;
 
 function sceneOf(kind) {
   let scene;
