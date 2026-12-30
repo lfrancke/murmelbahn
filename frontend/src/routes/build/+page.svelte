@@ -137,7 +137,6 @@
 </script>
 
 <svelte:head>
-  {#if raw}<meta name="robots" content="noindex" />{/if}
   <!-- Runs before the page is drawn, so a returning visitor's folded boxes do not flash open. -->
   <script src={asset('/known-boxes.js')}></script>
 </svelte:head>

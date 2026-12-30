@@ -526,6 +526,11 @@ console.log('generate');
   const file = await render(`/build?p=${params}`, 'generate');
   generatePage = file;
   generateParams = params;
+  const generated = await (await respond(`/build?p=${params}`)).text();
+  check(
+    'generate: a generated course is not indexed',
+    [...generated.matchAll(/name="robots" content="([^"]+)/g)].map((m) => m[1]).join() === 'noindex'
+  );
   await bothWidths(
     'generate',
     file,
@@ -1123,6 +1128,12 @@ console.log('languages, on the running server');
     check(`next visit @${width}: the boxes are folded`, (await p.$('.editor')) === null);
     await p.click('.change');
     check(`next visit @${width}: and open again`, (await p.$('.editor')) !== null);
+
+    await p.$eval('ul.cards a', (e) => e.focus());
+    check(
+      `next visit @${width}: the results are reached by keyboard`,
+      await p.$eval('ul.cards a', (e) => document.activeElement === e && e.offsetHeight > 40)
+    );
 
     await p.goto(`${origin}/`, { waitUntil: 'load' });
     await settle();

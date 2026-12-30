@@ -50,5 +50,10 @@ export const load: PageServerLoad = async ({ url, untrack, fetch, locals }) => {
     .filter((s) => s.pieces > 0)
     .sort((a, b) => a.name.localeCompare(b.name));
   const m = t(locals.lang).build;
-  return { sets, placeable, seo: { title: m.pageTitle, description: m.description } };
+  return {
+    sets,
+    placeable,
+    // Every generated course has an address, and none belongs in a search engine.
+    seo: { title: m.pageTitle, description: m.description, noindex: raw !== null }
+  };
 };

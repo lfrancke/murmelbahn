@@ -284,13 +284,19 @@
       gap: 0.6rem;
     }
     .cards li {
+      grid-template-rows: repeat(4, auto) 1fr;
       grid-template-columns: 7rem minmax(0, 1fr);
       gap: 0.1rem 0.75rem;
       min-height: 5.6rem;
       padding: 0.55rem;
     }
+    /* The link spans the card, and the lines after it lie on its rows. */
     .cards a {
-      display: contents;
+      grid-row: 1 / span 5;
+      grid-column: 1 / -1;
+      grid-template-rows: subgrid;
+      grid-template-columns: subgrid;
+      gap: inherit;
     }
     .cards img,
     .cards :global(.stage) {
@@ -299,6 +305,18 @@
     .cards li > span,
     .title {
       grid-column: 2;
+    }
+    .cards li > :nth-child(2) {
+      grid-row: 2;
+    }
+    .cards li > :nth-child(3) {
+      grid-row: 3;
+    }
+    .cards li > :nth-child(4) {
+      grid-row: 4;
+    }
+    .cards li > :nth-child(5) {
+      grid-row: 5;
     }
   }
 </style>
