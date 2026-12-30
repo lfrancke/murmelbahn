@@ -15,6 +15,7 @@
     type CourseFilter
   } from '$lib/courses';
   import { favourites } from '$lib/favourites.svelte';
+  import { cardPicture } from '$lib/pictures';
   import {
     checkCourse,
     loadInventory,
@@ -41,7 +42,7 @@
   let why = $state<CourseFilter['why']>('any');
   let power = $state<'any' | 'yes' | 'no'>('any');
   let skytrax = $state<'any' | 'yes' | 'no'>('any');
-  let sort = $state<CourseFilter['sort']>('pieces');
+  let sort = $state<CourseFilter['sort']>('good');
   $effect.pre(() => {
     const f = data.filter;
     q = f.q;
@@ -162,7 +163,7 @@
 
   const list = $derived(ownList ? ownList.slice(0, shown) : data.courses);
   const count = $derived(ownList ? ownList.length : data.matching);
-  const filtered = $derived(filterQuery({ ...filter, page: 1, sort: 'pieces' }) !== '');
+  const filtered = $derived(filterQuery({ ...filter, page: 1, sort: 'good' }) !== '');
   /** How many filters inside the panel are set. */
   const panelFilters = $derived(
     [
@@ -196,7 +197,7 @@
   <li class="card">
     <a class="thumb" href={localPath(`/course/${c.code}`, lang)} tabindex="-1" aria-hidden="true">
       <img
-        src={`/course/${c.code}/preview.jpg?size=card`}
+        src={cardPicture(c.code)}
         alt=""
         width="480"
         height="300"
@@ -415,12 +416,21 @@
       {m.favourites.many}
     </a>
     <PiecePicker
-      pieces={data.pieces}
+      pieces={data.pieces.map((p) => ({ ...p, note: m.common.courses(p.courses) }))}
       chosen={filter.pieces}
-      count={countFor}
+      title={m.courses.pickTitle}
+      text={m.courses.pickText}
+      submit={(slugs) => {
+        const n = countFor(slugs);
+        return n === null ? m.courses.showPlain : m.courses.show(n);
+      }}
       onopen={loadIndex}
       onchoose={(pieces) => apply(0, { pieces })}
-    />
+    >
+      {#snippet trigger()}
+        <span class="long">{m.courses.choosePieces}</span><span class="brief">{m.nav.pieces}</span>
+      {/snippet}
+    </PiecePicker>
     {#each chosen as p (p.slug)}
       <a
         class="chip piece"
@@ -445,6 +455,7 @@
       <label class="sort">
         <span class="sort-name">{m.courses.sort}</span>
         <select name="sort" form="course-filters" bind:value={sort} onchange={() => apply()}>
+          <option value="good">{m.courses.sortGood}</option>
           <option value="pieces">{m.courses.sortPieces}</option>
           <option value="missing" disabled={boxes === 'none' && sort !== 'missing'}>
             {boxes === 'none' ? m.courses.sortMissingNoBoxes : m.courses.sortMissing}
@@ -605,7 +616,6 @@
   .tri input {
     width: 1.15rem;
     height: 1.15rem;
-    accent-color: var(--color-accent-strong);
   }
   .tri {
     border: 0;
@@ -660,17 +670,18 @@
     cursor: pointer;
   }
   .quick :global(.chip:hover) {
-    border-color: var(--color-rule);
+    border-color: var(--color-ink);
   }
   .quick .chip[aria-current] {
     border-color: var(--color-ink);
     background: var(--color-brass);
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
   }
   .quick .chip.piece {
-    border-color: var(--color-rule);
-    background: var(--color-brass-soft);
+    border-color: var(--color-ink);
+    background: var(--color-brass);
+  }
+  .brief {
+    display: none;
   }
   .chip svg {
     flex: none;
@@ -770,7 +781,6 @@
   .title {
     color: var(--color-ink);
     font: 750 1.2rem var(--font-display);
-    font-stretch: 110%;
     letter-spacing: -0.01em;
     line-height: 1.15;
     text-decoration: none;
@@ -811,13 +821,14 @@
     background: #3f9a55;
   }
   .mark.some::before {
-    background: #f0b33c;
+    border: 2px solid #3f9a55;
+    background: none;
   }
   .mark.short {
     color: var(--color-ink);
   }
   .mark.short::before {
-    background: var(--color-brass);
+    background: var(--color-accent);
   }
   .mark.circled {
     margin: 0.15rem 0.5rem 0.15rem 0.45rem;
@@ -891,8 +902,12 @@
     }
   }
   @media (max-width: 760px) {
-    .intro .page-lead {
+    .intro .page-lead,
+    .long {
       display: none;
+    }
+    .brief {
+      display: inline;
     }
     .layout {
       margin-top: 0.75rem;
