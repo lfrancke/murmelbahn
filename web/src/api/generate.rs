@@ -28,7 +28,11 @@ use tracing::warn;
 /// Bumped whenever the generator, its checks or the flow model change what a
 /// given set of parameters produces, so old permalinks are recognisable. The
 /// golden test below fails when the output changes without a bump.
-pub const GENERATOR_VERSION: u32 = 10;
+pub const GENERATOR_VERSION: u32 = 11;
+
+/// Version whose links still give the same courses unless the inventory has
+/// SkyTrax pieces.
+const VERSION_WITHOUT_SKYTRAX: u32 = 10;
 
 /// Most suggestions one request returns.
 const SUGGESTIONS: usize = 3;
@@ -447,6 +451,10 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
     for count in stock.elements.values_mut() {
         *count = (*count).max(0);
     }
+    let has_skytrax = stock
+        .elements
+        .iter()
+        .any(|(e, n)| *n > 0 && format!("{e:?}").starts_with("Kst"));
     Ok(Prepared {
         code: code_for(&canonical_json),
         canonical_json,
@@ -459,7 +467,8 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
         requested_version: params
             .v
             .or(params.engine.map(u32::from))
-            .filter(|v| *v != GENERATOR_VERSION),
+            .filter(|v| *v != GENERATOR_VERSION)
+            .filter(|v| *v != VERSION_WITHOUT_SKYTRAX || has_skytrax),
     })
 }
 
@@ -771,9 +780,9 @@ mod tests {
         let back: GenerateParams = serde_json::from_slice(&json).expect("parameters");
         assert_eq!(back.v, Some(GENERATOR_VERSION));
         let mut old = params(&[("starter", 1)], &[], 5, Size::Small);
-        old.v = Some(GENERATOR_VERSION - 1);
+        old.v = Some(GENERATOR_VERSION - 2);
         let prepared = prepare(&old, &sets()).expect("valid request");
-        assert_eq!(prepared.requested_version, Some(GENERATOR_VERSION - 1));
+        assert_eq!(prepared.requested_version, Some(GENERATOR_VERSION - 2));
     }
 
     #[test]
@@ -781,7 +790,7 @@ mod tests {
         let fresh = params(&[("starter", 1)], &[], 5, Size::Small);
         let fresh = prepare(&fresh, &sets()).expect("valid request");
         let mut old = params(&[("starter", 1)], &[], 5, Size::Small);
-        old.v = Some(GENERATOR_VERSION - 1);
+        old.v = Some(GENERATOR_VERSION - 2);
         let old = prepare(&old, &sets()).expect("valid request");
         assert_eq!(fresh.canonical_json, old.canonical_json);
         assert_ne!(fresh.cache_key(false), old.cache_key(false));
@@ -820,17 +829,30 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn a_version_10_link_is_outdated_only_with_skytrax() {
+        let requested = |set: &str| {
+            let mut old = params(&[("starter", 1), (set, 1)], &[], 1, Size::Small);
+            old.v = Some(VERSION_WITHOUT_SKYTRAX);
+            prepare(&old, &sets()).expect("valid").requested_version
+        };
+        assert_eq!(requested("starter_xxl"), None);
+        assert_eq!(requested("ext_skytrax"), Some(VERSION_WITHOUT_SKYTRAX));
+    }
+
     /// Courses the generator gives for fixed parameters. When this fails,
     /// the generator's output changed: bump GENERATOR_VERSION so old links
     /// say they were made with an older generator, then update the hashes.
     #[test]
     fn output_matches_its_version() {
-        const GOLDEN: [(u32, &str); 5] = [
-            (10, "bc70bf654467cda2"),
-            (10, "2e8317bf996c1cef"),
-            (10, "35f3748ad5fdac58"),
-            (10, "645a13644e08087f"),
-            (10, "0787c3a09282698b"),
+        const GOLDEN: [(u32, &str); 7] = [
+            (11, "bc70bf654467cda2"),
+            (11, "2e8317bf996c1cef"),
+            (11, "35f3748ad5fdac58"),
+            (11, "645a13644e08087f"),
+            (11, "0787c3a09282698b"),
+            (11, "d4d947ee0bc58376"),
+            (11, "26154adeb16e6487"),
         ];
         let cases = [
             params(&[("starter", 1)], &[], 1, Size::Small),
@@ -848,6 +870,13 @@ mod tests {
                 5,
                 Size::Medium,
             ),
+            params(
+                &[("starter", 1), ("ext_skytrax", 1)],
+                &["KstGtDrop"],
+                6,
+                Size::Medium,
+            ),
+            params(&[("action_m_skytrax", 1)], &[], 7, Size::Small),
         ];
         let repo = sets();
         let mut actual = Vec::new();

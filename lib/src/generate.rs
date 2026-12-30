@@ -22,9 +22,10 @@ pub use search::{Settings, generate, generate_with};
 use crate::app::BillOfMaterials as AppBillOfMaterials;
 use crate::app::course::SavedCourse;
 use crate::app::layer::TileKind;
+use crate::app::rail::RailKind;
 use crate::app::scene::{CELL_RADIUS, SMALL_STACKER_HEIGHT, Scene};
 use crate::app::write::skytrax_course_bytes;
-use crate::generate::build::{Plan, can_place, to_course};
+use crate::generate::build::{Plan, can_place, swept, to_course};
 use crate::generate::catalogue::{Catalogue, TileSpec};
 use crate::generate::flow::{Board, Cell, Outcome, PlacedTile, Run, Stop, routes};
 use crate::physical::{BillOfMaterials, Element};
@@ -357,6 +358,42 @@ pub(crate) fn collides(scene: &Scene) -> bool {
             ))
         })
         .collect();
+    // A SkyTrax rail swings out into the cells beside its column: no piece
+    // there may reach up to its lower end, and no other rail pass at its
+    // height.
+    for (n, rail) in scene.rails.iter().enumerate() {
+        let [a, b] = &rail.ends;
+        let (Some(pa), Some(pb)) = (a.point, b.point) else {
+            continue;
+        };
+        let (upper, lower) = if pa[1] >= pb[1] { (a, b) } else { (b, a) };
+        let (high, low) = (pa[1].max(pb[1]), pa[1].min(pb[1]));
+        let from = (upper.cell[0], upper.cell[1]);
+        let cells = swept(&rail.kind, from, upper.side as u8, lower.side as u8);
+        for (q, r) in cells {
+            if tops
+                .get(&[q, r])
+                .is_some_and(|top| *top > low - RAIL_CLEARANCE)
+            {
+                return true;
+            }
+            let passes = |a: &[f32; 3], b: &[f32; 3]| {
+                (0..=20).any(|i| {
+                    let t = i as f32 / 20.0;
+                    let y = a[1] + (b[1] - a[1]) * t;
+                    cell_at(a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t) == [q, r]
+                        && (low - RAIL_CLEARANCE..=high + RAIL_CLEARANCE).contains(&y)
+                })
+            };
+            if scene.rails.iter().enumerate().any(|(m, other)| {
+                m != n
+                    && other.kind == RailKind::Straight
+                    && matches!((other.ends[0].point, other.ends[1].point), (Some(a), Some(b)) if passes(&a, &b))
+            }) {
+                return true;
+            }
+        }
+    }
     for (a, b, ca, cb) in &segments {
         for i in 1..20 {
             let t = i as f32 / 20.0;
@@ -403,6 +440,9 @@ pub(crate) fn collides(scene: &Scene) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::placement::PlacedTile as ScenePiece;
+    use crate::app::scene::SceneRail;
+    use crate::generate::build::{KST_HEIGHT, SLIDES, Support, is_skytrax, placeable_kinds};
     use crate::generate::flow::Step;
 
     fn run(steps: &[(usize, Option<u8>)], released_by: Option<usize>) -> Run {
@@ -563,14 +603,19 @@ mod tests {
         let course = (1..12)
             .filter_map(|seed| generate(&stock, &[], seed, Settings::for_target(60), None).ok())
             .flat_map(|g| g.courses)
-            .find(|c| c.plan.tiles.iter().any(|t| t.tower.is_some()))
+            .find(|c| {
+                c.plan
+                    .tiles
+                    .iter()
+                    .any(|t| matches!(t.support, Support::Tower { .. }))
+            })
             .expect("a course with a tower");
         let scene = Scene::from_course(&course.course.course);
         let on_tower = course
             .plan
             .tiles
             .iter()
-            .find(|t| t.tower.is_some())
+            .find(|t| matches!(t.support, Support::Tower { .. }))
             .unwrap();
         let placed = scene
             .tiles
@@ -635,6 +680,142 @@ mod tests {
         });
         assert!(through, "a marble falls from the drop into the catch");
         assert_scene_consistent(&course);
+    }
+
+    fn skytrax_boxes() -> BillOfMaterials {
+        stock_of(&["starter_xxl", "action_xxl_skytrax", "ext_skytrax"])
+    }
+
+    /// Kinds of the tiles marbles pass.
+    fn passed(course: &GeneratedCourse) -> HashSet<TileKind> {
+        let board = Board::from_course(&course.course.course);
+        routes(&board, Catalogue::shared())
+            .iter()
+            .flat_map(|(_, r)| r.steps.iter())
+            .map(|s| board.tiles[s.tile].kind.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_marble_passes_every_required_skytrax_piece() {
+        let stock = skytrax_boxes();
+        let kinds: Vec<_> = placeable_kinds().into_iter().filter(is_skytrax).collect();
+        assert_eq!(kinds.len(), 14);
+        for kind in kinds {
+            let required = std::slice::from_ref(&kind);
+            let made = generate(&stock, required, 3, Settings::for_target(20), None)
+                .unwrap_or_else(|e| panic!("{kind:?}: {e}"));
+            for course in &made.courses {
+                assert!(passed(course).contains(&kind), "no marble in {kind:?}");
+                assert_scene_consistent(course);
+            }
+        }
+    }
+
+    /// SkyTrax pieces read back at their planned heights, on pillars and on
+    /// each other, every kind of SkyTrax rail gets used, and a marble rolls
+    /// down it.
+    #[test]
+    fn skytrax_columns_and_slides_read_back_as_planned() {
+        let stock = skytrax_boxes();
+        let mut slides = HashSet::new();
+        let (mut pillars, mut stacked) = (false, false);
+        for seed in 1..40 {
+            let Ok(made) = generate(&stock, &[], seed, Settings::for_target(35), None) else {
+                continue;
+            };
+            for course in &made.courses {
+                assert_scene_consistent(course);
+                let board = Board::from_course(&course.course.course);
+                for t in &course.plan.tiles {
+                    assert!(
+                        board
+                            .tiles
+                            .iter()
+                            .any(|b| (b.cell, &b.kind, b.height) == (t.cell, &t.kind, t.height)),
+                        "{t:?} reads back elsewhere"
+                    );
+                    match t.support {
+                        Support::Pillar { low, .. } => {
+                            pillars = true;
+                            assert!(low > 0 || is_skytrax(&t.kind), "{t:?}");
+                        }
+                        Support::Piece(below) => {
+                            stacked = true;
+                            let below = &course.plan.tiles[below];
+                            assert!(is_skytrax(&t.kind) && is_skytrax(&below.kind));
+                            assert_eq!(t.height - below.height, KST_HEIGHT);
+                        }
+                        _ => {}
+                    }
+                }
+                let runs = routes(&board, Catalogue::shared());
+                for rail in &course.plan.rails {
+                    if rail.kind == RailKind::Straight {
+                        continue;
+                    }
+                    let end = |i: usize| (course.plan.tiles[i].cell, course.plan.tiles[i].height);
+                    let at = |i: usize| (board.tiles[i].cell, board.tiles[i].height);
+                    assert!(
+                        runs.iter().any(|(_, r)| r.steps.windows(2).any(|w| {
+                            at(w[0].tile) == end(rail.from_tile)
+                                && at(w[1].tile) == end(rail.to_tile)
+                        })),
+                        "no marble on {rail:?}"
+                    );
+                    slides.insert(rail.kind.clone());
+                }
+            }
+            if slides.len() == SLIDES.len() && pillars && stacked {
+                return;
+            }
+        }
+        panic!("pillars {pillars}, stacked {stacked}, only {slides:?}");
+    }
+
+    /// The action box has eight stackers and no other start or finish.
+    #[test]
+    fn a_skytrax_action_box_alone_gives_courses() {
+        let stock = stock_of(&["action_m_skytrax"]);
+        let made = generate(&stock, &[], 1, Settings::for_target(15), None).expect("generates");
+        let kinds = passed(&made.courses[0]);
+        assert!(kinds.contains(&TileKind::KstStarter) && kinds.contains(&TileKind::KstFinish));
+    }
+
+    /// A slide from side 0 to side 1 of the cell at the origin, over a piece
+    /// `level` small stackers up in one of the cells it swings out into.
+    fn slide_past(level: i32) -> Scene {
+        let tile = |kind, cell, level| ScenePiece {
+            kind,
+            cell,
+            level,
+            stackers: 0,
+            rotation: 0,
+            retainer: None,
+            holder: 0,
+        };
+        let y = |height: i32| height as f32 * SMALL_STACKER_HEIGHT + 0.27;
+        Scene::from_pieces(
+            Vec::new(),
+            vec![
+                tile(TileKind::KstMultiCatchDrop, [0, 0], 12),
+                tile(TileKind::KstMultiCatchDrop, [0, 0], 8),
+                tile(TileKind::Curve, [1, -1], level),
+            ],
+            vec![SceneRail::between(
+                RailKind::KstSlide60L,
+                None,
+                ([0, 0], 0, y(12)),
+                ([0, 0], 1, y(8)),
+            )],
+        )
+    }
+
+    #[test]
+    fn a_slide_needs_room_beside_its_column() {
+        assert!(!collides(&slide_past(4)));
+        assert!(collides(&slide_past(8)));
+        assert!(collides(&slide_past(20)));
     }
 
     #[test]

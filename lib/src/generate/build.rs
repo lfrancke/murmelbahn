@@ -20,7 +20,7 @@ use crate::app::rail::{RailConstructionData, RailConstructionExitIdentifier, Rai
 use crate::app::scene::SMALL_STACKER_HEIGHT;
 use crate::app::skytrax;
 use crate::generate::catalogue::{Catalogue, Port, TileSpec};
-use crate::generate::flow::{Cell, local_side, world_side};
+use crate::generate::flow::{Cell, local_side, neighbour, world_side};
 use crate::physical::Element;
 
 /// Where base plates go, in the order they are used. Plates tile the floor on
@@ -126,7 +126,7 @@ pub(crate) const ACTION_TILES: [TileKind; 4] = [
 /// More pieces laid between start and finish, besides [`PATH_TILES`]: pieces a marble rolls through with both ends at groove
 /// height. A jumper entered at local 3 launches the first marble up to 2.8
 /// into the next piece, which the flow check accepts or refuses.
-pub(crate) const EXTRA_PATH_TILES: [TileKind; 10] = [
+pub(crate) const EXTRA_PATH_TILES: [TileKind; 19] = [
     TileKind::Hammer,
     TileKind::Loop,
     TileKind::Jumper,
@@ -137,11 +137,132 @@ pub(crate) const EXTRA_PATH_TILES: [TileKind; 10] = [
     TileKind::FlexibleTwoInOneB,
     TileKind::ColorSwapEmpty,
     TileKind::ColorSwapPreloaded,
+    TileKind::Kst2In1L,
+    TileKind::Kst2In1R,
+    TileKind::Kst3In1,
+    TileKind::KstCrossingCatchDrop,
+    TileKind::KstCurveCatch,
+    TileKind::KstCurveDrop,
+    TileKind::Kst120CatchDrop60L,
+    TileKind::Kst120CatchDrop60R,
+    TileKind::Kst180Catch6060,
 ];
+
+/// SkyTrax pieces that drop the marble through their middle onto the piece
+/// they stand on, see [`Builder::place_column`].
+pub(crate) const COLUMN_TILES: [TileKind; 2] = [TileKind::KstGtDrop, TileKind::KstMultiCatchDrop];
+
+/// SkyTrax pieces that take a marble dropping in from above and roll it out
+/// of one side.
+pub(crate) const COLUMN_CATCHERS: [TileKind; 3] = [
+    TileKind::KstMultiCatcher,
+    TileKind::KstCurveCatch,
+    TileKind::Kst180Catch6060,
+];
+
+/// SkyTrax rails that lead a marble down one SkyTrax piece's height.
+pub(crate) const SLIDES: [Slide; 6] = [
+    Slide::around(RailKind::KstSlide60L, 1),
+    Slide::around(RailKind::KstSlide60R, 5),
+    Slide::around(RailKind::KstSlide120L, 2),
+    Slide::around(RailKind::KstSlide120R, 4),
+    Slide::beside(RailKind::KstBernoulliL, 1),
+    Slide::beside(RailKind::KstBernoulliR, 5),
+];
+
+/// Where a SkyTrax rail leads, as every saved course has it: a slide winds
+/// down around the column from an exit of one piece to an exit of the piece
+/// under it, and a Bernoulli rail turns back towards the cell beside the one
+/// it left. Both end [`KST_HEIGHT`] small stackers lower.
+pub(crate) struct Slide {
+    pub kind: RailKind,
+    /// Sides from the upper exit to the lower one.
+    turn: u8,
+    /// Sides from the upper exit to the cell the rail ends in, `None` for the
+    /// cell it starts in.
+    beside: Option<u8>,
+}
+
+impl Slide {
+    const fn around(kind: RailKind, turn: u8) -> Slide {
+        Slide {
+            kind,
+            turn,
+            beside: None,
+        }
+    }
+
+    const fn beside(kind: RailKind, beside: u8) -> Slide {
+        Slide {
+            kind,
+            turn: 6 - beside,
+            beside: Some(beside),
+        }
+    }
+
+    pub(crate) fn element(&self) -> Element {
+        Element::try_from(&self.kind).expect("a SkyTrax rail is an element of its own")
+    }
+
+    /// Cell and world side the rail ends at, coming from `side` of `cell`.
+    pub(crate) fn end(&self, cell: Cell, side: u8) -> (Cell, u8) {
+        let target = match self.beside {
+            Some(turn) => neighbour(cell, (side + turn) % 6),
+            None => cell,
+        };
+        (target, (side + self.turn) % 6)
+    }
+}
+
+/// Cells beside `cell` a SkyTrax rail of `kind` between sides `from` and `to`
+/// swings out into: those a slide passes on its way around the column, or the
+/// one cell both ends of a Bernoulli rail face. Empty for other rails.
+pub(crate) fn swept(kind: &RailKind, cell: Cell, from: u8, to: u8) -> Vec<Cell> {
+    let around = match kind {
+        RailKind::KstBernoulliL | RailKind::KstBernoulliR => vec![from],
+        RailKind::KstSlide60L
+        | RailKind::KstSlide60R
+        | RailKind::KstSlide120L
+        | RailKind::KstSlide120R => {
+            let turn = (to + 6 - from) % 6;
+            if turn <= 3 {
+                (0..=turn).map(|i| (from + i) % 6).collect()
+            } else {
+                (0..=6 - turn).map(|i| (from + 6 - i) % 6).collect()
+            }
+        }
+        _ => Vec::new(),
+    };
+    around.into_iter().map(|s| neighbour(cell, s)).collect()
+}
+
+/// Small stackers a SkyTrax piece or tall pillar holds what stands on it
+/// above its own underside.
+pub const KST_HEIGHT: i32 = 4;
+
+/// Whether `kind` is a SkyTrax piece: it stands on a tall SkyTrax pillar and
+/// on other SkyTrax pieces, which other tiles do not.
+pub(crate) fn is_skytrax(kind: &TileKind) -> bool {
+    COLUMN_TILES.contains(kind)
+        || COLUMN_CATCHERS.contains(kind)
+        || matches!(
+            kind,
+            TileKind::KstStarter
+                | TileKind::KstFinish
+                | TileKind::Kst2In1L
+                | TileKind::Kst2In1R
+                | TileKind::Kst3In1
+                | TileKind::KstCrossingCatchDrop
+                | TileKind::KstCurveDrop
+                | TileKind::Kst120CatchDrop60L
+                | TileKind::Kst120CatchDrop60R
+        )
+}
 
 /// Finishes an open end may close with. The finish arena takes
 /// the marble through local side 3.
-pub(crate) const FINISH_TILES: [TileKind; 3] = [
+pub(crate) const FINISH_TILES: [TileKind; 4] = [
+    TileKind::KstFinish,
     TileKind::GoalBasin,
     TileKind::GoalRail,
     TileKind::FinishArena,
@@ -149,8 +270,12 @@ pub(crate) const FINISH_TILES: [TileKind; 3] = [
 
 /// Starts a course may have. A spinner lets one
 /// marble out of every gate with something attached, like a starter.
-pub(crate) const START_TILES: [TileKind; 3] =
-    [TileKind::Starter, TileKind::DomeStarter, TileKind::Spinner];
+pub(crate) const START_TILES: [TileKind; 4] = [
+    TileKind::Starter,
+    TileKind::KstStarter,
+    TileKind::DomeStarter,
+    TileKind::Spinner,
+];
 
 /// More action pieces, besides [`ACTION_TILES`]: the
 /// lever and the elevator lift the marble, the funnel (`Spiral`) drops it
@@ -236,7 +361,7 @@ pub fn can_place(kind: &TileKind) -> bool {
 
 /// Every kind the generator can place, so callers can offer them as required.
 /// A catch goes in under a drop, a funnel, after a catapult's throw or a
-/// trampoline's bounce.
+/// trampoline's bounce, a SkyTrax catcher under a SkyTrax drop.
 pub fn placeable_kinds() -> Vec<TileKind> {
     PATH_TILES
         .iter()
@@ -245,7 +370,8 @@ pub fn placeable_kinds() -> Vec<TileKind> {
         .chain(&START_TILES)
         .chain(&EXTRA_PATH_TILES)
         .chain(&EXTRA_ACTION_TILES)
-        .chain([&TileKind::Catch])
+        .chain(&COLUMN_TILES)
+        .chain([&TileKind::Catch, &TileKind::KstMultiCatcher])
         .cloned()
         .collect()
 }
@@ -256,26 +382,54 @@ pub struct PlannedTile {
     pub kind: TileKind,
     pub rotation: i32,
     /// Height of the tile's underside above the plate, in small stackers,
-    /// counting a tower under it as [`TOWER_HEIGHT`].
+    /// counting a tower under it as [`TOWER_HEIGHT`] and a SkyTrax piece or
+    /// pillar as what it holds the tile up by.
     pub height: i32,
-    /// Stacker tower the tile stands on, with `height - TOWER_HEIGHT` small
-    /// stackers between the tower and the tile.
-    pub tower: Option<TileKind>,
+    pub support: Support,
     /// Clear layer (index into [`Plan::layers`]) the tile stands on instead
     /// of a plate; its height then counts from the plate as well.
     pub layer: Option<usize>,
 }
 
+/// What holds a tile above the plate or clear layer of its cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Support {
+    Stackers,
+    /// A stacker tower, with `height - TOWER_HEIGHT` small stackers between
+    /// the tower and the tile.
+    Tower {
+        closed: bool,
+    },
+    /// SkyTrax pillars, the tall ones at the bottom.
+    Pillar {
+        tall: i32,
+        low: i32,
+    },
+    /// The SkyTrax piece (index into [`Plan::tiles`]) right under it.
+    Piece(usize),
+}
+
 /// A stacker tower is fourteen small stackers tall.
 pub const TOWER_HEIGHT: i32 = 14;
 
-/// Towers a tile can stand on, the closed one first since the open one lets
-/// marbles drop through it.
-const TOWERS: [TileKind; 2] = [TileKind::StackerTowerClosed, TileKind::StackerTowerOpened];
+fn tower_kind(closed: bool) -> TileKind {
+    if closed {
+        TileKind::StackerTowerClosed
+    } else {
+        TileKind::StackerTowerOpened
+    }
+}
 
 /// Retainer ids of towers in generated courses start here; ids below it
 /// belong to plates and clear layers.
 const FIRST_TOWER_ID: i32 = 1000;
+
+/// Retainer ids of SkyTrax pieces start here, one per tile.
+const FIRST_SKYTRAX_ID: i32 = 2000;
+
+/// Retainer ids of SkyTrax pillars start here, [`PILLAR_IDS`] per tile.
+const FIRST_PILLAR_ID: i32 = 10_000;
+const PILLAR_IDS: i32 = 100;
 
 /// Layer ids of clear layers in generated courses start here, after the
 /// plates' ids.
@@ -336,6 +490,7 @@ pub struct PlannedRail {
     /// hold two tiles (a drop over a catch).
     pub from_tile: usize,
     pub to_tile: usize,
+    pub kind: RailKind,
     pub length: String,
 }
 
@@ -480,47 +635,67 @@ impl Builder<'_> {
         *self.used.entry(element.clone()).or_insert(0) -= n;
     }
 
-    /// A tower to put under a tile `height` small stackers up, when the stock
-    /// has one and the tile is high enough to stand on it.
-    pub(crate) fn tower_for(&self, height: i32) -> Option<TileKind> {
-        if height < TOWER_HEIGHT {
-            return None;
+    /// What to put under `kind` for it to stand `height` small stackers up,
+    /// going by the stock: SkyTrax pillars for a SkyTrax piece, a tower for
+    /// a tile high enough to stand on one, else stackers. Other tiles stand
+    /// on SkyTrax pillars, a low one on top, where the stackers run out.
+    pub(crate) fn support_for(&self, kind: &TileKind, height: i32) -> Support {
+        if height == 0 {
+            return Support::Stackers;
         }
-        TOWERS
-            .iter()
-            .find(|t| {
-                Element::elements_for_tilekind(t)
-                    .iter()
-                    .all(|e| self.stock.get(e).copied().unwrap_or(0) > 0)
-            })
-            .cloned()
+        let s = |e: Element| self.stock.get(&e).copied().unwrap_or(0);
+        let pillar = |least_low: i32| {
+            let tall = ((height - least_low).max(0) / KST_HEIGHT).min(s(Element::KstHs20));
+            let low = height - tall * KST_HEIGHT;
+            (low <= s(Element::KstHs5)).then_some(Support::Pillar { tall, low })
+        };
+        if is_skytrax(kind)
+            && let Some(support) = pillar(0)
+        {
+            return support;
+        }
+        if height >= TOWER_HEIGHT {
+            // The closed tower first, since the open one lets marbles drop
+            // through it.
+            for closed in [true, false] {
+                if Element::elements_for_tilekind(&tower_kind(closed))
+                    .into_iter()
+                    .all(|e| s(e) > 0)
+                {
+                    return Support::Tower { closed };
+                }
+            }
+        }
+        if s(Element::Stacker) < height / 2 || s(Element::StackerSmall) < height % 2 {
+            return pillar(1).unwrap_or(Support::Stackers);
+        }
+        Support::Stackers
     }
 
-    /// Takes the elements for a tile `height` small stackers up, standing on
-    /// `tower` if given and on stackers otherwise.
-    pub(crate) fn take_tile(
-        &mut self,
-        kind: &TileKind,
-        height: i32,
-        tower: Option<&TileKind>,
-    ) -> bool {
-        let mut needed: Vec<(Element, i32)> = Element::elements_for_tilekind(kind)
-            .into_iter()
-            .map(|e| (e, 1))
-            .collect();
-        let stack = match tower {
-            Some(t) => {
+    /// Elements of `support` under a tile `height` small stackers up.
+    fn support_elements(height: i32, support: Support) -> Vec<(Element, i32)> {
+        let mut needed = Vec::new();
+        let stack = match support {
+            Support::Stackers => height,
+            Support::Tower { closed } => {
                 needed.extend(
-                    Element::elements_for_tilekind(t)
+                    Element::elements_for_tilekind(&tower_kind(closed))
                         .into_iter()
                         .map(|e| (e, 1)),
                 );
                 height - TOWER_HEIGHT
             }
-            None => height,
+            Support::Pillar { tall, low } => {
+                return vec![(Element::KstHs20, tall), (Element::KstHs5, low)];
+            }
+            Support::Piece(_) => return Vec::new(),
         };
         needed.push((Element::Stacker, stack / 2));
         needed.push((Element::StackerSmall, stack % 2));
+        needed
+    }
+
+    fn take_all(&mut self, needed: Vec<(Element, i32)>) -> bool {
         let mut taken = Vec::new();
         for (element, n) in &needed {
             if !self.take(element, *n) {
@@ -532,6 +707,27 @@ impl Builder<'_> {
             taken.push((element.clone(), *n));
         }
         true
+    }
+
+    pub(crate) fn take_support(&mut self, height: i32, support: Support) -> bool {
+        self.take_all(Self::support_elements(height, support))
+    }
+
+    pub(crate) fn give_support_back(&mut self, height: i32, support: Support) {
+        for (element, n) in Self::support_elements(height, support) {
+            self.give_back(&element, n);
+        }
+    }
+
+    /// Takes the elements for a tile `height` small stackers above what its
+    /// cell offers, held by `support`.
+    pub(crate) fn take_tile(&mut self, kind: &TileKind, height: i32, support: Support) -> bool {
+        let mut needed: Vec<(Element, i32)> = Element::elements_for_tilekind(kind)
+            .into_iter()
+            .map(|e| (e, 1))
+            .collect();
+        needed.extend(Self::support_elements(height, support));
+        self.take_all(needed)
     }
 
     /// Height tiles in `cell` stand on: a clear layer's top or the plate.
@@ -871,8 +1067,8 @@ impl Builder<'_> {
             if stack < 0 {
                 return None;
             }
-            let tower = self.tower_for(stack);
-            if !self.take_tile(kind, stack, tower.as_ref()) {
+            let support = self.support_for(kind, stack);
+            if !self.take_tile(kind, stack, support) {
                 return None;
             }
             let layer = self.layer_at(cell, height);
@@ -882,7 +1078,7 @@ impl Builder<'_> {
                 kind: kind.clone(),
                 rotation,
                 height,
-                tower,
+                support,
                 layer,
             });
             self.placed(kind);
@@ -911,6 +1107,9 @@ impl Builder<'_> {
             TileKind::Drop | TileKind::Spiral | TileKind::ThreeEntranceFunnel
         ) {
             return self.place_drop(cell, kind, entry, height, through_rail);
+        }
+        if COLUMN_TILES.contains(kind) {
+            return self.place_fall(cell, kind, entry, height);
         }
         if *kind == TileKind::Bridge {
             return self.place_bridge(cell, entry, height);
@@ -1110,8 +1309,8 @@ impl Builder<'_> {
         if stack < 0 {
             return None;
         }
-        let tower = self.tower_for(stack);
-        if !self.take_tile(kind, stack, tower.as_ref()) {
+        let support = self.support_for(kind, stack);
+        if !self.take_tile(kind, stack, support) {
             return None;
         }
         let layer = self.layer_at(cell, height);
@@ -1121,7 +1320,7 @@ impl Builder<'_> {
             kind: kind.clone(),
             rotation,
             height,
-            tower,
+            support,
             layer,
         });
         self.placed(kind);
@@ -1175,7 +1374,7 @@ impl Builder<'_> {
         let away = world_side(3, rotation);
         let mut far = cell;
         for _ in 0..cells {
-            far = crate::generate::flow::neighbour(far, away);
+            far = neighbour(far, away);
         }
         let mut heights: Vec<i32> = if *kind == TileKind::Catapult {
             vec![height - 2, height - 4, height, height - 6]
@@ -1191,7 +1390,7 @@ impl Builder<'_> {
         } else {
             rotations.into_iter().find(|r| {
                 let out = world_side(0, *r);
-                out != (away + 3) % 6 && self.free(crate::generate::flow::neighbour(far, out))
+                out != (away + 3) % 6 && self.free(neighbour(far, out))
             })?
         };
         let stack = height - self.surface_at(cell, height);
@@ -1199,17 +1398,17 @@ impl Builder<'_> {
         if stack < 0 || far_stack < 0 {
             return None;
         }
-        let tower = self.tower_for(stack);
-        if !self.take_tile(kind, stack, tower.as_ref()) {
+        let support = self.support_for(kind, stack);
+        if !self.take_tile(kind, stack, support) {
             return None;
         }
-        let far_tower = self.tower_for(far_stack);
-        if !self.take_tile(&partner, far_stack, far_tower.as_ref()) {
+        let far_support = self.support_for(&partner, far_stack);
+        if !self.take_tile(&partner, far_stack, far_support) {
             return None;
         }
         for (c, k, r, h, t) in [
-            (cell, kind.clone(), rotation, height, tower),
-            (far, partner.clone(), far_rotation, far_height, far_tower),
+            (cell, kind.clone(), rotation, height, support),
+            (far, partner.clone(), far_rotation, far_height, far_support),
         ] {
             let layer = self.layer_at(c, h);
             self.occupy(c, h);
@@ -1218,7 +1417,7 @@ impl Builder<'_> {
                 kind: k.clone(),
                 rotation: r,
                 height: h,
-                tower: t,
+                support: t,
                 layer,
             });
             self.placed(&k);
@@ -1245,9 +1444,9 @@ impl Builder<'_> {
         let kind = TileKind::Bridge;
         let rotation = (0..6).find(|r| local_side(entry, *r) == 3)?;
         let out = world_side(0, rotation);
-        let first = crate::generate::flow::neighbour(cell, out);
-        let second = crate::generate::flow::neighbour(first, out);
-        let far = crate::generate::flow::neighbour(second, out);
+        let first = neighbour(cell, out);
+        let second = neighbour(first, out);
+        let far = neighbour(second, out);
         if [first, second, far]
             .iter()
             .any(|c| !self.free(*c) || self.layer_of(*c).is_some())
@@ -1258,8 +1457,8 @@ impl Builder<'_> {
         if height < 0 || stack < 0 {
             return None;
         }
-        let tower = self.tower_for(stack);
-        if !self.take_tile(&kind, stack, tower.as_ref()) {
+        let support = self.support_for(&kind, stack);
+        if !self.take_tile(&kind, stack, support) {
             return None;
         }
         let layer = self.layer_at(cell, height);
@@ -1271,7 +1470,7 @@ impl Builder<'_> {
             kind: kind.clone(),
             rotation,
             height,
-            tower,
+            support,
             layer,
         });
         self.placed(&kind);
@@ -1336,7 +1535,7 @@ impl Builder<'_> {
             let more = 1 + self.rng.below(owned.min(4) as usize - 1);
             for _ in 0..more {
                 let (last, last_height) = *mats.last().expect("one mat");
-                let c = crate::generate::flow::neighbour(last, on);
+                let c = neighbour(last, on);
                 let drop = self.rng.below(3) as i32;
                 let h = last_height - drop;
                 if !(self.free(c) && h >= self.surface_at(c, h) && self.free_at(c, h)) {
@@ -1346,7 +1545,7 @@ impl Builder<'_> {
             }
         }
         let (last, last_height) = *mats.last().expect("one mat");
-        let next = crate::generate::flow::neighbour(last, on);
+        let next = neighbour(last, on);
         let catch_height = [2, 0, 4]
             .into_iter()
             .map(|d| last_height - d)
@@ -1355,20 +1554,20 @@ impl Builder<'_> {
         self.rng.shuffle(&mut rotations);
         let catch_rotation = rotations.into_iter().find(|r| {
             let out = world_side(0, *r);
-            out != (on + 3) % 6 && self.free(crate::generate::flow::neighbour(next, out))
+            out != (on + 3) % 6 && self.free(neighbour(next, out))
         })?;
         let mut pieces = Vec::new();
         for (c, h) in &mats {
             let stack = h - self.surface_at(*c, *h);
-            let tower = self.tower_for(stack);
-            if !self.take_tile(&kind, stack, tower.as_ref()) {
+            let support = self.support_for(&kind, stack);
+            if !self.take_tile(&kind, stack, support) {
                 return None;
             }
-            pieces.push((*c, kind.clone(), rotation, *h, tower));
+            pieces.push((*c, kind.clone(), rotation, *h, support));
         }
         let catch_stack = catch_height - self.surface_at(next, catch_height);
-        let catch_tower = self.tower_for(catch_stack);
-        if !self.take_tile(&TileKind::Catch, catch_stack, catch_tower.as_ref()) {
+        let catch_support = self.support_for(&TileKind::Catch, catch_stack);
+        if !self.take_tile(&TileKind::Catch, catch_stack, catch_support) {
             return None;
         }
         pieces.push((
@@ -1376,7 +1575,7 @@ impl Builder<'_> {
             TileKind::Catch,
             catch_rotation,
             catch_height,
-            catch_tower,
+            catch_support,
         ));
         for (c, k, r, h, t) in pieces {
             let layer = self.layer_at(c, h);
@@ -1386,7 +1585,7 @@ impl Builder<'_> {
                 kind: k.clone(),
                 rotation: r,
                 height: h,
-                tower: t,
+                support: t,
                 layer,
             });
             self.placed(&k);
@@ -1447,10 +1646,10 @@ impl Builder<'_> {
             let next = (cell.0 + dx, cell.1 + dy);
             side != entry && self.free_at(next, catch_height)
         })?;
-        if !self.take_tile(kind, 0, None) {
+        if !self.take_tile(kind, 0, Support::Stackers) {
             return None;
         }
-        if !self.take_tile(&TileKind::Catch, catch_height, None) {
+        if !self.take_tile(&TileKind::Catch, catch_height, Support::Stackers) {
             for e in Element::elements_for_tilekind(kind) {
                 self.give_back(&e, 1);
             }
@@ -1463,7 +1662,7 @@ impl Builder<'_> {
             kind: kind.clone(),
             rotation: drop_rotation,
             height,
-            tower: None,
+            support: Support::Stackers,
             layer: self.layer_of(cell),
         });
         self.entered_tile = self.tiles.len() - 1;
@@ -1472,7 +1671,7 @@ impl Builder<'_> {
             kind: TileKind::Catch,
             rotation: catch_rotation,
             height: catch_height,
-            tower: None,
+            support: Support::Stackers,
             layer: None,
         });
         self.placed(kind);
@@ -1486,6 +1685,202 @@ impl Builder<'_> {
             depth: 0,
             adjacent_only: false,
         }])
+    }
+
+    /// Puts SkyTrax `pieces` (kind and rotation, top down) into `cell`, each
+    /// standing on the next, the first one `height` small stackers up.
+    /// Returns the index of the first one's tile.
+    fn place_column(
+        &mut self,
+        cell: Cell,
+        height: i32,
+        pieces: &[(TileKind, i32)],
+    ) -> Option<usize> {
+        let bottom = height - KST_HEIGHT * (pieces.len() as i32 - 1);
+        let surface = self.surface_at(cell, height);
+        if bottom < surface {
+            return None;
+        }
+        let (last, _) = pieces.last()?;
+        let support = self.support_for(last, bottom - surface);
+        let mut needed = Self::support_elements(bottom - surface, support);
+        for (kind, _) in pieces {
+            needed.extend(
+                Element::elements_for_tilekind(kind)
+                    .into_iter()
+                    .map(|e| (e, 1)),
+            );
+        }
+        if !self.take_all(needed) {
+            return None;
+        }
+        let layer = self.layer_at(cell, height);
+        self.occupy(cell, height);
+        let first = self.tiles.len();
+        for (i, (kind, rotation)) in pieces.iter().enumerate() {
+            self.tiles.push(PlannedTile {
+                cell,
+                kind: kind.clone(),
+                rotation: *rotation,
+                height: height - KST_HEIGHT * i as i32,
+                support: if i + 1 < pieces.len() {
+                    Support::Piece(first + i + 1)
+                } else {
+                    support
+                },
+                layer,
+            });
+            self.placed(kind);
+        }
+        Some(first)
+    }
+
+    /// SkyTrax pieces for a marble entering `kind` through world side `entry`
+    /// and falling through its middle: `kind`, now and then another drop, and
+    /// a catcher that rolls the marble out to a free cell none of `blocked`.
+    /// Returns them top down with the side the marble leaves by.
+    fn fall_pieces(
+        &mut self,
+        cell: Cell,
+        kind: &TileKind,
+        entry: u8,
+        height: i32,
+        blocked: &[Cell],
+    ) -> Option<(Vec<(TileKind, i32)>, u8)> {
+        let mut rotations: Vec<i32> = (0..6).collect();
+        self.rng.shuffle(&mut rotations);
+        let spec = self.cat.get(kind)?;
+        let rotation = *rotations.iter().find(|r| {
+            spec.next(Port::Side(local_side(entry, **r)), 0)
+                .first()
+                .is_some_and(|t| t.to == Port::Middle)
+        })?;
+        let mut pieces = vec![(kind.clone(), rotation)];
+        let more = TileKind::KstMultiCatchDrop;
+        let room = height - self.surface_at(cell, height);
+        if room >= 2 * KST_HEIGHT
+            && self.rng.below(3) == 0
+            && !self.available(std::slice::from_ref(&more)).is_empty()
+        {
+            pieces.push((more, 0));
+        }
+        let low = height - KST_HEIGHT * pieces.len() as i32;
+        let mut catchers = self.available(&COLUMN_CATCHERS);
+        self.rng.shuffle(&mut catchers);
+        catchers.sort_by_key(|k| !self.required.contains(k));
+        let catcher = catchers.into_iter().next()?;
+        let Port::Side(out) = self.cat.get(&catcher)?.next(Port::Middle, 0).first()?.to else {
+            return None;
+        };
+        self.rng.shuffle(&mut rotations);
+        let turned = rotations.into_iter().find(|r| {
+            let side = world_side(out, *r);
+            let next = neighbour(cell, side);
+            side != entry && !blocked.contains(&next) && self.free_at(next, low)
+        })?;
+        pieces.push((catcher, turned));
+        Some((pieces, world_side(out, turned)))
+    }
+
+    /// Places a SkyTrax drop at `cell` on a catcher the marble falls into.
+    fn place_fall(
+        &mut self,
+        cell: Cell,
+        kind: &TileKind,
+        entry: u8,
+        height: i32,
+    ) -> Option<Vec<Open>> {
+        let (pieces, side) = self.fall_pieces(cell, kind, entry, height, &[])?;
+        self.entered_tile = self.place_column(cell, height, &pieces)?;
+        Some(vec![self.leaving(self.tiles.len() - 1, side, 0)])
+    }
+
+    /// The open end of a marble leaving tile `tile` through world side `side`
+    /// after a drop.
+    fn leaving(&self, tile: usize, side: u8, depth: u32) -> Open {
+        let t = &self.tiles[tile];
+        Open {
+            tile,
+            cell: t.cell,
+            side,
+            height: t.height,
+            level_run: 1,
+            depth,
+            adjacent_only: false,
+        }
+    }
+
+    /// Leads the marble leaving `open`'s SkyTrax piece down `slide` into a
+    /// SkyTrax piece of `kind`: under the piece it leaves for a slide around
+    /// the column, in the cell beside it for a Bernoulli rail. On `None` the
+    /// builder may be left changed.
+    pub(crate) fn put_slide(
+        &mut self,
+        open: &Open,
+        slide: &Slide,
+        kind: &TileKind,
+    ) -> Option<Vec<Open>> {
+        let from = self.tiles[open.tile].clone();
+        if !is_skytrax(&from.kind) || !is_skytrax(kind) || open.adjacent_only {
+            return None;
+        }
+        let (cell, entry) = slide.end(open.cell, open.side);
+        let height = open.height - KST_HEIGHT;
+        let swept = swept(&slide.kind, open.cell, open.side, entry);
+        let clear = |c: &Cell| {
+            !self.taken.contains(c)
+                && !self.taken_under.contains(c)
+                && self.layer_cells.get(c).is_none_or(|(_, s)| height >= *s)
+        };
+        if !swept.iter().all(clear) || !self.take(&slide.element(), 1) {
+            return None;
+        }
+        let under = cell == open.cell;
+        if under {
+            let surface = self.surface_at(cell, open.height);
+            if height < surface || matches!(from.support, Support::Piece(_)) {
+                return None;
+            }
+            self.give_support_back(open.height - surface, from.support);
+        } else if !self.free_at(cell, height) {
+            return None;
+        }
+        let (pieces, sides) = if COLUMN_TILES.contains(kind) {
+            let (pieces, side) = self.fall_pieces(cell, kind, entry, height, &swept)?;
+            (pieces, vec![side])
+        } else {
+            let mut rotations: Vec<i32> = (0..6).collect();
+            self.rng.shuffle(&mut rotations);
+            let spec = self.cat.get(kind)?;
+            let (rotation, side) = rotations.into_iter().find_map(|r| {
+                match spec.next(Port::Side(local_side(entry, r)), 0).first()?.to {
+                    Port::Side(out) => Some((r, world_side(out, r))),
+                    _ => None,
+                }
+                .filter(|(_, side)| !swept.contains(&neighbour(cell, *side)))
+            })?;
+            (vec![(kind.clone(), rotation)], vec![side])
+        };
+        let first = self.place_column(cell, height, &pieces)?;
+        if under {
+            self.tiles[open.tile].support = Support::Piece(first);
+        }
+        self.taken.extend(swept);
+        self.rails.push(PlannedRail {
+            from: (open.cell, open.side),
+            to: (cell, entry),
+            from_tile: open.tile,
+            to_tile: first,
+            kind: slide.kind.clone(),
+            length: format!("{:?}", slide.kind),
+        });
+        let last = self.tiles.len() - 1;
+        Some(
+            sides
+                .into_iter()
+                .map(|side| self.leaving(last, side, open.depth + 1))
+                .collect(),
+        )
     }
 
     /// Whether the tile `open` leaves stands on the clear layer of its cell.
@@ -1623,11 +2018,15 @@ impl Builder<'_> {
                     to: (target, entry),
                     from_tile: open.tile,
                     to_tile,
+                    kind: RailKind::Straight,
                     length: format!("{rail:?}"),
                 });
             }
         };
-        if ACTION_TILES.contains(kind) || EXTRA_ACTION_TILES.contains(kind) {
+        if ACTION_TILES.contains(kind)
+            || EXTRA_ACTION_TILES.contains(kind)
+            || COLUMN_TILES.contains(kind)
+        {
             let placed = if *kind == TileKind::Splash && (rail.is_some() || drop != 0) {
                 None
             } else {
@@ -1783,6 +2182,16 @@ pub(crate) fn into_plan(b: Builder) -> Plan {
     }
 }
 
+/// Retainer id of tile `i`, which only SkyTrax pieces have.
+fn skytrax_id(kind: &TileKind, i: usize) -> Option<i32> {
+    is_skytrax(kind).then_some(FIRST_SKYTRAX_ID + i as i32)
+}
+
+/// Retainer id of the `n`th pillar from the bottom under tile `i`.
+fn pillar_id(i: usize, n: i32) -> i32 {
+    FIRST_PILLAR_ID + i as i32 * PILLAR_IDS + n
+}
+
 /// Where a planned tile goes in the save format.
 struct Holder {
     layer: HolderLayer,
@@ -1859,7 +2268,27 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
             light_stone_color_mode: None,
         }
     };
+    // The tile standing on each SkyTrax piece.
+    let above: HashMap<usize, usize> = plan
+        .tiles
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| match t.support {
+            Support::Piece(below) => Some((below, i)),
+            _ => None,
+        })
+        .collect();
+    let within = |index: usize, construction_data, child: Option<TileTowerTreeNodeData>| {
+        TileTowerTreeNodeData {
+            index: index as i32,
+            construction_data,
+            children: child.into_iter().collect(),
+        }
+    };
     for (i, tile) in plan.tiles.iter().enumerate() {
+        if matches!(tile.support, Support::Piece(_)) {
+            continue;
+        }
         let Holder {
             layer,
             slot,
@@ -1867,22 +2296,48 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
             surface,
         } = holder_of(tile);
         let stack = tile.height - surface;
-        let tree_node_data = match &tile.tower {
-            // The tower holds the tile in its top cell (child index 0).
-            Some(tower) => TileTowerTreeNodeData {
-                index: slot as i32,
-                construction_data: node(tower, 0, 0, Some(FIRST_TOWER_ID + i as i32)),
-                children: vec![TileTowerTreeNodeData {
-                    index: 0,
-                    construction_data: node(&tile.kind, stack - TOWER_HEIGHT, tile.rotation, None),
-                    children: Vec::new(),
-                }],
-            },
-            None => TileTowerTreeNodeData {
-                index: slot as i32,
-                construction_data: node(&tile.kind, stack, tile.rotation, None),
-                children: Vec::new(),
-            },
+        // Tiles standing on this one hang under it in its top cell (child
+        // index 0), as it does under a tower or pillar.
+        let mut column = vec![i];
+        while let Some(&next) = above.get(&column[column.len() - 1]) {
+            column.push(next);
+        }
+        let mut held = None;
+        for &t in column[1..].iter().rev() {
+            let upper = &plan.tiles[t];
+            held = Some(within(
+                0,
+                node(&upper.kind, 0, upper.rotation, skytrax_id(&upper.kind, t)),
+                held,
+            ));
+        }
+        let own = |index, stack, held| {
+            within(
+                index,
+                node(&tile.kind, stack, tile.rotation, skytrax_id(&tile.kind, i)),
+                held,
+            )
+        };
+        let tree_node_data = match tile.support {
+            Support::Tower { closed } => within(
+                slot,
+                node(&tower_kind(closed), 0, 0, Some(FIRST_TOWER_ID + i as i32)),
+                Some(own(0, stack - TOWER_HEIGHT, held)),
+            ),
+            Support::Pillar { tall, low } => {
+                let mut top = own(0, 0, held);
+                for n in (0..tall + low).rev() {
+                    let kind = if n < tall {
+                        TileKind::KstHs20
+                    } else {
+                        TileKind::KstHs5
+                    };
+                    let index = if n == 0 { slot } else { 0 };
+                    top = within(index, node(&kind, 0, 0, Some(pillar_id(i, n))), Some(top));
+                }
+                top
+            }
+            Support::Stackers | Support::Piece(_) => own(slot, stack, held),
         };
         let cell = CellConstructionData {
             local_hex_position: local,
@@ -1957,11 +2412,14 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
             .get(&tile.kind)
             .and_then(|s| s.exit(local_side(side, tile.rotation)).map(|e| e.height))
             .unwrap_or(0.27);
-        // A rail end on a tile that stands on a tower refers to the tower,
-        // at its own cell.
-        let (retainer_id, local) = match tile.tower {
-            Some(_) => (FIRST_TOWER_ID + i as i32, HexVector::new(0, 0)),
-            None => (holder_id, local),
+        // A rail end on a tile that stands on a tower, a pillar or a SkyTrax
+        // piece refers to that one, at its own cell.
+        let held_by = |id| (id, HexVector::new(0, 0));
+        let (retainer_id, local) = match tile.support {
+            Support::Tower { .. } => held_by(FIRST_TOWER_ID + i as i32),
+            Support::Pillar { tall, low } => held_by(pillar_id(i, tall + low - 1)),
+            Support::Piece(below) => held_by(FIRST_SKYTRAX_ID + below as i32),
+            Support::Stackers => (holder_id, local),
         };
         RailConstructionExitIdentifier {
             retainer_id,
@@ -1976,7 +2434,7 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
         .map(|r| RailConstructionData {
             exit_1_identifier: exit(r.from_tile, r.from.1),
             exit_2_identifier: exit(r.to_tile, r.to.1),
-            rail_kind: RailKind::Straight,
+            rail_kind: r.kind.clone(),
             materialized: None,
         })
         .collect();

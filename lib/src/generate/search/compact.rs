@@ -9,8 +9,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::app::course::Course;
+use crate::app::rail::RailKind;
 use crate::app::scene::Scene;
-use crate::generate::build::{Builder, Open, TOWER_HEIGHT, into_plan, to_course};
+use crate::generate::build::{Builder, Open, Support, TOWER_HEIGHT, into_plan, to_course};
 use crate::generate::catalogue::Catalogue;
 use crate::generate::collides;
 use crate::generate::flow::{Board, routes};
@@ -23,8 +24,17 @@ const MIN_DROP: i32 = 1;
 /// the tower under it.
 fn floor(b: &Builder, tile: usize) -> i32 {
     let t = &b.tiles[tile];
-    let surface = t.layer.map_or(0, |l| b.layers[l].height + 1);
-    surface + if t.tower.is_some() { TOWER_HEIGHT } else { 0 }
+    surface(b, tile)
+        + if matches!(t.support, Support::Tower { .. }) {
+            TOWER_HEIGHT
+        } else {
+            0
+        }
+}
+
+/// Height of the plate or clear layer a tile's cell offers.
+fn surface(b: &Builder, tile: usize) -> i32 {
+    b.tiles[tile].layer.map_or(0, |l| b.layers[l].height + 1)
 }
 
 /// The tiles marbles pass, as plan indices, and the links between them.
@@ -59,7 +69,8 @@ fn links(b: &Builder, cat: &Catalogue) -> BTreeSet<(usize, usize)> {
 
 /// The lowest heights that keep every link as it was in kind: a drop stays a
 /// drop of at least [`MIN_DROP`] (or level, if it was) and never grows, a
-/// rise (a lift) and two tiles in one cell keep their exact difference, and
+/// rise (a lift), a SkyTrax rail and two tiles in one cell keep their exact
+/// difference, and
 /// open ends and tiles no marble passes stay where they are. Computed as the
 /// least fixed point from the floors upwards, so no height ends above its
 /// original.
@@ -88,6 +99,10 @@ fn lowest(
         } else {
             pairs.push((a, c, d, d));
         }
+    }
+    for r in b.rails.iter().filter(|r| r.kind != RailKind::Straight) {
+        let d = orig[r.from_tile] - orig[r.to_tile];
+        pairs.push((r.from_tile, r.to_tile, d, d));
     }
     let mut cells: BTreeMap<(i32, i32), Vec<usize>> = BTreeMap::new();
     for (i, t) in b.tiles.iter().enumerate() {
@@ -141,9 +156,22 @@ fn with_heights<'a>(b: &Builder<'a>, open: &mut [Open], h: &[i32]) -> Option<Bui
         if new < 0 {
             return None;
         }
+        nb.tiles[i].height = new_h;
+        match b.tiles[i].support {
+            Support::Piece(_) => continue,
+            Support::Pillar { .. } => {
+                nb.give_support_back(old, b.tiles[i].support);
+                let support = nb.support_for(&b.tiles[i].kind, new);
+                if !nb.take_support(new, support) {
+                    return None;
+                }
+                nb.tiles[i].support = support;
+                continue;
+            }
+            Support::Stackers | Support::Tower { .. } => {}
+        }
         large += old / 2 - new / 2;
         small += old % 2 - new % 2;
-        nb.tiles[i].height = new_h;
     }
     for (element, n) in [(Element::Stacker, large), (Element::StackerSmall, small)] {
         if n > 0 {

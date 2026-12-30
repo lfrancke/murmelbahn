@@ -23,10 +23,11 @@ mod motifs;
 
 use crate::app::course::Course;
 use crate::app::layer::TileKind;
+use crate::app::rail::RailKind;
 use crate::generate::build::{
-    ACTION_TILES, Builder, EXTRA_ACTION_TILES, EXTRA_PATH_TILES, FINISH_TILES,
-    MORE_PLATE_POSITIONS, Open, PATH_TILES, PLATE_POSITIONS, Plan, PlannedTile, Refusal,
-    START_TILES, into_plan, new_builder, to_course,
+    ACTION_TILES, Builder, COLUMN_TILES, EXTRA_ACTION_TILES, EXTRA_PATH_TILES, FINISH_TILES,
+    KST_HEIGHT, MORE_PLATE_POSITIONS, Open, PATH_TILES, PLATE_POSITIONS, Plan, PlannedTile,
+    Refusal, SLIDES, START_TILES, Slide, Support, into_plan, is_skytrax, new_builder, to_course,
 };
 use crate::generate::catalogue::{Catalogue, Port};
 use crate::generate::flow::{Board, Outcome, Stop, local_side, neighbour, routes, world_side};
@@ -81,6 +82,11 @@ const MAX_RAIL_DROP: i32 = 8;
 
 /// Rail extensions tried per open end and step, besides every neighbour.
 const RAIL_OPTIONS: usize = 6;
+
+/// SkyTrax rails tried per open end and step, and how many may become
+/// children.
+const SLIDE_TRIES: usize = 6;
+const SLIDE_CHILDREN: usize = 2;
 
 /// Courses of at least this many tiles may start with several gates open.
 const MULTI_GATE_TILES: usize = 40;
@@ -266,7 +272,7 @@ fn stub(depth: u32, target: usize) -> u32 {
 }
 
 fn is_action(kind: &TileKind) -> bool {
-    ACTION_TILES.contains(kind) || EXTRA_ACTION_TILES.contains(kind)
+    ACTION_TILES.contains(kind) || EXTRA_ACTION_TILES.contains(kind) || COLUMN_TILES.contains(kind)
 }
 
 /// Whether placing `kind` puts a catch in the course with it.
@@ -327,6 +333,8 @@ fn height_units(stock: &HashMap<Element, i32>) -> i32 {
     2 * s(Element::Stacker)
         + s(Element::StackerSmall)
         + 14 * (s(Element::StackerTowerClosed) + s(Element::StackerTowerOpened))
+        + KST_HEIGHT * s(Element::KstHs20)
+        + s(Element::KstHs5)
 }
 
 /// Small-stacker units still in stock.
@@ -341,6 +349,7 @@ fn path_tiles_in_stock(stock: &HashMap<Element, i32>) -> usize {
         .chain(ACTION_TILES.iter())
         .chain(EXTRA_PATH_TILES.iter())
         .chain(EXTRA_ACTION_TILES.iter())
+        .chain(COLUMN_TILES.iter())
         .map(|k| {
             Element::elements_for_tilekind(k)
                 .iter()
@@ -548,6 +557,7 @@ impl<'a> Search<'a> {
             .tiles
             .iter()
             .map(|t| match t.layer {
+                _ if matches!(t.support, Support::Piece(_)) => 0,
                 Some(l) => t.height - (b.layers[l].height + 1),
                 None => t.height,
             })
@@ -647,6 +657,11 @@ impl<'a> Search<'a> {
             + KIND_WEIGHT * counts.len() as f64
             + ACTION_WEIGHT * actions
             + RAIL_WEIGHT * b.rails.len() as f64
+            + SLIDE_WEIGHT
+                * b.rails
+                    .iter()
+                    .filter(|r| r.kind != RailKind::Straight)
+                    .count() as f64
             - CURVE_WEIGHT
                 * (b.tiles.iter().filter(|t| t.kind == TileKind::Curve).count() as f64
                     - CURVE_SHARE * b.tiles.len() as f64)
@@ -772,6 +787,7 @@ impl<'a> Search<'a> {
             k.extend(b0.available(&EXTRA_PATH_TILES));
             k.extend(b0.available(&ACTION_TILES));
             k.extend(b0.available(&EXTRA_ACTION_TILES));
+            k.extend(b0.available(&COLUMN_TILES));
             // Any branch may end in a finish. The score keeps the last open
             // end going until the course is long enough, but a cramped
             // branch can always close instead of dying.
@@ -782,7 +798,9 @@ impl<'a> Search<'a> {
         };
         b0.rng.shuffle(&mut kinds);
         let wanted = |b: &Builder, k: &TileKind| {
-            b.required.contains(k) || (b.required.contains(&TileKind::Catch) && brings_catch(k))
+            b.required.contains(k)
+                || (b.required.contains(&TileKind::Catch) && brings_catch(k))
+                || (b.required.contains(&TileKind::KstMultiCatcher) && COLUMN_TILES.contains(k))
         };
         kinds.sort_by_key(|k| !wanted(&b0, k));
         let mut pairs: Vec<((usize, i32), TileKind)> = Vec::new();
@@ -940,6 +958,40 @@ impl<'a> Search<'a> {
                 made += 1;
             }
         }
+        // SkyTrax rails, from a SkyTrax piece down to one.
+        if !closing && is_skytrax(&b0.tiles[open.tile].kind) {
+            let mut ways: Vec<(&Slide, TileKind)> = SLIDES
+                .iter()
+                .filter(|s| b0.stock.get(&s.element()).is_some_and(|n| *n > 0))
+                .flat_map(|s| {
+                    kinds
+                        .iter()
+                        .filter(|k| is_skytrax(k) && !FINISH_TILES.contains(k))
+                        .map(move |k| (s, k.clone()))
+                })
+                .collect();
+            b0.rng.shuffle(&mut ways);
+            ways.sort_by_key(|(_, k)| !wanted(&b0, k));
+            let mut made = 0;
+            for (slide, kind) in ways.into_iter().take(SLIDE_TRIES) {
+                if made >= SLIDE_CHILDREN || self.out_of_budget() {
+                    break;
+                }
+                self.expansions += 1;
+                let mut b = b0.clone();
+                let Some(ends) = b.put_slide(&open, slide, &kind) else {
+                    continue;
+                };
+                let mut child_open = rest.clone();
+                child_open.extend(ends);
+                if child_open.iter().any(|o| !alive(&b, o, &n.ports)) {
+                    continue;
+                }
+                let ports = n.ports.clone();
+                out.push(self.scored(n.child(b, child_open, ports, n.joined, None, [kind])));
+                made += 1;
+            }
+        }
         for ((length, drop), kind) in pairs {
             if out.len() >= self.settings.children || self.out_of_budget() {
                 break;
@@ -1037,6 +1089,10 @@ const EARLY_WEIGHT: f64 = 8.0;
 const KIND_WEIGHT: f64 = 3.0;
 const ACTION_WEIGHT: f64 = 6.0;
 const RAIL_WEIGHT: f64 = 4.0;
+/// Per SkyTrax rail, besides [`RAIL_WEIGHT`]: it takes a drop of four small
+/// stackers and up to three cells beside the column, which cost a course more
+/// than a straight rail does.
+const SLIDE_WEIGHT: f64 = 15.0;
 /// Curves past this share of the tiles cost [`CURVE_WEIGHT`] each: saved
 /// courses of 60 tiles and more are 46% curves, a search left alone fills
 /// two thirds of a course with them.
@@ -1259,6 +1315,9 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
     if starters.len() > 1 && !b.required.contains(&TileKind::Spinner) {
         starters.retain(|k| *k != TileKind::Spinner);
     }
+    if starters.contains(&TileKind::KstStarter) {
+        b.rng.shuffle(&mut starters);
+    }
     starters.sort_by_key(|k| !b.required.contains(k));
     let starter = starters.first()?.clone();
     let spec = cat.get(&starter)?;
@@ -1273,8 +1332,8 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
     b.rng.shuffle(&mut outs);
     let rotation = b.rng.below(6) as i32;
     let stack = height - b.surface(cell);
-    let tower = b.tower_for(stack);
-    if !b.take_tile(&starter, stack, tower.as_ref()) {
+    let support = b.support_for(&starter, stack);
+    if !b.take_tile(&starter, stack, support) {
         return None;
     }
     let layer = b.layer_at(cell, height);
@@ -1285,7 +1344,7 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
         kind: starter.clone(),
         rotation,
         height,
-        tower,
+        support,
         layer,
     });
     // Longer courses let the starter send a marble out of two or three of

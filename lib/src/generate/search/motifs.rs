@@ -190,7 +190,7 @@ pub(crate) fn lay(b: &mut Builder, open: &Open, motif: &Motif, mirror: bool) -> 
 mod tests {
     use super::*;
     use crate::generate::build::{
-        MORE_PLATE_POSITIONS, PLATE_POSITIONS, PlannedTile, into_plan, new_builder,
+        MORE_PLATE_POSITIONS, PLATE_POSITIONS, PlannedTile, Support, into_plan, new_builder,
     };
     use crate::generate::catalogue::{Catalogue, Port};
     use crate::generate::flow::world_side;
@@ -234,7 +234,8 @@ mod tests {
                     let Port::Side(out) = spec.next(Port::Outside, 0)[0].to else {
                         continue;
                     };
-                    if !b.free(cell) || !b.take_tile(&TileKind::Starter, height, None) {
+                    if !b.free(cell) || !b.take_tile(&TileKind::Starter, height, Support::Stackers)
+                    {
                         continue;
                     }
                     b.taken.insert(cell);
@@ -243,7 +244,7 @@ mod tests {
                         kind: TileKind::Starter,
                         rotation,
                         height,
-                        tower: None,
+                        support: Support::Stackers,
                         layer: None,
                     });
                     let open = Open {

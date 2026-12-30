@@ -6,6 +6,7 @@
 //! Each course is written as `NN.course` (the app's save format) and `NN.json`
 //! (layout, marble paths and parts, for viewers), plus `index.json`.
 
+use murmelbahn_lib::generate::build::Support;
 use murmelbahn_lib::generate::{Settings, generate};
 use murmelbahn_lib::physical::{BillOfMaterials, Inventory, SetRepo};
 use serde_json::json;
@@ -63,7 +64,12 @@ fn main() {
     let towers = generation
         .courses
         .iter()
-        .filter(|c| c.plan.tiles.iter().any(|t| t.tower.is_some()))
+        .filter(|c| {
+            c.plan
+                .tiles
+                .iter()
+                .any(|t| matches!(t.support, Support::Tower { .. }))
+        })
         .count();
     let highest = generation
         .courses
