@@ -799,7 +799,7 @@
     height: 0.55rem;
     margin-right: 0.35rem;
     border-radius: 50%;
-    background: var(--color-accent);
+    background: #3f9a55;
   }
   .mark.some::before {
     background: #f0b33c;
