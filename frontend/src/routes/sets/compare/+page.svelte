@@ -246,6 +246,23 @@
     color: var(--color-ink);
     font-weight: 750;
   }
+  @media (max-width: 480px) {
+    th,
+    td {
+      min-width: 0;
+      padding-inline: 0.4rem;
+    }
+    th:first-child {
+      min-width: 6.5rem;
+    }
+    .head-picture {
+      --set-picture: 5rem;
+    }
+    thead th {
+      hyphens: auto;
+      overflow-wrap: anywhere;
+    }
+  }
   @media (min-width: 60rem) {
     .scroller {
       overflow: visible;

@@ -448,7 +448,7 @@
     }
     .controls {
       grid-area: auto;
-      justify-self: end;
+      flex-wrap: wrap;
     }
   }
   .controls button {
