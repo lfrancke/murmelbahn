@@ -570,6 +570,25 @@ console.log('build mode');
   await page.keyboard.press('Escape');
   await wait(600);
   check('build mode: Esc closes it', !(await isOpen()));
+  await page.evaluate(() => document.getElementById('build').scrollIntoView());
+  for (let i = 0; i < 2; i++) await click('.build .nav .next', 200);
+  await click('.build .full', 1500);
+  const shares = await page.evaluate(() => {
+    const height = (s) => document.querySelector(`.mode ${s}`).getBoundingClientRect().height;
+    return { stage: height('.stage') / innerHeight, work: height('.work') / innerHeight };
+  });
+  check('build mode: opens from the steps', await isOpen());
+  check(
+    'build mode @390: the picture gets most of the screen',
+    shares.stage > 0.45 && shares.work <= 0.32,
+    JSON.stringify(shares)
+  );
+  check(
+    'build mode: rows have pictures',
+    await page.$$eval('.mode .rows li', (els) => els.some((e) => e.querySelector('img')))
+  );
+  await page.keyboard.press('Escape');
+  await wait(600);
   check('build mode: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await page.close();
 }
