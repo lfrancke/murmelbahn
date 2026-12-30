@@ -164,7 +164,7 @@ async function open(file, { width = 1440, height = 900, inventory = false, query
   if (inventory) {
     await page.evaluateOnNewDocument(
       (inv) => localStorage.setItem('murmelbahn.inventory', inv),
-      INVENTORY
+      inventory === true ? INVENTORY : inventory
     );
   }
   await page.setViewport({ width, height });
@@ -232,7 +232,7 @@ console.log('course with missing pieces');
 await bothWidths(
   'missing pieces',
   await render('/course/TESTFINISH', 'missing'),
-  { inventory: true },
+  { inventory: JSON.stringify({ version: 1, sets: { ext_tunnel: 1 }, corrections: {} }) },
   async (page) => {
     const said = await text(page, '.can');
     check('missing pieces: says what is missing', /you are \d+ pieces? short/.test(said), said);
@@ -240,8 +240,7 @@ await bothWidths(
     const boxes = await page.$$eval('.can .boxes a', (els) =>
       els.map((e) => e.getAttribute('href').split('/').pop())
     );
-    // Together with the visitor's two XXL sets, the named boxes have the cannon.
-    const cannon = [...boxes, 'starter_xxl'].some((id) => sets[id]?.content.Cannon);
+    const cannon = boxes.some((id) => sets[id]?.content.Cannon);
     check('missing pieces: the boxes have the missing piece', boxes.length > 0 && cannon, said);
   }
 );
