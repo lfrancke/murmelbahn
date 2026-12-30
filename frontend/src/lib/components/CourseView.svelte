@@ -263,8 +263,8 @@
     display: grid;
     grid-template-columns: auto auto;
     gap: 0.1rem 0.7rem;
-    border-radius: 2px;
-    background: rgb(17 20 23 / 0.8);
+    border-radius: var(--radius-control);
+    background: var(--color-overlay);
     color: #eef0ec;
     font:
       0.75rem/1.35 ui-monospace,
@@ -288,7 +288,7 @@
     right: 0.75rem;
     margin: 0;
     padding: 0.2rem 0.6rem;
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     background: var(--color-accent);
     color: var(--color-ink);
     font: 700 0.8rem var(--font-display, sans-serif);
@@ -314,7 +314,7 @@
     margin: 0;
     background: var(--color-table);
     color: var(--color-table-ink);
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     overflow: hidden;
   }
   .stage {
@@ -340,9 +340,9 @@
     left: 0.75rem;
     margin: 0;
     padding: 0.25rem 0.55rem;
-    border-radius: 2px;
-    background: rgb(17 20 23 / 0.7);
-    color: var(--color-table-soft);
+    border-radius: var(--radius-control);
+    background: var(--color-overlay);
+    color: var(--color-overlay-ink);
     font-size: 0.8rem;
     pointer-events: none;
   }
@@ -360,9 +360,9 @@
     transform: translate(-50%, -50%);
     margin: 0;
     padding: 0.5rem 0.9rem;
-    border-radius: 2px;
-    background: rgb(17 20 23 / 0.85);
-    color: var(--color-table-ink);
+    border-radius: var(--radius-control);
+    background: var(--color-overlay);
+    color: var(--color-overlay-ink);
     font-size: 0.95rem;
     pointer-events: none;
   }
@@ -383,8 +383,7 @@
     pointer-events: none;
     background: var(--color-card);
     color: var(--color-ink);
-    border: 1.5px solid var(--color-rule);
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.22);
     padding: 0.35rem 0.6rem;
     font-size: 0.85rem;
@@ -402,7 +401,6 @@
     justify-content: space-between;
     gap: 0.5rem 1rem;
     padding: 0.6rem 0.75rem 0.6rem 1rem;
-    border-top: 1px solid rgb(255 255 255 / 0.07);
   }
   .route-status {
     margin: 0;
@@ -418,7 +416,7 @@
     margin-right: 0.45rem;
   }
   .dot.ok {
-    background: #7fcf6a;
+    background: #a6e88f;
   }
   .dot.some {
     background: #f0b33c;
@@ -434,20 +432,21 @@
     margin-left: auto;
   }
   .controls button {
+    white-space: nowrap;
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
     font: 650 0.95rem/1 var(--font-sans);
     padding: 0 0.95rem;
     min-height: 44px;
-    border-radius: 2px;
-    border: 1.5px solid rgb(255 255 255 / 0.35);
-    color: var(--color-table-ink);
-    background: rgb(17 20 23 / 0.35);
+    border-radius: var(--radius-control);
+    border: 1.5px solid transparent;
+    color: var(--color-ink);
+    background: var(--color-card);
     cursor: pointer;
   }
   .controls button:hover {
-    border-color: var(--color-table-ink);
+    background: var(--color-brass-soft);
   }
   .controls svg {
     fill: currentColor;
@@ -461,11 +460,13 @@
   }
   .controls .play {
     background: var(--color-accent);
-    border-color: var(--color-accent);
     color: var(--color-ink);
   }
+  .controls .play:hover {
+    background: #f06f3f;
+  }
   .controls button:focus-visible {
-    outline: 3px solid var(--color-brass);
+    outline: 3px solid var(--color-ink);
     outline-offset: 2px;
   }
   .featured .stage {
@@ -495,7 +496,7 @@
   .marbles h3 {
     margin: 0;
     padding-top: 0.7rem;
-    border-top: 2px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
     font-size: 1.25rem;
     color: var(--color-ink);
   }

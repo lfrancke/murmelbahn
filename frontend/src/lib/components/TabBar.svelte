@@ -109,7 +109,7 @@
       position: fixed;
       z-index: 5;
       inset: auto 0 0;
-      border-top: 2px solid var(--color-rule);
+      border-top: 1px solid var(--color-line);
       border-bottom: 0;
       padding-bottom: env(safe-area-inset-bottom);
     }

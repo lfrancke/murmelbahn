@@ -3,6 +3,8 @@
   import { SITE_NAME, PUBLISHER } from '$lib/seo';
   import { page } from '$app/state';
   import CourseView from '$lib/components/CourseView.svelte';
+  import SetPicture from '$lib/components/SetPicture.svelte';
+  import { cardPicture } from '$lib/pictures';
   import { t } from '$lib/i18n/messages';
   import { localPath } from '$lib/i18n/links';
   let { data } = $props();
@@ -69,18 +71,48 @@
       </figcaption>
     </figure>
   {/if}
+  <a class="boxes" href={localPath('/build', page.data.lang)}>
+    {#if data.starters.length}
+      <span class="box-pictures">
+        {#each data.starters as s (s.id)}<SetPicture {...s} />{/each}
+      </span>
+    {/if}
+    <span class="what">{m.home.path1Title}</span>
+    <span class="why">{m.home.path1Text}</span>
+    <span class="pill">{m.nav.build}</span>
+  </a>
 </section>
+
+{#if data.good.length}
+  <section class="good">
+    <h2>{m.home.good}</h2>
+    <p>{m.home.goodText}</p>
+    <ul>
+      {#each data.good as c (c.code)}
+        <li>
+          <a href={localPath(`/course/${c.code}`, page.data.lang)}>
+            <img
+              src={cardPicture(c.code)}
+              alt=""
+              width="480"
+              height="300"
+              loading="lazy"
+              decoding="async"
+            />
+            <span class="what">{c.title}</span>
+            <span class="why">
+              {m.common.pieces(c.pieces)}{c.plates ? ` · ${m.common.plates(c.plates)}` : ''}
+            </span>
+          </a>
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/if}
 
 <nav class="toc" aria-label={m.home.pathsLabel}>
   <h2>{m.home.pathsLabel}</h2>
   <ol>
-    <li>
-      <a href={localPath('/build', page.data.lang)}>
-        <span class="what">{m.home.path1Title}</span>
-        <span class="why">{m.home.path1Text}</span>
-        <span class="where">{m.nav.build}</span>
-      </a>
-    </li>
     <li>
       <a
         href={localPath(data.scene ? `/course/${data.scene.code}#build` : '/build', page.data.lang)}
@@ -88,13 +120,6 @@
         <span class="what">{m.home.path2Title}</span>
         <span class="why">{m.home.path2Text}</span>
         <span class="where">{data.scene?.title || m.nav.courses}</span>
-      </a>
-    </li>
-    <li>
-      <a href={localPath('/courses', page.data.lang)}>
-        <span class="what">{m.home.path3Title}</span>
-        <span class="why">{m.home.path3Text}</span>
-        <span class="where">{m.nav.courses}</span>
       </a>
     </li>
     <li>
@@ -111,15 +136,14 @@
   .home-hero {
     display: grid;
     grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.25fr);
-    gap: clamp(1.5rem, 4vw, 4rem);
+    grid-template-rows: auto 1fr;
+    gap: 1.75rem clamp(1.5rem, 4vw, 4rem);
     align-items: start;
-    padding-top: 0.9rem;
-    border-top: 3px solid var(--color-rule);
+    padding-top: 0.6rem;
   }
   h1 {
     margin: 0;
     font-size: clamp(2.5rem, 4.3vw, 4.1rem);
-    font-stretch: 122%;
     line-height: 0.95;
     letter-spacing: -0.03em;
   }
@@ -142,14 +166,17 @@
   }
   .field {
     display: flex;
-    align-items: stretch;
-    border-bottom: 3px solid var(--color-rule);
+    align-items: center;
+    padding: 5px 5px 5px 0.8rem;
+    border: 1.5px solid var(--color-control);
+    border-radius: var(--radius-card);
+    background: var(--color-card);
   }
   .lookup input {
     flex: 1;
     min-width: 0;
-    min-height: 56px;
-    padding: 0 0.25rem;
+    min-height: 48px;
+    padding: 0;
     border: 0;
     background: transparent;
     color: var(--color-ink);
@@ -159,17 +186,19 @@
     font-variant-numeric: slashed-zero;
   }
   .lookup input::placeholder {
-    color: #b9bab5;
+    color: var(--color-ink-soft);
+    opacity: 0.85;
   }
   .lookup input:focus-visible {
     outline: none;
   }
   .field:focus-within {
-    border-bottom-color: var(--color-accent);
+    border-color: var(--color-accent-strong);
+    box-shadow: 0 0 0 2px var(--color-accent-strong);
   }
   .lookup button {
     align-self: center;
-    margin-bottom: 6px;
+    min-height: 48px;
   }
   .count {
     margin: 1.25rem 0 0;
@@ -179,11 +208,13 @@
     color: var(--color-ink);
   }
   .stage {
+    grid-column: 2;
+    grid-row: 1 / span 2;
     min-width: 0;
     margin: 0;
   }
   .stage :global(.course-view) {
-    border-radius: 2px;
+    border-radius: 18px;
   }
   figcaption {
     display: flex;
@@ -201,10 +232,83 @@
   figcaption .note {
     flex-basis: 100%;
   }
+  .boxes {
+    display: grid;
+    justify-items: start;
+    gap: 0.5rem;
+    padding: 1.1rem 1.2rem 1.25rem;
+    border-radius: var(--radius-card);
+    background: var(--color-card);
+    box-shadow: var(--shadow-card);
+    color: var(--color-ink);
+    text-decoration: none;
+  }
+  .box-pictures {
+    --set-picture: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.6rem;
+    width: 100%;
+    margin-bottom: 0.3rem;
+  }
+  .boxes .pill {
+    margin-top: 0.3rem;
+  }
+  .boxes:hover .pill {
+    background: #e3eff0;
+  }
+  .good {
+    margin-top: clamp(2.5rem, 5vw, 4rem);
+  }
+  .good h2 {
+    margin: 0;
+    font-size: 1.5rem;
+  }
+  .good p {
+    margin: 0.3rem 0 1rem;
+    color: var(--color-ink-soft);
+  }
+  .good ul {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .good a {
+    display: grid;
+    align-content: start;
+    height: 100%;
+    padding: 0.7rem 0.7rem 0.9rem;
+    border-radius: var(--radius-card);
+    background: var(--color-card);
+    box-shadow: var(--shadow-card);
+    color: var(--color-ink);
+    text-decoration: none;
+  }
+  .good img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 8 / 5;
+    margin-bottom: 0.6rem;
+    border-radius: 9px;
+    background: var(--color-table);
+  }
+  .good .what {
+    font-size: 1.15rem;
+    overflow-wrap: anywhere;
+  }
+  .good a:hover .what,
+  .boxes:hover .what {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+  }
   .toc {
     margin-top: clamp(3rem, 6vw, 5rem);
     padding-top: 0.9rem;
-    border-top: 3px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
   }
   .toc h2 {
     margin: 0 0 0.5rem;
@@ -216,7 +320,7 @@
     padding: 0;
     counter-reset: entry;
   }
-  li a {
+  ol a {
     display: grid;
     grid-template-columns: 17rem minmax(0, 1fr) 13rem;
     gap: 0.25rem 2rem;
@@ -226,13 +330,12 @@
     color: var(--color-ink);
     text-decoration: none;
   }
-  li a:hover .what {
+  ol a:hover .what {
     text-decoration: underline;
     text-decoration-thickness: 2px;
   }
   .what {
     font: 750 1.35rem var(--font-display);
-    font-stretch: 112%;
     letter-spacing: -0.01em;
   }
   .why {
@@ -272,14 +375,35 @@
       min-height: 44px;
     }
   }
+  @media (max-width: 359px) {
+    .lookup input {
+      font-size: 1.05rem;
+      letter-spacing: 0.03em;
+    }
+    .lookup .pill {
+      padding-inline: 0.7rem;
+    }
+  }
   @media (max-width: 900px) {
     .home-hero {
       grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
     }
-    li a {
+    .stage {
+      grid-column: 1;
+      grid-row: auto;
+    }
+    .good ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.8rem;
+    }
+    .good a {
+      padding: 0.5rem 0.5rem 0.7rem;
+    }
+    ol a {
       grid-template-columns: minmax(0, 1fr) auto;
     }
-    .why {
+    ol .why {
       grid-column: 1 / -1;
       grid-row: 2;
     }

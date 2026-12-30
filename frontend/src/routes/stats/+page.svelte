@@ -49,7 +49,7 @@
     font-size: 1.5rem;
     margin: 0 0 0.5rem;
     padding-top: 0.7rem;
-    border-top: 2px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
   }
   .bars {
     list-style: none;
@@ -104,7 +104,6 @@
     content: counter(big);
     grid-row: span 2;
     font-weight: 800;
-    font-stretch: 115%;
   }
   .biggest a {
     font-weight: 650;

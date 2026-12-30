@@ -83,7 +83,7 @@
     width: 0.6rem;
     height: 0.6rem;
     border-radius: 50%;
-    background: var(--color-brass);
+    background: var(--color-accent);
     margin-right: 0.45rem;
   }
   .yes {

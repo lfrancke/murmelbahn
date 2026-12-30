@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import SetPicture from '$lib/components/SetPicture.svelte';
   import { piecePath } from '$lib/pieces';
   import { localPath } from '$lib/i18n/links';
   import { groupSets } from '$lib/sets';
@@ -39,6 +40,7 @@
     {#each g.sets as set (set.id)}
       <details class="set" id={`set-${set.id}`}>
         <summary>
+          <SetPicture id={set.id} kinds={set.pictures} />
           <span class="name">{set.name}</span>
           <span class="n">{m.common.pieces(set.pieces.reduce((n, p) => n + p.count, 0))}</span>
         </summary>
@@ -91,7 +93,7 @@
   h2 {
     margin: 0;
     padding-top: 0.7rem;
-    border-top: 2px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
     font-size: 1.6rem;
   }
   .set {
@@ -99,10 +101,10 @@
   }
   .set summary {
     display: flex;
-    align-items: baseline;
-    gap: 1rem;
+    align-items: center;
+    gap: 0.9rem;
     min-height: 48px;
-    padding: 0.75rem 0;
+    padding: 0.5rem 0;
     cursor: pointer;
     list-style: none;
   }
@@ -119,15 +121,18 @@
     content: '−';
   }
   .set .name {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-weight: 650;
   }
   .set .n {
+    flex: none;
     margin-left: auto;
     color: var(--color-ink-soft);
     font-size: 0.9rem;
   }
   .set-contents {
-    padding: 0 0 1rem 2rem;
+    padding: 0 0 1rem 1.9rem;
   }
   header .pill {
     margin-top: 1.25rem;
@@ -148,7 +153,7 @@
     font-size: 0.85rem;
     font-weight: 600;
     color: var(--color-ink-soft);
-    border-bottom: 1px solid var(--color-rule);
+    border-bottom: 1px solid var(--color-control);
     padding: 0.3rem 0;
   }
   th:last-child,
@@ -161,5 +166,14 @@
   }
   td a {
     color: var(--color-ink);
+  }
+  @media (max-width: 480px) {
+    .set summary {
+      --set-picture: clamp(4rem, 25vw, 6.5rem);
+      gap: 0.6rem;
+    }
+    .set summary::before {
+      width: 0.7rem;
+    }
   }
 </style>

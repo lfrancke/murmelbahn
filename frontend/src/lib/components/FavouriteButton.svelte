@@ -69,6 +69,7 @@
   }
   @media (max-width: 760px) {
     .fav.pill {
+      background: transparent;
       padding: 0 0.6rem;
       border-color: transparent;
     }

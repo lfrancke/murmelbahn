@@ -8,6 +8,10 @@ export interface Palette {
   plateRim: number;
   ivory: number;
   groove: number;
+  /** Line along the middle of a flat groove, so it reads as a half pipe. */
+  grooveLight: number;
+  /** Holes, sheets and other dark insides. */
+  dark: number;
   lip: number;
   /** Body of a piece built from a model. */
   body: number;
@@ -30,25 +34,27 @@ export interface Palette {
 }
 
 export const COLOURS: Palette = {
-  table: 0x22272b,
-  plate: 0x384146,
-  plateSlot: 0x2a3135,
-  plateRim: 0x4d5960,
-  ivory: 0xf3ede0,
-  groove: 0x1f2326,
-  lip: 0xd8dde0,
-  body: 0x8d969c,
-  pale: 0xb4bcc1,
-  post: 0x3d4347,
-  clip: 0x5a6670,
-  stacker: 0xe4ebee,
-  column: 0x7a848a,
-  glass: 0xbfe2f1,
-  rail: 0xcfe3ee,
-  wall: 0x7d8f99,
-  balcony: 0x8a969c,
+  table: 0x0f7282,
+  plate: 0x04505f,
+  plateSlot: 0x034754,
+  plateRim: 0x0f6a7a,
+  ivory: 0xffffff,
+  groove: 0xa3a1b4,
+  grooveLight: 0xcfcddb,
+  dark: 0x33474f,
+  lip: 0xffffff,
+  body: 0xffffff,
+  pale: 0xffffff,
+  post: 0x47555c,
+  clip: 0x6f8086,
+  stacker: 0xc7d5d8,
+  column: 0xa9c0c5,
+  glass: 0xc9f0f6,
+  rail: 0xf0f8fa,
+  wall: 0x9dbcc4,
+  balcony: 0xa9bcc0,
   marble: 0xe8572a,
-  edge: 0x0b120e,
+  edge: 0x0c2f36,
   edgeOpacity: 0.45
 };
 
@@ -63,6 +69,8 @@ export const LIGHT_COLOURS: Palette = {
   plateRim: 0xdde2e5,
   ivory: 0xe9e4d8,
   groove: 0x22272b,
+  grooveLight: 0x22272b,
+  dark: 0x22272b,
   lip: 0x4c555b,
   body: 0xc3c9cd,
   pale: 0xdfe4e7,

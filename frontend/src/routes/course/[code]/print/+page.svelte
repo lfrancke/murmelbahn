@@ -226,7 +226,7 @@
   }
   .head {
     padding-top: 0.9rem;
-    border-top: 3px solid var(--color-rule);
+    border-top: 3px solid var(--color-ink);
   }
   .kicker {
     margin: 0 0 0.3rem;
@@ -268,7 +268,7 @@
   h2 {
     margin: 0 0 0.6rem;
     padding-top: 0.6rem;
-    border-top: 2px solid var(--color-rule);
+    border-top: 2px solid var(--color-ink);
     font-size: 1.35rem;
   }
   h3 {

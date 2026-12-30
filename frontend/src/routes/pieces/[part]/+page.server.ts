@@ -1,3 +1,4 @@
+import { piecePicture } from '$lib/pictures';
 import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { fetchCourseIndex, fetchDemo, fetchSets, localName } from '$lib/api';
@@ -52,7 +53,7 @@ export const load: PageServerLoad = async ({ fetch, params, locals }) => {
     seo: {
       title: name,
       description: text ? `${name}: ${text}`.slice(0, 300) : m.pieces.pieceDescription(name),
-      ...(picture ? { image: `/pieces/${picture}.webp`, imageSize: [480, 360] } : {})
+      ...(picture ? { image: piecePicture(picture), imageSize: [480, 360] } : {})
     }
   };
 };

@@ -17,8 +17,9 @@ use crate::app::placement::{PlacedTile, SIDE_OFFSETS};
 use crate::app::scene::{CELL_RADIUS, EXIT_DISTANCE, SMALL_STACKER_HEIGHT, Scene};
 use crate::generate::flow::{Run, world_side};
 
-/// Bumped when the same course gives a different picture.
-pub const PICTURE_VERSION: u32 = 2;
+/// Bumped when the same course gives a different picture, together with
+/// `VERSION` in `frontend/src/lib/pictures.ts`.
+pub const PICTURE_VERSION: u32 = 3;
 
 /// JPEG quality. The pictures are about a fifth of the size of a PNG, and thin
 /// lines still look clean.
@@ -31,22 +32,24 @@ pub struct Caption<'a> {
     pub lines: &'a [String],
 }
 
-const PAPER: u32 = 0xf7f7f5;
-const INK: u32 = 0x17181b;
-const INK_SOFT: u32 = 0x55595e;
+const PAPER: u32 = 0xf3f8f8;
+const INK: u32 = 0x14252a;
+const INK_SOFT: u32 = 0x4a5c61;
 const ACCENT: u32 = 0xe8572a;
-const TABLE: u32 = 0x22272b;
-const PLATE: u32 = 0x384146;
-const PLATE_EDGE: u32 = 0x4a555b;
-const GLASS: u32 = 0xbfe2f1;
-const STACKER: u32 = 0xc3cbcf;
-const STACKER_DARK: u32 = 0x8f999e;
-const TILE: u32 = 0x3d4347;
-const TILE_DARK: u32 = 0x14181a;
-const GROOVE: u32 = 0x1f2326;
-const LIP: u32 = 0xd8dde0;
-const RAIL: u32 = 0xcfe3ee;
-const WALL: u32 = 0x7d8f99;
+const TABLE: u32 = 0x0f7282;
+const PLATE: u32 = 0x0c6272;
+const PLATE_EDGE: u32 = 0x2a8494;
+const GLASS: u32 = 0xc9f0f6;
+const STACKER: u32 = 0xd3e3e6;
+const STACKER_DARK: u32 = 0x93b5bb;
+const TILE: u32 = 0xffffff;
+const TILE_SHADE: u32 = 0xd3d3dd;
+const TILE_DARK: u32 = 0xa9a9b9;
+const GROOVE: u32 = 0xa3a1b4;
+const GROOVE_LIGHT: u32 = 0xcfcddb;
+const LIP: u32 = 0xffffff;
+const RAIL: u32 = 0xf4fbfc;
+const WALL: u32 = 0x9dbcc4;
 const MARBLES: [u32; 5] = [0xe8572a, 0xf0b33c, 0x5fb3e3, 0xd65db1, 0x8bd16b];
 
 /// Height of a tile's body in world units, for the drawing only.
@@ -122,7 +125,7 @@ fn rim(kind: &TileKind) -> u32 {
         "Ribbon",
         "MultiJunction",
     ]) {
-        0x8e979c
+        0xb9b9c9
     } else {
         0x4a78c9
     }
@@ -305,7 +308,7 @@ impl Canvas {
             return;
         }
         let top = base + TILE_BODY;
-        self.column(cell, base, top, CELL_RADIUS * 0.93, TILE_DARK, TILE_DARK);
+        self.column(cell, base, top, CELL_RADIUS * 0.93, TILE_SHADE, TILE_DARK);
         let lid = self.hexagon(cell, top, CELL_RADIUS * 0.93);
         self.fill(lid.clone(), colour(TILE));
         let (x, z) = centre(cell);
@@ -318,13 +321,16 @@ impl Canvas {
         for g in &grooves {
             self.line(g.clone(), colour(LIP), 0.8);
         }
+        for g in &grooves {
+            self.line(g.clone(), colour(GROOVE), 0.6);
+        }
         for g in grooves {
-            self.line(g, colour(GROOVE), 0.52);
+            self.line(g, colour(GROOVE_LIGHT), 0.2);
         }
         let mark = rim(&tile.kind);
-        self.line(lid, colour(mark), 0.34);
+        self.line(lid, colour(mark), 0.3);
         // Pieces that do something get a filled middle in their colour.
-        if !matches!(mark, 0x8e979c | 0x6b7f8c) {
+        if !matches!(mark, 0xb9b9c9 | 0x6b7f8c) {
             let dot = self.hexagon(cell, top, CELL_RADIUS * 0.36);
             self.fill(dot, colour(mark));
         }
@@ -539,9 +545,9 @@ struct Fonts {
 fn fonts() -> &'static Fonts {
     static FONTS: OnceLock<Fonts> = OnceLock::new();
     FONTS.get_or_init(|| Fonts {
-        heading: FontRef::try_from_slice(include_bytes!("../../assets/archivo-heading.ttf"))
+        heading: FontRef::try_from_slice(include_bytes!("../../assets/nunito-heading.ttf"))
             .expect("bundled font"),
-        text: FontRef::try_from_slice(include_bytes!("../../assets/archivo-text.ttf"))
+        text: FontRef::try_from_slice(include_bytes!("../../assets/nunito-text.ttf"))
             .expect("bundled font"),
     })
 }

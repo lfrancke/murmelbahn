@@ -136,7 +136,7 @@ async function open(file, { width = 1440, height = 900, inventory = false, query
     const url = new URL(req.url());
     // Course previews are drawn by the backend, so any picture stands in for them.
     const name =
-      url.pathname.match(/^\/pieces\/(\w+)\.webp$/)?.[1] ??
+      url.pathname.match(/^\/pieces\/((?:small\/)?\w+)\.webp$/)?.[1] ??
       (/^\/course\/\w+\/preview\.jpg$/.test(url.pathname) ? 'Curve' : null);
     if (url.protocol === 'file:' && name) {
       const body = readFileSync(join(FE, 'static', 'pieces', `${name}.webp`));
@@ -216,6 +216,8 @@ async function bothWidths(name, file, options, checks) {
 
 console.log('home');
 await bothWidths('home', await render('/', 'home'), {}, async (page, width) => {
+  check('home: leads to courses', (await page.$$('.good li')).length > 0);
+  check('home: leads to the boxes', (await page.$('a.boxes')) !== null);
   if (width === 1440) check('home: hero model is drawn', await drawn(page, '.home-hero canvas'));
 });
 
@@ -525,24 +527,41 @@ console.log('generate');
         buttons.some((b) => b === 'Copy link'),
         JSON.stringify(buttons)
       );
-      const chips = () =>
-        page.$$eval('.chip', (els) =>
-          els.map((e) => ({ text: e.textContent?.replace(/\s+/g, ' ').trim(), off: e.disabled }))
+      await page.click('.pick');
+      await page.waitForSelector('dialog[open] .piece');
+      const pieces = () =>
+        page.$$eval('dialog .piece', (els) =>
+          els.map((e) => ({
+            text: e.textContent?.replace(/\s+/g, ' ').trim(),
+            off: e.querySelector('input').disabled
+          }))
         );
-      const mine = await chips();
+      const mine = await pieces();
       check(
         'generate: owned pieces with their count, unowned hidden',
         mine.some((c) => c.text === 'Curve ×84') && !mine.some((c) => c.off),
         JSON.stringify(mine)
       );
-      await page.click('.only-mine input');
-      const all = await chips();
+      await page.click('dialog .only-mine input');
+      const all = await pieces();
       const cascade = all.find((c) => c.text?.endsWith('not in your boxes'));
       check(
         'generate: unowned pieces shown dimmed when the filter is off',
         all.length === mine.length + 1 && !!cascade && cascade.off,
         JSON.stringify(all)
       );
+      await page.type('dialog input[type=search]', 'curve');
+      await page.focus('dialog .piece input');
+      await page.keyboard.press('Space');
+      await page.click('dialog footer .primary');
+      const chosen = await page.$$eval('.chosen', (els) => els.map((e) => e.textContent.trim()));
+      check(
+        'generate: a piece is chosen by search and keyboard',
+        chosen.join() === 'Curve',
+        chosen.join()
+      );
+      await page.click('.chosen');
+      check('generate: a press takes it out again', (await page.$('.chosen')) === null);
     }
   );
 }

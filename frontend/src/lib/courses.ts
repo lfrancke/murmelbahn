@@ -1,7 +1,7 @@
 import { t } from '$lib/i18n/messages';
 import type { Lang } from '$lib/i18n/lang';
 import { checkCourse, type IndexedCourse, type Parts } from '$lib/inventory';
-import { pieceSlug } from '$lib/pieces';
+import { goodFirst, pieceSlug } from '$lib/pieces';
 import { pieceLabel } from '$lib/scene/names';
 import { courseReason, courseResult, type Result } from '$lib/scene/route';
 
@@ -19,7 +19,7 @@ export interface CourseFilter {
   power: 'any' | 'yes' | 'no';
   skytrax: 'any' | 'yes' | 'no';
   /** `missing` needs the visitor's boxes, see `filterInBrowser`. */
-  sort: 'pieces' | 'newest' | 'title' | 'height' | 'missing';
+  sort: 'good' | 'pieces' | 'newest' | 'title' | 'height' | 'missing';
   /** Buildable with the visitor's boxes, or a few pieces short. */
   mine: '' | 'buildable' | 'almost';
   /** Only the visitor's favourites. */
@@ -46,7 +46,7 @@ export const PAGE_SIZE = 60;
 /** Pieces a course may be short to count as almost buildable. */
 export const ALMOST = 3;
 const MAX_PIECES = 12;
-const SORTS = ['newest', 'title', 'height', 'missing'] as const;
+const SORTS = ['pieces', 'newest', 'title', 'height', 'missing'] as const;
 
 const int = (v: string | null) => {
   if (v === null || v.trim() === '') return null;
@@ -88,7 +88,7 @@ export function parseFilter(params: URLSearchParams): CourseFilter {
         : 'any',
     power: triState(params.get('power')),
     skytrax: triState(params.get('skytrax')),
-    sort: sort ?? 'pieces',
+    sort: sort ?? 'good',
     mine: mine === 'buildable' || mine === 'almost' ? mine : '',
     fav: params.get('fav') === '1',
     page: Math.max(1, int(params.get('page')) ?? 1)
@@ -107,7 +107,7 @@ export function filterQuery(f: CourseFilter, page = f.page): string {
   if (f.why !== 'any') p.set('why', f.why);
   if (f.power !== 'any') p.set('power', f.power);
   if (f.skytrax !== 'any') p.set('skytrax', f.skytrax);
-  if (f.sort !== 'pieces') p.set('sort', f.sort);
+  if (f.sort !== 'good') p.set('sort', f.sort);
   if (f.mine) p.set('mine', f.mine);
   if (f.fav) p.set('fav', '1');
   if (page > 1) p.set('page', String(page));
@@ -161,6 +161,9 @@ export function filterCourses(courses: IndexedCourse[], f: CourseFilter): Indexe
       );
     case 'height':
       return out.sort((a, b) => (b.height ?? 0) - (a.height ?? 0) || b.pieces - a.pieces);
+    case 'good':
+      return goodFirst(out);
+    // For `missing` the visitor's boxes decide first, see `filterInBrowser`.
     default:
       return out.sort((a, b) => b.pieces - a.pieces || byTitle(a, b));
   }

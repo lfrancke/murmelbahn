@@ -1,3 +1,4 @@
+import { linkPicture } from '$lib/pictures';
 import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { fetchSavedCourse, fetchBom, fetchScene, RateLimitedError, BusyError } from '$lib/api';
@@ -49,7 +50,7 @@ export const load: PageServerLoad = async ({ params, fetch, locals }) => {
     seo: {
       title,
       description: m.description(title, code),
-      image: `/course/${encodeURIComponent(code)}/preview.jpg?lang=${locals.lang}`
+      image: linkPicture(code, locals.lang)
     }
   };
 };

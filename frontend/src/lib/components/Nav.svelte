@@ -89,7 +89,6 @@
     align-items: center;
     gap: 0.6rem;
     font: 850 1.65rem var(--font-display);
-    font-stretch: 125%;
     letter-spacing: -0.02em;
     color: var(--color-ink);
     text-decoration: none;
@@ -169,8 +168,8 @@
       margin-left: auto;
       min-height: 44px;
       padding: 0 0.9rem;
-      border-radius: 2px;
-      border: 1.5px solid var(--color-rule);
+      border-radius: var(--radius-control);
+      border: 1.5px solid var(--color-control);
       background: transparent;
       color: var(--color-ink);
       font: 650 0.95rem var(--font-sans);
@@ -218,7 +217,7 @@
         inset: 3.5rem 0 auto;
         padding: 0 max(1rem, 4vw, env(safe-area-inset-right)) 0.75rem
           max(1rem, 4vw, env(safe-area-inset-left));
-        border-block: 2px solid var(--color-rule);
+        border-block: 1px solid var(--color-line);
         background: var(--color-paper);
       }
       ul:not(:popover-open) {

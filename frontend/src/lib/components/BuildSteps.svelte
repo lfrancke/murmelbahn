@@ -181,7 +181,7 @@
   .stage-wrap {
     position: relative;
     background: var(--color-table);
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     overflow: hidden;
   }
   .stage {
@@ -204,8 +204,8 @@
     left: 0.75rem;
     margin: 0;
     padding: 0.25rem 0.55rem;
-    border-radius: 2px;
-    background: rgb(17 20 23 / 0.7);
+    border-radius: var(--radius-control);
+    background: var(--color-overlay);
     color: var(--color-table-soft);
     font-size: 0.8rem;
     pointer-events: none;
@@ -221,7 +221,7 @@
     font: 650 0.95rem/1 var(--font-sans);
     min-height: 44px;
     padding: 0 1.05rem;
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     border: 1.5px solid rgb(255 255 255 / 0.35);
     background: transparent;
     color: var(--color-table-ink);
@@ -245,13 +245,12 @@
   }
   .slider input {
     width: 100%;
-    accent-color: var(--color-accent);
+    accent-color: var(--color-brass);
   }
   .count {
     margin: 0;
     color: var(--color-ink);
     font: 800 1.05rem var(--font-display);
-    font-stretch: 112%;
   }
   .panel h3 {
     margin: 0.2rem 0 0.8rem;
@@ -284,7 +283,7 @@
     height: 1.6rem;
     border-radius: 50%;
     background: var(--color-brass);
-    color: #1c1f22;
+    color: var(--color-ink);
     font: 700 0.95rem var(--font-display);
   }
   .take summary {

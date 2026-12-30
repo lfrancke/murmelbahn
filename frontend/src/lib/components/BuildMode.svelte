@@ -530,8 +530,8 @@
     right: calc(0.5rem + env(safe-area-inset-right));
     bottom: 0.5rem;
     display: flex;
-    background: rgb(17 20 23 / 0.75);
-    border-radius: 2px;
+    background: var(--color-overlay);
+    border-radius: var(--radius-control);
   }
   .switch button {
     min-width: 48px;
@@ -545,7 +545,7 @@
     cursor: pointer;
   }
   .switch button[aria-pressed='true'] {
-    border-color: var(--color-accent);
+    border-color: var(--color-brass);
     font-weight: 800;
   }
 
@@ -589,8 +589,8 @@
     width: 1.75rem;
     height: 1.75rem;
     margin: 0;
-    border: 2px solid var(--color-ink);
-    border-radius: 2px;
+    border: 1.5px solid var(--color-control);
+    border-radius: var(--radius-control);
     background: var(--color-card);
     cursor: pointer;
   }
@@ -641,7 +641,7 @@
   .need {
     margin: 0.75rem 0 0;
     padding-top: 0.6rem;
-    border-top: 2px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
     color: var(--color-ink-soft);
     font-size: 0.95rem;
   }
@@ -674,7 +674,7 @@
     gap: 0.75rem;
     padding: 0.5rem max(1rem, env(safe-area-inset-right)) calc(0.5rem + env(safe-area-inset-bottom))
       max(1rem, env(safe-area-inset-left));
-    border-top: 2px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
     background: var(--color-paper);
   }
   .where {
@@ -686,8 +686,8 @@
   .go {
     flex: 1;
     min-height: 54px;
-    border: 2px solid var(--color-rule);
-    border-radius: 2px;
+    border: 1.5px solid var(--color-control);
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--color-ink);
     font: 700 1.1rem var(--font-sans);

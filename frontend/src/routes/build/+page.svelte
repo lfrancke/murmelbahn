@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { replaceState } from '$app/navigation';
+  import SetPicture from '$lib/components/SetPicture.svelte';
   import { saveBlob } from '$lib/download';
   import {
     bestNextSets,
@@ -288,6 +289,7 @@
         {#each g.sets as s (s.id)}
         {@const n = inv.sets[s.id] ?? 0}
         <li class:owned={n > 0}>
+          <SetPicture id={s.id} kinds={s.pictures} />
           <div class="set-name">
             <span>{s.name}</span>
             <small>{m.common.pieces(s.pieces)}</small>
@@ -530,7 +532,6 @@
     flex: none;
     width: 1.15rem;
     height: 1.15rem;
-    accent-color: var(--color-accent-strong);
   }
   .sim {
     display: block;
@@ -546,7 +547,8 @@
     background: var(--color-line);
   }
   .dot.some {
-    background: #f0b33c;
+    border: 2px solid #3f9a55;
+    background: none;
   }
   .dot.ok {
     background: #3f9a55;
@@ -565,7 +567,7 @@
   .boxes,
   .results {
     padding-top: 0.7rem;
-    border-top: 2px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
   }
   .results {
     position: sticky;
@@ -586,7 +588,7 @@
     width: 100%;
     margin-top: 0.75rem;
     padding: 0.6rem 0.75rem;
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     border: 1.5px solid var(--color-line);
     background: var(--color-card);
     color: var(--color-ink);
@@ -604,15 +606,17 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.45rem 0.4rem;
+    padding: 0.45rem 0.5rem;
     border-bottom: 1px solid var(--color-line);
+  }
+  .set-list {
+    --set-picture: 5.6rem;
   }
   .set-list li.group {
     display: block;
-    border-bottom: 1px solid var(--color-rule);
+    border-bottom: 1px solid var(--color-control);
     padding: 1.2rem 0 0.3rem;
     font: 750 1rem var(--font-display);
-    font-stretch: 110%;
   }
   .set-list li.owned {
     background: var(--color-brass-soft);
@@ -621,6 +625,8 @@
     font-weight: 700;
   }
   .set-name {
+    flex: 1;
+    min-width: 0;
     display: grid;
   }
   .set-name small,
@@ -636,8 +642,8 @@
   .stepper button {
     width: 44px;
     height: 44px;
-    border-radius: 2px;
-    border: 1.5px solid var(--color-rule);
+    border-radius: var(--radius-control);
+    border: 1.5px solid var(--color-control);
     background: var(--color-card);
     color: var(--color-ink);
     font-size: 1.3rem;
@@ -683,7 +689,9 @@
   .incoming {
     margin: 1.25rem 0 1.5rem;
     padding: 1rem 1.25rem 1.25rem;
-    border: 3px solid var(--color-accent);
+    border-radius: var(--radius-card);
+    background: var(--color-card);
+    box-shadow: var(--shadow-card);
   }
   .incoming h2,
   .incoming p {
@@ -710,7 +718,9 @@
     gap: 1.25rem;
     margin-top: 0.75rem;
     padding: 1rem;
-    border: 1.5px solid var(--color-rule);
+    border-radius: var(--radius-card);
+    background: var(--color-card);
+    box-shadow: var(--shadow-card);
   }
   .share-panel p {
     margin: 0 0 0.75rem;
@@ -743,8 +753,8 @@
     font: 650 0.95rem var(--font-sans);
     min-height: 44px;
     padding: 0 1rem;
-    border-radius: 2px;
-    border: 1.5px solid var(--color-rule);
+    border-radius: var(--radius-control);
+    border: 1.5px solid var(--color-control);
     background: transparent;
     color: var(--color-ink);
     cursor: pointer;
@@ -770,35 +780,32 @@
   .big-number {
     margin: 0.3rem 0 0;
     font: 800 clamp(1.6rem, 3vw, 2.3rem) / 1.2 var(--font-display);
-    font-stretch: 112%;
     letter-spacing: -0.015em;
   }
   .big-number strong {
-    margin: -0.3em 0.3rem -0.3em 0;
-    padding: 0.3em 0.6em;
-    font-weight: 850;
+    font-weight: 900;
+  }
+  .big-number .circled {
+    margin-right: 0.15em;
   }
   .tab-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 1.5rem;
+    gap: 0 0.4rem;
     margin: 1.25rem 0 0.25rem;
     border-bottom: 1px solid var(--color-line);
   }
   .tab-row button {
     border: 0;
-    border-bottom: 3px solid transparent;
-    border-radius: 0;
-    padding: 0;
-    margin-bottom: -1px;
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
+    padding: 0 0.8rem;
   }
   .tab-row button[aria-selected='true'] {
-    border-bottom-color: var(--color-accent);
+    background: var(--color-brass);
     font-weight: 750;
   }
   .tab-row button span {
     margin-left: 0.4rem;
-    opacity: 0.7;
   }
   .courses {
     list-style: none;
@@ -848,7 +855,7 @@
   }
   @media (max-width: 860px) {
     .layout {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
     .results {
       position: static;
@@ -888,6 +895,7 @@
       display: none;
     }
     .set-list {
+      --set-picture: clamp(3.4rem, 21vw, 5.6rem);
       max-height: 55vh;
       overscroll-behavior: contain;
     }
@@ -908,10 +916,11 @@
       width: 100%;
     }
     .tab-row {
-      gap: 0 0.9rem;
+      gap: 0 0.2rem;
       margin-top: 0.75rem;
     }
     .tab-row button {
+      padding: 0 0.6rem;
       font-size: 0.88rem;
     }
     .courses {

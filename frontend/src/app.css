@@ -1,5 +1,5 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource-variable/nunito/wght.css';
 /* Only the labels drawn into the 3D model and the plan use it. */
 @import '@fontsource/barlow-condensed/600.css';
 @import '@fontsource/barlow-condensed/700.css';
@@ -14,16 +14,16 @@
   prefersdark: false;
   color-scheme: light;
   --color-base-100: #ffffff;
-  --color-base-200: #f7f7f5;
-  --color-base-300: #d6d6d1;
-  --color-base-content: #16181b;
+  --color-base-200: #f3f8f8;
+  --color-base-300: #d3e0e1;
+  --color-base-content: #14252a;
   --color-primary: #ec5a24;
-  --color-primary-content: #16181b;
-  --color-secondary: #16181b;
+  --color-primary-content: #14252a;
+  --color-secondary: #14252a;
   --color-secondary-content: #ffffff;
   --color-accent: #ec5a24;
-  --color-accent-content: #16181b;
-  --color-neutral: #16181b;
+  --color-accent-content: #14252a;
+  --color-neutral: #14252a;
   --color-neutral-content: #ffffff;
   --color-info: #2b6cb0;
   --color-info-content: #ffffff;
@@ -33,28 +33,33 @@
   --color-warning-content: #ffffff;
   --color-error: #b3261e;
   --color-error-content: #ffffff;
-  --radius-selector: 2px;
-  --radius-field: 2px;
-  --radius-box: 2px;
+  --radius-selector: 8px;
+  --radius-field: 10px;
+  --radius-box: 14px;
   --border: 1px;
   --depth: 0;
   --noise: 0;
 }
 
 @theme {
-  --font-sans: 'Archivo Variable', system-ui, sans-serif;
-  --font-display: 'Archivo Variable', system-ui, sans-serif;
-  --color-paper: #f7f7f5;
+  --font-sans: 'Nunito Variable', system-ui, sans-serif;
+  --font-display: 'Nunito Variable', system-ui, sans-serif;
+  --color-paper: #f3f8f8;
   --color-card: #ffffff;
-  --color-ink: #16181b;
-  --color-ink-soft: #50565c;
-  --color-line: #d6d6d1;
-  --color-rule: #16181b;
+  --color-ink: #14252a;
+  --color-ink-soft: #4a5c61;
+  --color-line: #d3e0e1;
   --color-accent: #ec5a24;
   --color-accent-strong: #b23c12;
-  --color-table: #22272b;
-  --color-table-ink: #eef0ec;
-  --color-table-soft: #b7bec4;
+  --color-table: #0f7282;
+  --color-table-ink: #ffffff;
+  --color-table-soft: #e6f4f5;
+  --color-control: #6f8a90;
+  --color-overlay: rgb(8 48 56 / 0.8);
+  --color-overlay-ink: #ffffff;
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --shadow-card: 0 1px 2px rgb(10 60 70 / 0.08), 0 6px 20px rgb(10 60 70 / 0.09);
   --color-brass: #f2b631;
   --color-brass-soft: #fbe7b5;
 }
@@ -63,6 +68,7 @@ html {
   /* Height of the tab bar at the bottom of phones. */
   --tab-bar: 0px;
   background: var(--color-paper);
+  accent-color: var(--color-table);
 }
 
 @media screen and (max-width: 760px) and (min-height: 401px) {
@@ -77,7 +83,6 @@ html {
 
 body {
   font-family: var(--font-sans);
-  font-stretch: 100%;
   color: var(--color-ink);
   background: var(--color-paper);
   min-height: 100vh;
@@ -95,16 +100,15 @@ h2,
 h3,
 .display {
   font-family: var(--font-display);
-  font-stretch: 118%;
-  font-weight: 800;
-  letter-spacing: -0.015em;
+  font-weight: 900;
+  letter-spacing: -0.02em;
   text-wrap: balance;
   hyphens: auto;
   overflow-wrap: break-word;
 }
 
 h3 {
-  font-weight: 700;
+  font-weight: 800;
 }
 
 a {
@@ -131,6 +135,12 @@ textarea {
   outline-offset: 2px;
 }
 
+/* The 3D views clip what is outside them, so their ring goes inside. */
+canvas:focus-visible {
+  outline-color: var(--color-brass);
+  outline-offset: -4px;
+}
+
 /* A wide page column with generous gutters. */
 .wrap {
   width: 100%;
@@ -145,11 +155,10 @@ textarea {
   margin-inline: calc(50% - 50vw);
 }
 
-/* A page title: wide heavy type over the 3px rule that starts every page. */
+/* A page title in heavy type. */
 .page-title {
   margin: 0;
-  padding-top: 0.9rem;
-  border-top: 3px solid var(--color-rule);
+  padding-top: 0.6rem;
   font-size: clamp(2.3rem, 5vw, 3.9rem);
   line-height: 1;
 }
@@ -178,36 +187,25 @@ textarea {
 /* A catalogue article number: the course code. */
 .article-no {
   font-family: var(--font-display);
-  font-stretch: 100%;
   font-weight: 600;
   letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums slashed-zero;
 }
 
-/* A section of the page, opened by a rule instead of a box. */
+/* A section of the page, opened by a hairline instead of a box. */
 .sheet {
   background: transparent;
-  border-top: 2px solid var(--color-rule);
+  border-top: 1px solid var(--color-line);
   padding-top: 0.9rem;
 }
 
-/* What fits is circled in orange pen. */
+/* What can be built, marked in yellow like everything owned or chosen. */
 .circled {
-  position: relative;
-  z-index: 0;
   display: inline-block;
-  padding: 0.6em 1.3em;
-  margin: -0.5em 0;
-}
-
-.circled::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 60' preserveAspectRatio='none'%3E%3Cpath d='M112 5C58 3 6 11 5 31c-1 18 48 25 100 24 52-1 92-9 91-26C195 12 160 4 92 8' fill='none' stroke='%23ec5a24' stroke-width='3.2' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E")
-    center / 100% 100% no-repeat;
-  pointer-events: none;
+  padding: 0.05em 0.5em;
+  border-radius: 0.45em;
+  background: var(--color-brass);
+  color: var(--color-ink);
 }
 
 .pill {
@@ -217,9 +215,9 @@ textarea {
   gap: 0.45rem;
   min-height: 44px;
   padding: 0 1.05rem;
-  border-radius: 2px;
-  border: 1.5px solid var(--color-rule);
-  background: transparent;
+  border-radius: var(--radius-control);
+  border: 1.5px solid var(--color-control);
+  background: var(--color-card);
   color: var(--color-ink);
   font: 650 0.98rem var(--font-sans);
   text-decoration: none;
@@ -227,7 +225,13 @@ textarea {
 }
 
 .pill:hover {
-  background: var(--color-card);
+  background: #e3eff0;
+}
+
+.pill[aria-pressed='true'],
+.pill[aria-selected='true'] {
+  border-color: var(--color-ink);
+  background: var(--color-brass);
 }
 
 .pill.primary {
@@ -236,12 +240,14 @@ textarea {
   color: var(--color-ink);
 }
 
-.pill.primary:hover {
+.pill.primary:hover:not(:disabled) {
   background: #f06f3f;
 }
 
 .pill:disabled {
-  opacity: 0.4;
+  border-color: var(--color-line);
+  background: #e3ebec;
+  color: var(--color-ink-soft);
   cursor: default;
 }
 

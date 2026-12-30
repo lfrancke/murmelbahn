@@ -28,7 +28,7 @@
     align-items: center;
     gap: 0.5rem 1.5rem;
     padding-block: 1rem 2rem;
-    border-top: 3px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
   }
   a {
     display: inline-flex;

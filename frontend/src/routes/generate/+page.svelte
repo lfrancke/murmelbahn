@@ -6,8 +6,11 @@
   import CourseView from '$lib/components/CourseView.svelte';
   import BuildMode from '$lib/components/BuildMode.svelte';
   import { generatedKey } from '$lib/build-progress';
+  import PiecePicker from '$lib/components/PiecePicker.svelte';
   import BuildSteps from '$lib/components/BuildSteps.svelte';
   import { loadInventory, partLabel, totalParts, type Inventory } from '$lib/inventory';
+  import { tileChoices } from '$lib/pieces';
+  import { piecePicture } from '$lib/pictures';
   import { pieceLabel } from '$lib/scene/names';
   import {
     SIZES,
@@ -62,25 +65,28 @@
       : []
   );
   const have = $derived(inv ? totalParts(inv, data.setContents) : {});
-  // Owned pieces first, each group alphabetical. Without counted boxes
-  // nothing is owned, so the list shows everything.
+  const partsOf = $derived(new Map(data.placeable.map((p) => [p.kind, p.parts])));
   const placeable = $derived(
-    data.placeable
-      .map((p) => ({
-        kind: p.kind,
-        label: pieceLabel(p.kind, lang),
-        owned: ownedCount(have, p.parts)
-      }))
-      .sort((a, b) => Number(b.owned > 0) - Number(a.owned > 0) || a.label.localeCompare(b.label))
+    tileChoices([...partsOf.keys()], lang).map((p) => {
+      const owned = ownedCount(have, partsOf.get(p.slug) ?? []);
+      const off = hasInventory && owned === 0;
+      return {
+        ...p,
+        owned,
+        off,
+        note: off ? m.generate.notOwnedShort : hasInventory ? `×${owned}` : undefined
+      };
+    })
   );
   const ownedKinds = $derived(placeable.filter((p) => p.owned > 0).length);
-  const filterOwned = $derived(onlyMine && hasInventory);
-  const requiredMissing = $derived(
-    hasInventory ? placeable.filter((p) => p.owned === 0 && required.includes(p.kind)) : []
+  // Without counted boxes nothing is owned, so the list shows everything.
+  const offered = $derived(
+    onlyMine && hasInventory
+      ? placeable.filter((p) => p.owned > 0 || required.includes(p.slug))
+      : placeable
   );
-  const shown = $derived(
-    filterOwned ? placeable.filter((p) => p.owned > 0 || required.includes(p.kind)) : placeable
-  );
+  const chosenPieces = $derived(placeable.filter((p) => required.includes(p.slug)));
+  const requiredMissing = $derived(chosenPieces.filter((p) => p.off));
 
   onMount(() => {
     inv = loadInventory();
@@ -116,7 +122,9 @@
   });
 
   function failureText(f: GenerateFailure): string {
-    const piece = f.piece ? pieceLabel(f.piece, lang) : '';
+    const piece = f.piece
+      ? (placeable.find((p) => p.slug === f.piece)?.label ?? pieceLabel(f.piece, lang))
+      : '';
     const g = m.generate;
     switch (f.error) {
       case 'cannot_place':
@@ -140,10 +148,6 @@
     if (!inv) return;
     const p = encodeParams(paramsFromInventory(inv, required, size, randomSeed()));
     await goto(localPath(`/generate?p=${p}`, page.data.lang), { noScroll: true });
-  }
-
-  function toggle(kind: string) {
-    required = required.includes(kind) ? required.filter((k) => k !== kind) : [...required, kind];
   }
 
   /**
@@ -211,30 +215,42 @@
   {#if placeable.length}
     <fieldset>
       <legend>{m.generate.mustInclude} <small>{m.generate.optional}</small></legend>
-      {#if hasInventory}
-        <label class="only-mine">
-          <input type="checkbox" bind:checked={onlyMine} />
-          {m.generate.onlyMine(ownedKinds, placeable.length)}
-        </label>
-      {/if}
-      <div class="chips">
-        {#each shown as p (p.kind)}
-          {@const missing = hasInventory && p.owned === 0}
+      <div class="must">
+        {#each chosenPieces as p (p.slug)}
           <button
             type="button"
-            class="chip"
-            class:missing
-            aria-pressed={required.includes(p.kind)}
-            disabled={missing && !required.includes(p.kind)}
-            title={missing ? m.generate.notOwned : undefined}
-            onclick={() => toggle(p.kind)}
+            class="chosen"
+            class:missing={p.off}
+            aria-label={m.courses.dropPiece(p.label)}
+            onclick={() => (required = required.filter((k) => k !== p.slug))}
           >
-            {p.label}
-            {#if hasInventory}
-              <span class="count">{missing ? m.generate.notOwnedShort : `×${p.owned}`}</span>
+            {#if p.kind}
+              <img src={piecePicture(p.kind)} alt="" width="480" height="360" />
             {/if}
+            <span>{p.label}</span>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path d="M5 5l14 14M19 5L5 19" />
+            </svg>
           </button>
         {/each}
+        <PiecePicker
+          pieces={offered}
+          chosen={required}
+          title={m.generate.mustInclude}
+          text={m.generate.pickText}
+          submit={() => m.generate.pickDone}
+          onchoose={(kinds) => (required = kinds)}
+        >
+          {#snippet trigger()}{m.courses.choosePieces}{/snippet}
+          {#snippet options()}
+            {#if hasInventory}
+              <label class="only-mine">
+                <input type="checkbox" bind:checked={onlyMine} />
+                {m.generate.onlyMine(ownedKinds, placeable.length)}
+              </label>
+            {/if}
+          {/snippet}
+        </PiecePicker>
       </div>
       {#if requiredMissing.length}
         <p class="missing-note">
@@ -264,13 +280,17 @@
 {#if failure}
   <p class="sheet error" role="alert">{failureText(failure)}</p>
 {/if}
-{#if busy && data.params}
-  <p class="sheet notice" role="status">
-    {data.params.size === 'xl' || data.params.size === 'xxl'
-      ? m.generate.workingBig
-      : m.generate.working}
-  </p>
-{/if}
+<div role="status">
+  {#if busy && data.params}
+    <p class="sheet notice">
+      {data.params.size === 'xl' || data.params.size === 'xxl'
+        ? m.generate.workingBig
+        : m.generate.working}
+    </p>
+  {:else if result?.courses.length}
+    <span class="sr-only">{m.generate.suggestions}: {result.courses.length}</span>
+  {/if}
+</div>
 {#if result?.truncated}
   <p class="sheet notice">{m.generate.truncated}</p>
 {/if}
@@ -279,19 +299,13 @@
 {/if}
 
 {#if result}
-  <section class="results" aria-live="polite">
+  <section class="results">
     {#if result.courses.length === 0}
       <p class="sheet notice">{m.generate.noCourse}</p>
     {:else}
       <div class="tab-row" role="tablist" aria-label={m.generate.suggestions}>
         {#each result.courses as c, i (c.code)}
-          <button
-            role="tab"
-            class="pill"
-            class:primary={i === chosen}
-            aria-selected={i === chosen}
-            onclick={() => choose(i)}
-          >
+          <button role="tab" class="pill" aria-selected={i === chosen} onclick={() => choose(i)}>
             {m.generate.suggestion(i + 1)}
           </button>
         {/each}
@@ -358,7 +372,6 @@
   }
   legend {
     font: 750 1.2rem var(--font-display);
-    font-stretch: 112%;
     margin-bottom: 0.6rem;
   }
   legend small {
@@ -375,16 +388,16 @@
     min-width: 10rem;
     padding: 0.7rem 0.95rem;
     border: 1.5px solid var(--color-line);
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     background: var(--color-card);
     cursor: pointer;
   }
   .size:hover {
-    border-color: var(--color-rule);
+    border-color: var(--color-ink);
   }
   .size.on {
-    border-color: var(--color-rule);
-    background: var(--color-brass-soft);
+    border-color: var(--color-ink);
+    background: var(--color-brass);
   }
   .size input {
     position: absolute;
@@ -399,47 +412,55 @@
   .size small {
     color: var(--color-ink-soft);
   }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-  .chip {
-    min-height: 44px;
-    padding: 0 0.9rem;
-    border-radius: 2px;
-    border: 1.5px solid var(--color-line);
-    background: var(--color-card);
-    color: var(--color-ink);
-    cursor: pointer;
-  }
-  .chip:hover {
-    border-color: var(--color-rule);
-  }
-  .chip[aria-pressed='true'] {
-    background: var(--color-ink);
-    border-color: var(--color-ink);
-    color: var(--color-paper);
-  }
-  .chip .count {
-    margin-left: 0.35rem;
-    font-size: 0.85em;
-    font-variant-numeric: tabular-nums;
-    color: var(--color-ink-soft);
-  }
-  .chip[aria-pressed='true'] .count {
+  .size.on small {
     color: inherit;
   }
-  .chip.missing {
-    border-style: dashed;
-    color: var(--color-ink-soft);
+  .must {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
   }
-  .chip.missing:disabled {
-    cursor: not-allowed;
-  }
-  .chip.missing[aria-pressed='true'] {
+  .must :global(.pick),
+  .chosen {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 3.5rem;
+    border: 1.5px solid var(--color-control);
+    border-radius: var(--radius-control);
     background: var(--color-card);
-    border-color: #b3261e;
+    color: var(--color-ink);
+    font: 650 0.98rem var(--font-sans);
+    text-align: left;
+    cursor: pointer;
+  }
+  .must :global(.pick) {
+    padding: 0 1.1rem;
+  }
+  .must :global(.pick:hover) {
+    background: #e3eff0;
+  }
+  .chosen {
+    padding: 4px 0.8rem 4px 4px;
+    border-color: var(--color-ink);
+    background: var(--color-brass);
+  }
+  .chosen img {
+    width: 3.6rem;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    border-radius: 7px;
+    background: var(--color-table);
+  }
+  .chosen svg {
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+  }
+  .chosen.missing {
+    border: 1.5px dashed #b3261e;
+    background: var(--color-card);
     color: #8a1f17;
   }
   .missing-note {
@@ -451,13 +472,12 @@
     align-items: center;
     gap: 0.5rem;
     min-height: 44px;
-    margin-bottom: 0.4rem;
+    grid-column: 1 / -1;
     cursor: pointer;
   }
   .only-mine input {
     width: 1.1rem;
     height: 1.1rem;
-    accent-color: var(--color-ink);
   }
   .actions {
     display: flex;
@@ -499,7 +519,6 @@
   .generated {
     margin: 0;
     font: 750 1.3rem var(--font-display);
-    font-stretch: 112%;
   }
   .meta {
     margin: 0.2rem 0 0;
@@ -517,7 +536,7 @@
     font-size: clamp(1.6rem, 3vw, 2.2rem);
     margin: 0 0 1rem;
     padding-top: 0.8rem;
-    border-top: 3px solid var(--color-rule);
+    border-top: 1px solid var(--color-line);
   }
   .parts {
     list-style: none;

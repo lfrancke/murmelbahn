@@ -15,6 +15,7 @@
     type CourseFilter
   } from '$lib/courses';
   import { favourites } from '$lib/favourites.svelte';
+  import { cardPicture } from '$lib/pictures';
   import {
     checkCourse,
     loadInventory,
@@ -41,7 +42,7 @@
   let why = $state<CourseFilter['why']>('any');
   let power = $state<'any' | 'yes' | 'no'>('any');
   let skytrax = $state<'any' | 'yes' | 'no'>('any');
-  let sort = $state<CourseFilter['sort']>('pieces');
+  let sort = $state<CourseFilter['sort']>('good');
   $effect.pre(() => {
     const f = data.filter;
     q = f.q;
@@ -162,7 +163,7 @@
 
   const list = $derived(ownList ? ownList.slice(0, shown) : data.courses);
   const count = $derived(ownList ? ownList.length : data.matching);
-  const filtered = $derived(filterQuery({ ...filter, page: 1, sort: 'pieces' }) !== '');
+  const filtered = $derived(filterQuery({ ...filter, page: 1, sort: 'good' }) !== '');
   /** How many filters inside the panel are set. */
   const panelFilters = $derived(
     [
@@ -196,7 +197,7 @@
   <li class="card">
     <a class="thumb" href={localPath(`/course/${c.code}`, lang)} tabindex="-1" aria-hidden="true">
       <img
-        src={`/course/${c.code}/preview.jpg?size=card`}
+        src={cardPicture(c.code)}
         alt=""
         width="480"
         height="300"
@@ -240,7 +241,7 @@
 <div class="layout">
   <form
     id="course-filters"
-    class="filters sheet"
+    class="filters"
     class:open={filtersOpen}
     method="get"
     action={localPath('/courses', lang)}
@@ -415,12 +416,21 @@
       {m.favourites.many}
     </a>
     <PiecePicker
-      pieces={data.pieces}
+      pieces={data.pieces.map((p) => ({ ...p, note: m.common.courses(p.courses) }))}
       chosen={filter.pieces}
-      count={countFor}
+      title={m.courses.pickTitle}
+      text={m.courses.pickText}
+      submit={(slugs) => {
+        const n = countFor(slugs);
+        return n === null ? m.courses.showPlain : m.courses.show(n);
+      }}
       onopen={loadIndex}
       onchoose={(pieces) => apply(0, { pieces })}
-    />
+    >
+      {#snippet trigger()}
+        <span class="long">{m.courses.choosePieces}</span><span class="brief">{m.nav.pieces}</span>
+      {/snippet}
+    </PiecePicker>
     {#each chosen as p (p.slug)}
       <a
         class="chip piece"
@@ -445,6 +455,7 @@
       <label class="sort">
         <span class="sort-name">{m.courses.sort}</span>
         <select name="sort" form="course-filters" bind:value={sort} onchange={() => apply()}>
+          <option value="good">{m.courses.sortGood}</option>
           <option value="pieces">{m.courses.sortPieces}</option>
           <option value="missing" disabled={boxes === 'none' && sort !== 'missing'}>
             {boxes === 'none' ? m.courses.sortMissingNoBoxes : m.courses.sortMissing}
@@ -528,7 +539,10 @@
   .filters {
     grid-row: 1 / span 2;
     min-width: 0;
-    padding-top: 0.3rem;
+    padding: 0.4rem 1rem;
+    border-radius: var(--radius-card);
+    background: var(--color-card);
+    box-shadow: var(--shadow-card);
     position: sticky;
     top: 1rem;
   }
@@ -580,7 +594,7 @@
     min-height: 44px;
     padding: 0 0.7rem;
     border: 1.5px solid var(--color-line);
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     background: var(--color-card);
     color: var(--color-ink);
     font: inherit;
@@ -602,7 +616,6 @@
   .tri input {
     width: 1.15rem;
     height: 1.15rem;
-    accent-color: var(--color-accent-strong);
   }
   .tri {
     border: 0;
@@ -648,8 +661,8 @@
     gap: 0.35rem;
     min-height: 44px;
     padding: 0 0.8rem;
-    border: 1.5px solid var(--color-ink-soft);
-    border-radius: 2px;
+    border: 1.5px solid var(--color-control);
+    border-radius: var(--radius-control);
     background: var(--color-card);
     color: var(--color-ink);
     font: 600 0.95rem var(--font-sans);
@@ -657,18 +670,18 @@
     cursor: pointer;
   }
   .quick :global(.chip:hover) {
-    border-color: var(--color-rule);
+    border-color: var(--color-ink);
   }
   .quick .chip[aria-current] {
-    border-color: var(--color-rule);
-    background: var(--color-ink);
-    color: var(--color-paper);
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
+    border-color: var(--color-ink);
+    background: var(--color-brass);
   }
   .quick .chip.piece {
-    border-color: var(--color-rule);
-    background: var(--color-brass-soft);
+    border-color: var(--color-ink);
+    background: var(--color-brass);
+  }
+  .brief {
+    display: none;
   }
   .chip svg {
     flex: none;
@@ -682,8 +695,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.2rem 1rem;
-    padding-top: 0.5rem;
-    border-top: 2px solid var(--color-rule);
   }
   .count {
     margin: 0;
@@ -702,8 +713,8 @@
     max-width: 14.5rem;
     min-height: 44px;
     padding: 0 0.5rem;
-    border: 1.5px solid var(--color-ink-soft);
-    border-radius: 2px;
+    border: 1.5px solid var(--color-control);
+    border-radius: var(--radius-control);
     background: var(--color-card);
     color: var(--color-ink);
     font: 600 1rem var(--font-sans);
@@ -724,15 +735,22 @@
     padding: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-    column-gap: 2rem;
+    gap: 1.25rem;
+    margin-top: 0.9rem;
   }
   .card {
-    padding: 0.9rem 0 1.1rem;
-    border-bottom: 1px solid var(--color-line);
+    padding: 0.7rem 0.7rem 1rem;
+    border-radius: var(--radius-card);
+    background: var(--color-card);
+    box-shadow: var(--shadow-card);
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 0.2rem 0.5rem;
     align-content: start;
+  }
+  .about,
+  .marks {
+    padding-inline: 0.25rem;
   }
   .about {
     display: grid;
@@ -746,7 +764,9 @@
     grid-column: 1 / -1;
     display: block;
     margin-bottom: 0.5rem;
-    background: #22272b;
+    border-radius: 9px;
+    overflow: hidden;
+    background: var(--color-table);
   }
   .thumb img {
     display: block;
@@ -761,7 +781,6 @@
   .title {
     color: var(--color-ink);
     font: 750 1.2rem var(--font-display);
-    font-stretch: 110%;
     letter-spacing: -0.01em;
     line-height: 1.15;
     text-decoration: none;
@@ -802,13 +821,14 @@
     background: #3f9a55;
   }
   .mark.some::before {
-    background: #f0b33c;
+    border: 2px solid #3f9a55;
+    background: none;
   }
   .mark.short {
     color: var(--color-ink);
   }
   .mark.short::before {
-    background: var(--color-brass);
+    background: var(--color-accent);
   }
   .mark.circled {
     margin: 0.15rem 0.5rem 0.15rem 0.45rem;
@@ -818,7 +838,7 @@
   .mark.tag {
     padding: 0 0.35rem;
     border: 1px solid var(--color-line);
-    border-radius: 2px;
+    border-radius: var(--radius-control);
     font-size: 0.78rem;
   }
   .empty {
@@ -852,14 +872,17 @@
     }
     .filters {
       position: static;
+    }
+    .filters:not(.open) {
       padding: 0;
-      border: 0;
+      background: none;
+      box-shadow: none;
     }
     /* Folded, the filters are one more button in the row. */
     .filters:not(.open) .filters-toggle {
       padding: 0 0.8rem;
-      border: 1.5px solid var(--color-rule);
-      border-radius: 2px;
+      border: 1.5px solid var(--color-control);
+      border-radius: var(--radius-control);
     }
     .filters:not(.open) .filters-toggle h2 {
       font: 650 0.95rem var(--font-sans);
@@ -872,15 +895,19 @@
       max-width: 100%;
     }
     .filters.open {
-      border-top: 2px solid var(--color-rule);
+      padding: 0.4rem 1rem;
     }
     .results {
       margin-top: 0.25rem;
     }
   }
   @media (max-width: 760px) {
-    .intro .page-lead {
+    .intro .page-lead,
+    .long {
       display: none;
+    }
+    .brief {
+      display: inline;
     }
     .layout {
       margin-top: 0.75rem;
@@ -931,12 +958,13 @@
   /* A row per course, so several fit on the screen. */
   @media (max-width: 600px) {
     .cards {
+      gap: 0.7rem;
       grid-template-columns: minmax(0, 1fr);
     }
     .card {
-      grid-template-columns: clamp(6.5rem, 34vw, 10rem) minmax(0, 1fr) auto;
-      gap: 0 0.7rem;
-      padding: 0.7rem 0;
+      grid-template-columns: clamp(5.5rem, 29vw, 10rem) minmax(0, 1fr) auto;
+      gap: 0 0.45rem;
+      padding: 0.6rem;
     }
     .thumb {
       grid-column: 1;
