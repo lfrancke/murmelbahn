@@ -1,5 +1,6 @@
 // Draws the picture of every piece with the site's own 3D models and writes
-// them to static/pieces/. Run after changing a model or adding a piece:
+// them to static/pieces/, and without a ground to static/pieces/small/, from
+// which the set pictures are put together. Run after changing a model or adding a piece:
 //
 //   npm run pieces:pictures [KIND]...
 //
@@ -134,7 +135,7 @@ const server = await createServer({
 });
 server.middlewares.use('/picture', (_req, res) => {
   res.setHeader('content-type', 'text/html');
-  res.end(`<!doctype html><style>body{margin:0;background:#22272b}#v{width:480px;height:360px}
+  res.end(`<!doctype html><style>body{margin:0;background:#0f7282}.clear{background:none}#v{width:480px;height:360px}
     canvas{display:block;width:100%;height:100%}</style><div id="v"></div>
     <script type="module">
       import { createCourseView } from '/src/lib/scene/render.ts';
@@ -174,7 +175,8 @@ const only = process.argv.slice(2);
 const kinds = info.PIECES.flatMap((p) => p.variants.map((v) => v.kind)).filter(
   (k) => !only.length || only.includes(k)
 );
-mkdirSync(OUT, { recursive: true });
+const SMALL = join(OUT, 'small');
+mkdirSync(SMALL, { recursive: true });
 let bytes = 0;
 for (const kind of kinds) {
   const scene = sceneOf(kind);
@@ -186,6 +188,13 @@ for (const kind of kinds) {
   const file = await page.screenshot({ type: 'webp', quality: 82 });
   writeFileSync(join(OUT, `${kind}.webp`), file);
   bytes += file.length;
+  await page.evaluate(() => document.body.classList.add('clear'));
+  await page.setViewport({ width: 480, height: 360, deviceScaleFactor: 0.5 });
+  const small = await page.screenshot({ type: 'webp', quality: 60, omitBackground: true });
+  writeFileSync(join(SMALL, `${kind}.webp`), small);
+  bytes += small.length;
+  await page.evaluate(() => document.body.classList.remove('clear'));
+  await page.setViewport({ width: 480, height: 360 });
 }
 console.log(`${kinds.length} pictures, ${Math.round(bytes / 1024)} KB`);
 await browser.close();

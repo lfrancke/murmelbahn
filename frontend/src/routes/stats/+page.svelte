@@ -104,7 +104,6 @@
     content: counter(big);
     grid-row: span 2;
     font-weight: 800;
-    font-stretch: 115%;
   }
   .biggest a {
     font-weight: 650;

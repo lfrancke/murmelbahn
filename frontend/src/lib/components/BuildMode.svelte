@@ -530,7 +530,7 @@
     right: calc(0.5rem + env(safe-area-inset-right));
     bottom: 0.5rem;
     display: flex;
-    background: rgb(17 20 23 / 0.75);
+    background: var(--color-overlay);
     border-radius: var(--radius-control);
   }
   .switch button {
@@ -545,7 +545,7 @@
     cursor: pointer;
   }
   .switch button[aria-pressed='true'] {
-    border-color: var(--color-accent);
+    border-color: var(--color-brass);
     font-weight: 800;
   }
 

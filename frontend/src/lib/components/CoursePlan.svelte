@@ -159,7 +159,7 @@
           points={hex(x, z, CELL_RADIUS * 0.97)}
           fill={p.clear ? css(colours.glass) : css(colours.plate)}
           fill-opacity={p.clear ? 0.25 : 1}
-          stroke={p.clear ? css(colours.glass) : light ? '#b4bcc1' : '#3f494e'}
+          stroke={p.clear ? css(colours.glass) : light ? '#b4bcc1' : css(colours.plateRim)}
           stroke-width="0.12"
         />
       {/each}
@@ -195,7 +195,7 @@
             <polygon
               points={hex(t.x, t.z, CELL_RADIUS * 1.02)}
               fill="none"
-              stroke={light ? '#1c1f22' : '#f0b33c'}
+              stroke={light ? '#14252a' : '#f2b631'}
               stroke-width={light ? 0.6 : 0.45}
             />
           {/if}
@@ -266,7 +266,7 @@
     width: 0.9rem;
     height: 0.9rem;
     border-radius: 0.2rem;
-    border: 1px solid #111417;
+    border: 1px solid rgb(255 255 255 / 0.35);
   }
   .level {
     font:
@@ -275,14 +275,14 @@
     fill: #eef0ec;
     text-anchor: middle;
     paint-order: stroke;
-    stroke: #1f2326;
+    stroke: #04404d;
     stroke-width: 0.35px;
   }
   .rail {
     font:
       700 1.1px 'Barlow Condensed',
       sans-serif;
-    fill: #1c1f22;
+    fill: #14252a;
     text-anchor: middle;
     paint-order: stroke;
     stroke: #cfe3ee;
@@ -296,10 +296,10 @@
     color: var(--color-ink);
   }
   .light .legend .note {
-    color: #5d6266;
+    color: var(--color-ink-soft);
   }
   .light .level {
-    fill: #1c1f22;
+    fill: #14252a;
     stroke: #fff;
   }
   .legend .note {

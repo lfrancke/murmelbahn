@@ -9,6 +9,7 @@
     type Parts
   } from '$lib/inventory';
   import { coursesWithPart } from '$lib/pieces';
+  import { cardPicture, piecePicture } from '$lib/pictures';
   import { localPath } from '$lib/i18n/links';
   import { t } from '$lib/i18n/messages';
 
@@ -74,7 +75,7 @@
   {#if variant}
     <img
       class="portrait"
-      src={`/pieces/${variant.kind}.webp`}
+      src={piecePicture(variant.kind)}
       alt={m.pieces.picture(variant.name ? `${data.name}, ${variant.name}` : data.name)}
       width="480"
       height="360"
@@ -85,13 +86,7 @@
 {#if data.variants.length > 1}
   <div class="variants" role="group" aria-label={m.pieces.variants}>
     {#each data.variants as v, i (v.kind)}
-      <button
-        type="button"
-        class="pill"
-        class:primary={i === chosen}
-        aria-pressed={i === chosen}
-        onclick={() => (chosen = i)}
-      >
+      <button type="button" class="pill" aria-pressed={i === chosen} onclick={() => (chosen = i)}>
         {v.name}
       </button>
     {/each}
@@ -142,7 +137,7 @@
         <li>
           <a href={localPath(`/course/${c.code}`, lang)}>
             <img
-              src={`/course/${c.code}/preview.jpg?size=card`}
+              src={cardPicture(c.code)}
               alt=""
               width="480"
               height="300"

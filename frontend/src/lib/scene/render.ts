@@ -678,14 +678,16 @@ function addTile(
     );
   }
 
-  // Grooves: a dark channel between paired sides with a light lip on both
+  // Grooves: a grey channel with a light middle between paired sides with a light lip on both
   // edges, or spokes from each unpaired exit into a cup.
   const y = base + top + 0.012;
   const grooveMat = mats.standard(mats.c.groove, { roughness: 0.8, side: THREE.DoubleSide });
   const lipMat = mats.standard(mats.c.lip, { roughness: 0.4, side: THREE.DoubleSide });
+  const middleMat = mats.standard(mats.c.grooveLight, { roughness: 0.8, side: THREE.DoubleSide });
   const groove = (pts: Vec3[]) => {
     batch.add(ribbon(pts, GROOVE_WIDTH), grooveMat, undefined, false);
     const lip = pts.map((p) => [p[0], p[1] + 0.004, p[2]] as Vec3);
+    batch.add(ribbon(lip, GROOVE_WIDTH * 0.4), middleMat, undefined, false);
     batch.add(ribbon(lip, 0.07, GROOVE_WIDTH / 2), lipMat, undefined, false);
     batch.add(ribbon(lip, 0.07, -GROOVE_WIDTH / 2), lipMat, undefined, false);
   };
@@ -827,7 +829,7 @@ function addMechanism(
     });
     batch.add(frame, frameMat, m);
     batch.add(rim, frameMat, m);
-    batch.add(sheet, mats.standard(mats.c.groove, { roughness: 0.9 }), m);
+    batch.add(sheet, mats.standard(mats.c.dark, { roughness: 0.9 }), m);
     return y + lift + 0.4;
   }
   if (kind === 'Transfer') {
@@ -1108,7 +1110,7 @@ function numberSprite(n: number, print = false): THREE.Sprite {
   ctx.strokeStyle = print ? '#15191c' : '#142a20';
   ctx.stroke();
   ctx.fillStyle = print ? '#15191c' : '#142a20';
-  ctx.font = `700 ${n > 9 ? 58 : 72}px 'Archivo Variable', 'Barlow Condensed', sans-serif`;
+  ctx.font = `800 ${n > 9 ? 62 : 78}px 'Nunito Variable', 'Barlow Condensed', sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(n), size / 2, size / 2 + 4);
@@ -1325,10 +1327,11 @@ export function createCourseView(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  // Neutral keeps the white of the tiles; on paper the softer curve saves ink.
+  renderer.toneMapping = options.light ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
   // Print pictures use neutral, dimmer light so mid-tone pieces stay mid-tone
   // on the white page instead of washing out.
-  renderer.toneMappingExposure = options.light ? 0.8 : 1.12;
+  renderer.toneMappingExposure = options.light ? 0.8 : 1;
   container.appendChild(renderer.domElement);
 
   const scene3 = new THREE.Scene();
@@ -1401,12 +1404,9 @@ export function createCourseView(
   scene3.add(
     options.light
       ? new THREE.HemisphereLight(0xffffff, 0x60666b, 1.6)
-      : new THREE.HemisphereLight(0xffffff, 0x6d8f94, 1.9)
+      : new THREE.HemisphereLight(0xffffff, 0xa9b6c2, 1.75)
   );
-  const sun = new THREE.DirectionalLight(
-    options.light ? 0xffffff : 0xfff4e4,
-    options.light ? 2.0 : 2.0
-  );
+  const sun = new THREE.DirectionalLight(0xffffff, options.light ? 2.0 : 1.5);
   sun.position.set(centre.x - radius * 0.8, centre.y + radius * 1.8, centre.z + radius * 0.7);
   sun.target.position.copy(centre);
   sun.castShadow = true;

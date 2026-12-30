@@ -2,6 +2,7 @@
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
   import { localPath } from '$lib/i18n/links';
+  import { piecePicture } from '$lib/pictures';
   let { data } = $props();
   const lang = $derived(page.data.lang);
   const m = $derived(t(lang));
@@ -40,7 +41,7 @@
           <a class="piece" href={localPath(`/pieces/${p.slug}`, lang)}>
             {#if p.kind}
               <img
-                src={`/pieces/${p.kind}.webp`}
+                src={piecePicture(p.kind)}
                 alt=""
                 width="480"
                 height="360"
@@ -67,17 +68,12 @@
     max-width: 32rem;
     margin-top: 1.5rem;
     min-height: 48px;
-    padding: 0 0.25rem;
-    border: 0;
-    border-bottom: 1px solid var(--color-line);
-    border-radius: 0;
-    background: transparent;
+    padding: 0 0.9rem;
+    border: 1.5px solid var(--color-control);
+    border-radius: var(--radius-control);
+    background: var(--color-card);
     color: var(--color-ink);
     font-size: 1.15rem;
-  }
-  .search input:focus-visible {
-    outline: none;
-    border-bottom-color: var(--color-accent);
   }
   .group {
     margin-top: clamp(2rem, 4vw, 3rem);
@@ -113,8 +109,7 @@
     background: var(--color-table);
   }
   .blank {
-    background: transparent;
-    border: 1px solid var(--color-line);
+    background: var(--color-table);
   }
   .name {
     font-weight: 650;
