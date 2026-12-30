@@ -26,6 +26,7 @@ WORKDIR /app
 # Rust API binary and the set definitions it reads (SETS_DIRECTORY=data/sets).
 COPY --from=rust_builder /usr/local/cargo/bin/murmelbahn-web /usr/local/bin/murmelbahn-web
 COPY data ./data
+COPY LICENSE NOTICE ./
 # SvelteKit server. package.json provides "type": "module" for node to run build/.
 COPY --from=node_builder /app/frontend/build ./frontend/build
 COPY --from=node_builder /app/frontend/package.json ./frontend/package.json

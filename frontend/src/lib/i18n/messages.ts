@@ -424,6 +424,14 @@ const en = {
     openSource: 'open source',
     itIs: 'It is',
     issue: 'Bugs and ideas go into the issues on GitHub.',
+    /** Text, link, text, link, text. */
+    license: [
+      'The code and the set data are open under the',
+      'Apache License 2.0',
+      ': whoever builds on them passes on the',
+      'attribution',
+      '.'
+    ],
     see: 'See the',
     changelog: 'Changelog',
     whatsNew: 'for what is new.',
@@ -1064,6 +1072,13 @@ const de: Messages = {
     openSource: 'Open Source',
     itIs: 'Sie ist',
     issue: 'Fehler und Ideen bitte als Issue auf GitHub.',
+    license: [
+      'Code und Set-Daten stehen unter der',
+      'Apache License 2.0',
+      ': Wer darauf aufbaut, gibt den',
+      'Urheberhinweis',
+      ' weiter.'
+    ],
     see: 'Was neu ist, steht im',
     changelog: 'Changelog',
     whatsNew: '.',
