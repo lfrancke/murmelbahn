@@ -362,6 +362,57 @@ console.log('build mode');
   await page.close();
 }
 
+console.log('resources of the 3D views');
+{
+  const file = await render('/course/TESTFINISH', 'views');
+  const page = await browser.newPage();
+  // Weak references, so the test itself keeps nothing alive.
+  await page.evaluateOnNewDocument(() => {
+    const seen = [];
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+      const context = original.call(this, kind, ...rest);
+      if (kind.startsWith('webgl') && context) seen.push(new WeakRef(context));
+      return context;
+    };
+    window.liveContexts = () =>
+      new Set(seen.map((r) => r.deref()).filter((c) => c && !c.isContextLost())).size;
+    window.framesIn = (ms) =>
+      new Promise((done) => {
+        let frames = 0;
+        const ask = window.requestAnimationFrame;
+        window.requestAnimationFrame = (f) => ((frames += 1), ask.call(window, f));
+        setTimeout(() => ((window.requestAnimationFrame = ask), done(frames)), ms);
+      });
+  });
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.goto(`file://${file}`, { waitUntil: 'load' });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await wait(1500);
+  const shown = await page.evaluate(() => window.framesIn(1000));
+  check('3D view: draws while the marble rolls', shown > 0, `${shown} frames`);
+  await page.evaluate(() => {
+    document.querySelector('.course-view').style.marginBottom = '4000px';
+    window.scrollTo(0, document.querySelector('.course-view').offsetTop + 2500);
+  });
+  await wait(500);
+  const hidden = await page.evaluate(() => window.framesIn(1000));
+  check('3D view: rests out of sight', hidden === 0, `${hidden} frames`);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await wait(500);
+  const again = await page.evaluate(() => window.framesIn(1000));
+  check('3D view: goes on when it is back in sight', again > 0, `${again} frames`);
+  for (let i = 0; i < 6; i++) {
+    await page.$eval('.launch', (e) => e.click());
+    await wait(700);
+    await page.goBack().catch(() => {});
+    await wait(500);
+  }
+  const live = await page.evaluate(() => window.liveContexts());
+  check('3D view: closed views free their WebGL context', live <= 1, `${live} live contexts`);
+  await page.close();
+}
+
 console.log('print instructions');
 {
   const file = await render('/course/TESTFINISH/print', 'print');

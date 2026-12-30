@@ -1254,13 +1254,19 @@ export interface CourseView {
   dispose(): void;
 }
 
+let available = false;
+
 export function webglAvailable(): boolean {
-  try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch {
-    return false;
+  if (!available) {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2');
+      available = !!gl;
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+      return false;
+    }
   }
+  return available;
 }
 
 /** Box around the pieces, leaving out empty plates, in mirrored world space. */
@@ -1665,6 +1671,7 @@ export function createCourseView(
     }
   };
 
+  let inSight = true;
   // Frames are drawn only while something moves: the marble, or the camera
   // while it settles after a drag.
   const tick = (now: number) => {
@@ -1724,7 +1731,7 @@ export function createCourseView(
     });
   }
   function requestRender() {
-    if (!frame) {
+    if (!frame && inSight) {
       last = Math.min(last, performance.now());
       frame = requestAnimationFrame(tick);
     }
@@ -1784,6 +1791,12 @@ export function createCourseView(
   };
   const observer = new ResizeObserver(resize);
   observer.observe(container);
+  // Nothing is drawn while the view is scrolled out of sight.
+  const sight = new IntersectionObserver((entries) => {
+    inSight = entries[entries.length - 1].isIntersecting;
+    if (inSight) requestRender();
+  });
+  sight.observe(container);
   resize();
   resetCamera();
 
@@ -2111,6 +2124,7 @@ export function createCourseView(
       disposed = true;
       if (frame) cancelAnimationFrame(frame);
       observer.disconnect();
+      sight.disconnect();
       controls.dispose();
       canvas.removeEventListener('pointerdown', engage);
       canvas.removeEventListener('focus', engage);
@@ -2127,6 +2141,9 @@ export function createCourseView(
       mats.dispose();
       environment.dispose();
       renderer.dispose();
+      // Browsers allow only about 16 contexts and otherwise keep this one, with
+      // its graphics memory, until the next garbage collection.
+      renderer.forceContextLoss();
       el.remove();
     }
   };
