@@ -42,6 +42,11 @@
   let tab = $state<'buildable' | 'almost' | 'next'>('buildable');
   let importError = $state('');
   let onlyRunning = $state(false);
+  // On phones the box list folds away once there are boxes, so the courses
+  // come first. Wider screens show both side by side.
+  let editing = $state(true);
+  const STEP = 60;
+  let shown = $state(STEP);
 
   const contents = $derived(Object.fromEntries(data.sets.map((s) => [s.id, s.content])));
   const names = $derived(Object.fromEntries(data.sets.map((s) => [s.id, s.name])));
@@ -55,6 +60,11 @@
     const all = tab === 'buildable' ? result.buildable : result.almost;
     return onlyRunning ? all.filter((c) => c.course.complete) : all;
   });
+  const ownedNames = $derived(
+    Object.entries(inv.sets)
+      .map(([id, n]) => (n > 1 ? `${n}× ` : '') + (names[id] ?? id))
+      .join(', ')
+  );
   const next = $derived(index && ownedBoxes > 0 ? bestNextSets(inv, contents, index, 6) : []);
   const allParts = $derived(
     [...new Set(data.sets.flatMap((s) => Object.keys(s.content)))].sort((a, b) =>
@@ -84,6 +94,7 @@
     inv = loadInventory();
     loaded = true;
     ownedAtLoad = Object.keys(inv.sets);
+    editing = empty;
     readShared();
     window.addEventListener('hashchange', readShared);
     fetch('/api/courses/index')
@@ -129,6 +140,20 @@
     ownedAtLoad = Object.keys(inv.sets);
     sharedNote = m.build.shareTaken;
     dropHash();
+  }
+
+  let resultsTitle: HTMLElement;
+  /** Folds the box list and goes to the courses. */
+  async function showCourses() {
+    editing = false;
+    await tick();
+    window.scrollTo({ top: 0 });
+    resultsTitle.focus({ preventScroll: true });
+  }
+
+  function show(which: typeof tab) {
+    tab = which;
+    shown = STEP;
   }
 
   let sharing = $state(false);
@@ -215,7 +240,7 @@
   {/if}
 {/snippet}
 
-<header class="intro">
+<header class="intro" class:known={!editing}>
   <h1 class="page-title">{m.build.title}</h1>
   <p class="page-lead">{m.build.lead}</p>
 </header>
@@ -248,6 +273,11 @@
       <h2 id="boxes-title">{m.build.boxes}</h2>
       <p class="summary">{m.build.summary(ownedBoxes, ownedPieces)}</p>
     </div>
+    <div class="folded" class:on={!editing}>
+      <p>{ownedNames}</p>
+      <button type="button" class="pill" onclick={() => (editing = true)}>{m.build.editBoxes}</button>
+    </div>
+    <div class="editor" class:on={editing}>
     <label class="search">
       <span class="sr-only">{m.build.find}</span>
       <input type="search" placeholder={m.build.find} bind:value={filter} />
@@ -362,10 +392,18 @@
       {/if}
     </div>
     {#if importError}<p class="error" role="alert">{importError}</p>{/if}
+    {#if !empty && result}
+      <div class="done">
+        <button type="button" class="pill primary" onclick={showCourses}>
+          {m.build.showCourses(result.buildable.length)}
+        </button>
+      </div>
+    {/if}
+    </div>
   </section>
 
   <section class="results" aria-labelledby="results-title" aria-live="polite">
-    <h2 id="results-title" class="sr-only">{m.build.courses}</h2>
+    <h2 id="results-title" class="sr-only" tabindex="-1" bind:this={resultsTitle}>{m.build.courses}</h2>
     {#if indexError}
       <p class="notice">{m.build.indexError}</p>
     {:else if !index || !result}
@@ -381,17 +419,22 @@
         <span>{m.build.canBuild(index.courses.length)}</span>
       </div>
       <div class="tab-row" role="tablist" aria-label={m.build.lists}>
-        <button role="tab" aria-selected={tab === 'buildable'} onclick={() => (tab = 'buildable')}
+        <button role="tab" aria-selected={tab === 'buildable'} onclick={() => show('buildable')}
           >{m.build.buildable} <span>{result.buildable.length}</span></button
         >
-        <button role="tab" aria-selected={tab === 'almost'} onclick={() => (tab = 'almost')}
+        <button role="tab" aria-selected={tab === 'almost'} onclick={() => show('almost')}
           >{m.build.almost} <span>{result.almost.length}</span></button
         >
-        <button role="tab" aria-selected={tab === 'next'} onclick={() => (tab = 'next')}
+        <button role="tab" aria-selected={tab === 'next'} onclick={() => show('next')}
           >{m.build.nextBox}</button
         >
       </div>
 
+      {#if listed.length > 0}
+        <p class="pictures">
+          <a href={localPath(`/courses?mine=${tab}`, page.data.lang)}>{m.build.withPictures}</a>
+        </p>
+      {/if}
       {#if tab !== 'next' && (tab === 'buildable' ? result.buildable : result.almost).length > 0}
         <label class="running">
           <input type="checkbox" bind:checked={onlyRunning} />
@@ -406,7 +449,7 @@
           <p class="notice">{m.build.nothingYet}</p>
         {:else}
           <ul class="courses">
-            {#each listed.slice(0, 200) as c (c.course.code)}
+            {#each listed.slice(0, shown) as c (c.course.code)}
               <li>
                 <a href={localPath(`/course/${c.course.code}`, page.data.lang)}>{c.course.title || c.course.code}</a>
                 <small>{c.course.code} · {m.common.pieces(c.course.pieces)}</small>
@@ -435,7 +478,7 @@
           <p class="notice">{m.build.noneShort(MAX_MISSING)}</p>
         {:else}
           <ul class="courses">
-            {#each listed.slice(0, 200) as c (c.course.code)}
+            {#each listed.slice(0, shown) as c (c.course.code)}
               <li>
                 <a href={localPath(`/course/${c.course.code}`, page.data.lang)}>{c.course.title || c.course.code}</a>
                 <small>{c.course.code} · {m.common.pieces(c.course.pieces)}</small>
@@ -461,6 +504,15 @@
             </li>
           {/each}
         </ol>
+      {/if}
+      {#if listed.length > 0}
+        <div class="after">
+          {#if shown < listed.length}
+            <button type="button" class="pill" onclick={() => (shown += STEP)}>
+              {m.build.more}
+            </button>
+          {/if}
+        </div>
       {/if}
     {/if}
   </section>
@@ -776,12 +828,100 @@
   .notice {
     color: var(--color-ink-soft);
   }
+  .folded {
+    display: none;
+  }
+  .done {
+    display: none;
+  }
+  .pictures {
+    margin: 0;
+  }
+  .pictures a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--color-ink);
+  }
+  .after:not(:empty) {
+    margin-top: 0.75rem;
+  }
   @media (max-width: 860px) {
     .layout {
       grid-template-columns: 1fr;
     }
     .results {
       position: static;
+    }
+  }
+  @media (max-width: 760px) {
+    .known .page-lead {
+      display: none;
+    }
+    .layout {
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    .boxes-head h2 {
+      font-size: 1.15rem;
+    }
+    .folded.on {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-top: 0.25rem;
+    }
+    .folded p {
+      display: -webkit-box;
+      margin: 0;
+      overflow: hidden;
+      font-size: 0.95rem;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+    }
+    .folded .pill {
+      flex: none;
+    }
+    .editor:not(.on) {
+      display: none;
+    }
+    .set-list {
+      max-height: 55vh;
+      overscroll-behavior: contain;
+    }
+    .corrections summary {
+      padding-block: 0.7rem;
+    }
+    /* Always in reach while counting, above the tab bar. */
+    .done {
+      position: sticky;
+      bottom: var(--tab-bar);
+      display: block;
+      margin: 1rem -1rem 0;
+      padding: 0.6rem 1rem;
+      border-top: 1px solid var(--color-line);
+      background: var(--color-paper);
+    }
+    .done .pill {
+      width: 100%;
+    }
+    .tab-row {
+      gap: 0 0.9rem;
+      margin-top: 0.75rem;
+    }
+    .tab-row button {
+      font-size: 0.88rem;
+    }
+    .courses {
+      max-height: none;
+      overflow: visible;
+    }
+    .courses a {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
     }
   }
 </style>

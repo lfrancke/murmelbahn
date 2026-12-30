@@ -134,9 +134,12 @@ async function open(file, { width = 1440, height = 900, inventory = false, query
   await page.setRequestInterception(true);
   page.on('request', (req) => {
     const url = new URL(req.url());
-    const picture = url.protocol === 'file:' && url.pathname.match(/^\/pieces\/(\w+)\.webp$/);
-    if (picture) {
-      const body = readFileSync(join(FE, 'static', 'pieces', `${picture[1]}.webp`));
+    // Course previews are drawn by the backend, so any picture stands in for them.
+    const name =
+      url.pathname.match(/^\/pieces\/(\w+)\.webp$/)?.[1] ??
+      (/^\/course\/\w+\/preview\.jpg$/.test(url.pathname) ? 'Curve' : null);
+    if (url.protocol === 'file:' && name) {
+      const body = readFileSync(join(FE, 'static', 'pieces', `${name}.webp`));
       req.respond({ status: 200, contentType: 'image/webp', body });
       return;
     }
@@ -308,6 +311,13 @@ console.log('build mode');
   };
   await click('.launch', 2000);
   check('build mode: opens over the page', await isOpen());
+  check(
+    'build mode: covers the tab bar',
+    await page.evaluate(() => {
+      const at = document.elementFromPoint(innerWidth / 2, innerHeight - 5);
+      return !!at?.closest('dialog.mode');
+    })
+  );
   check(
     'build mode: is the only 3D view',
     (await page.evaluate(() => document.querySelectorAll('canvas').length)) === 1
@@ -584,6 +594,126 @@ console.log('Pieces');
     const names = await page.$$eval('.piece .name', (els) => els.map((e) => e.textContent.trim()));
     check('pieces: search finds a part by its name', names.join() === 'Spiral', names.join());
   });
+}
+
+console.log('phone');
+{
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const phone = { width: 390, height: 844 };
+  const shown = (page, selector) =>
+    page.$eval(selector, (e) => {
+      const r = e.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 1;
+    });
+  const html = await (await respond('/de/courses?min=5')).text();
+  check(
+    'phone: the tab bar marks the current page',
+    /<nav class="tabs[^]*?<a href="\/de\/courses" aria-current="page"/.test(html)
+  );
+
+  const courses = await render('/courses', 'phone-courses');
+  for (const [width, height] of [
+    [390, 844],
+    [320, 640]
+  ]) {
+    const { page } = await open(courses, { width, height });
+    check(`phone: tab bar in reach @${width}`, await shown(page, '.tabs'));
+    const cut = await page.$$eval('.tabs a', (els) =>
+      els
+        .filter((e) => e.scrollWidth > e.clientWidth || e.clientHeight < 44)
+        .map((e) => e.innerText)
+    );
+    check(`phone: tab labels fit @${width}`, cut.length === 0, cut.join());
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await wait(200);
+    check(
+      `phone: tab bar leaves the footer readable @${width}`,
+      await page.evaluate(
+        () =>
+          document.querySelector('footer .note').getBoundingClientRect().bottom <=
+          document.querySelector('.tabs').getBoundingClientRect().top
+      )
+    );
+    await page.close();
+  }
+  const low = await open(courses, { width: 320, height: 256 });
+  check(
+    'phone: tab bar stays in the page on a low screen',
+    (await low.page.$eval('.tabs', (e) => getComputedStyle(e).position)) === 'static'
+  );
+  await low.page.close();
+
+  const { page, errors } = await open(courses, phone);
+  const first = await page.$eval('.card', (e) => e.getBoundingClientRect().top);
+  check('phone: first course near the top', first < 320, `${first}px`);
+  await page.click('.nav-toggle');
+  check('phone: menu opens', await shown(page, '#primary-links a[href="/sets"]'));
+  await page.keyboard.press('Escape');
+  check(
+    'phone: Escape closes the menu',
+    await page.$eval('#primary-links', (e) => !e.matches(':popover-open'))
+  );
+
+  await page.click('.pick');
+  await wait(500);
+  const go = () => text(page, 'dialog[open] footer .primary');
+  const all = await go();
+  check('picker: opens with a count', /^Show \d+ courses?$/.test(all), all);
+  check(
+    'picker: fills the screen',
+    await page.$eval('dialog[open]', (e) => {
+      const r = e.getBoundingClientRect();
+      return r.top === 0 && r.width === innerWidth && r.height === innerHeight;
+    })
+  );
+  // A piece that not every course uses.
+  const rare = await page.$$eval('dialog .piece', (els) => {
+    const uses = (e) => parseInt(e.querySelector('.n').textContent);
+    return els.sort((a, b) => uses(a) - uses(b))[0].querySelector('.name').textContent;
+  });
+  await page.type('dialog input[type=search]', rare);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  await wait(200);
+  const fewer = await go();
+  check(
+    'picker: choosing changes the count',
+    /^Show \d+/.test(fewer) && fewer !== all,
+    `${rare}: ${all} -> ${fewer}`
+  );
+  await page.keyboard.press('Escape');
+  await wait(100);
+  check(
+    'picker: Escape closes and returns the focus',
+    await page.evaluate(
+      () => !document.querySelector('dialog[open]') && document.activeElement?.matches('.pick')
+    )
+  );
+
+  await page.click('.card .fav');
+  const code = await page.$eval('.card .title', (e) => e.getAttribute('href').split('/').pop());
+  const kept = await page.evaluate(() => localStorage.getItem('murmelbahn.favourites'));
+  check('favourites: a press is kept in the browser', kept?.includes(code), kept);
+  check('phone: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await page.close();
+
+  const favourites = await open(await render('/courses?fav=1', 'phone-fav'), phone);
+  const listed = await favourites.page.$$eval('.card .title', (els) =>
+    els.map((e) => e.getAttribute('href').split('/').pop())
+  );
+  check('favourites: the filter shows only them', listed.join() === code, listed.join());
+  await favourites.page.evaluate(() => localStorage.removeItem('murmelbahn.favourites'));
+  await favourites.page.close();
+
+  const build = await open(await render('/build', 'phone-build'), { ...phone, inventory: true });
+  const top = await build.page.$eval('.big-number', (e) => e.getBoundingClientRect().top);
+  check('phone: what can be built is near the top', top < 320, `${top}px`);
+  await build.page.click('.folded button');
+  check('phone: the way to the courses stays in reach', await shown(build.page, '.done button'));
+  await build.page.click('.done button');
+  await wait(200);
+  check('phone: and folds the boxes again', await shown(build.page, '.big-number'));
+  await build.page.close();
 }
 
 console.log('Touch');

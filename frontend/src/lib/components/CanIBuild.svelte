@@ -55,7 +55,7 @@
   {#if state.kind === 'no-inventory'}
     <p><a href={localPath('/build', page.data.lang)}>{m.can.countBoxes}</a>{m.can.toSee}</p>
   {:else if state.kind === 'checked' && state.check.missingTotal === 0}
-    <p class="yes"><span class="circled">{m.can.yes}</span></p>
+    <p class="yes"><span class="circled">{m.can.yes[0]}</span>{m.can.yes[1]}</p>
   {:else if state.kind === 'checked'}
     <p>
       <span class="dot"></span>{m.can.short(state.check.missingTotal)}
@@ -87,7 +87,17 @@
     margin-right: 0.45rem;
   }
   .yes {
-    padding: 0.35rem 0 0.35rem 0.6rem;
+    padding: 0.35rem 0;
     font-weight: 650;
+  }
+  .yes .circled {
+    margin-right: 0.15em;
+    white-space: nowrap;
+  }
+  @media (max-width: 760px) {
+    /* The answer comes after the page is up. Keep the model below in place. */
+    .can {
+      min-height: 2.75rem;
+    }
   }
 </style>

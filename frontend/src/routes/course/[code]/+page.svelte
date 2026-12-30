@@ -44,7 +44,7 @@
         <dt>{m.course.code}</dt>
         <dd class="article-no">{data.code}</dd>
       </div>
-      <div>
+      <div class="minor">
         <dt>{m.course.edition}</dt>
         <dd>{data.version}</dd>
       </div>
@@ -55,7 +55,7 @@
         </div>
       {/if}
       {#if data.created}
-        <div>
+        <div class="minor">
           <dt>{m.course.saved}</dt>
           <dd>{data.created}</dd>
         </div>
@@ -71,11 +71,13 @@
         href={`https://gravitrax.link.ravensburger.com/code/${data.code}`}
         rel="noopener"
       >
-        {m.course.openApp}
+        <span class="long">{m.course.openApp}</span><span class="short">
+          {m.course.openAppShort}
+        </span>
       </a>
       <a class="pill" href="#parts">{m.course.parts}</a>
       {#if data.scene}
-        <a class="pill" href={localPath(`/course/${data.code}/print`, page.data.lang)}>
+        <a class="pill print" href={localPath(`/course/${data.code}/print`, page.data.lang)}>
           {m.print.link}
         </a>
       {/if}
@@ -120,6 +122,10 @@
         {/each}
       </div>
     {/if}
+    <p class="facts">
+      {m.course.edition}
+      {data.version}{#if data.created}<span>, {m.course.saved} {data.created}</span>{/if}
+    </p>
     <p class="downloads">
       {m.course.download}:
       <a href={localPath(`/course/${data.code}/print`, page.data.lang)}>{m.print.link}</a> ·
@@ -183,6 +189,64 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
+  }
+  .short,
+  .facts {
+    display: none;
+  }
+  @media (max-width: 760px) {
+    .course-head {
+      gap: 0.6rem;
+      margin-bottom: 0.75rem;
+      padding-top: 0.6rem;
+    }
+    h1 {
+      font-size: clamp(1.75rem, 8.5vw, 2.6rem);
+      line-height: 1.02;
+    }
+    .spec {
+      gap: 0 1rem;
+      border-block: 0;
+    }
+    .spec div {
+      display: flex;
+      align-items: baseline;
+      gap: 0.35rem;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    .spec dt {
+      font-size: 0.85rem;
+    }
+    .spec dd {
+      font-size: 0.95rem;
+    }
+    .spec .minor {
+      display: none;
+    }
+    .actions .pill {
+      padding-inline: 0.8rem;
+    }
+    .long {
+      display: none;
+    }
+    .short {
+      display: inline;
+    }
+    .facts {
+      display: block;
+      margin: 0.5rem 0 0;
+      color: var(--color-ink-soft);
+      font-size: 0.9rem;
+    }
+    /* Also linked with the downloads below. */
+    .actions .print {
+      display: none;
+    }
+    .model {
+      margin-top: 0;
+    }
   }
   .part {
     margin-top: clamp(2.5rem, 5vw, 4rem);

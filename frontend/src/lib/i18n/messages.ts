@@ -79,6 +79,7 @@ const en = {
     pieces: 'Pieces',
     saved: 'Saved',
     openApp: 'Open in the GraviTrax app',
+    openAppShort: 'Open in app',
     buildIt: 'Build it',
     parts: 'Parts',
     model: 'Course model',
@@ -300,7 +301,7 @@ const en = {
   can: {
     countBoxes: 'Count your boxes',
     toSee: ' to see whether you can build this course.',
-    yes: 'You can build this course with your boxes.',
+    yes: ['You can build it', ' with your boxes.'],
     short: (n: number) => `With your boxes you are ${n} ${plural(n, 'piece', 'pieces')} short:`,
     more: (n: number) => ` and ${n} more kinds of piece`,
     help: 'Which box would help most?'
@@ -396,6 +397,10 @@ const en = {
     summary: (boxes: number, pieces: number) =>
       `${boxes} ${plural(boxes, 'box', 'boxes')}, ${pieces} pieces`,
     find: 'Find a box',
+    editBoxes: 'Change',
+    showCourses: (n: number) => `Show ${n} ${plural(n, 'course', 'courses')}`,
+    withPictures: 'Show them with pictures',
+    more: 'Show more',
     howMany: (name: string) => `How many of ${name}`,
     oneLess: (name: string) => `One less ${name}`,
     oneMore: (name: string) => `One more ${name}`,
@@ -670,6 +675,7 @@ const de: Messages = {
     pieces: 'Teile',
     saved: 'Gespeichert',
     openApp: 'In der GraviTrax-App öffnen',
+    openAppShort: 'In App öffnen',
     buildIt: 'Bauen',
     parts: 'Teile',
     model: 'Modell der Bahn',
@@ -887,7 +893,7 @@ const de: Messages = {
   can: {
     countBoxes: 'Zähl deine Kästen',
     toSee: ', um zu sehen, ob du diese Bahn bauen kannst.',
-    yes: 'Diese Bahn kannst du mit deinen Kästen bauen.',
+    yes: ['Baubar', ' mit deinen Kästen.'],
     short: (n) =>
       `Mit deinen Kästen ${plural(n, 'fehlt', 'fehlen')} dir ${n} ${plural(n, 'Teil', 'Teile')}:`,
     more: (n) => ` und ${n} weitere Bauteilarten`,
@@ -985,6 +991,10 @@ const de: Messages = {
     boxes: 'Kästen',
     summary: (boxes, pieces) => `${boxes} ${plural(boxes, 'Kasten', 'Kästen')}, ${pieces} Teile`,
     find: 'Kasten suchen',
+    editBoxes: 'Ändern',
+    showCourses: (n) => `${n} ${plural(n, 'Bahn', 'Bahnen')} zeigen`,
+    withPictures: 'Mit Bildern zeigen',
+    more: 'Mehr zeigen',
     howMany: (name) => `Wie viele ${name}`,
     oneLess: (name) => `Einen ${name} weniger`,
     oneMore: (name) => `Einen ${name} mehr`,
