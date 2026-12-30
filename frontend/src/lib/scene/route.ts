@@ -58,6 +58,8 @@ export function courseReason(v: Verdict | undefined, lang: Lang = 'en'): string 
       return m.cannonFired;
     case 'Waiting':
       return m.waiting(piece);
+    case 'ThrowMisses':
+      return m.throwMisses(piece);
     default:
       return null;
   }

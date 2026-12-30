@@ -158,6 +158,7 @@ export interface Verdict {
     | 'StuckOnTrampoline'
     | 'CannonFired'
     | 'Waiting'
+    | 'ThrowMisses'
     | 'NotModelled'
     | 'HeightMismatch'
     | 'TooSlow'

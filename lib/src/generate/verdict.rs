@@ -9,7 +9,9 @@
 
 use crate::app::layer::TileKind;
 use crate::generate::catalogue::{Catalogue, Port};
-use crate::generate::flow::{Board, Cell, Run, Stop, is_finish, neighbour, world_side};
+use crate::generate::flow::{
+    Board, Cell, Run, Stop, is_finish, neighbour, throw_misses, world_side,
+};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -45,6 +47,8 @@ pub enum Reason {
     /// A marble waits in `piece`, which holds marbles until more of them
     /// arrive.
     Waiting,
+    /// The catapult `piece` throws the marble to where nothing takes it.
+    ThrowMisses,
     NotModelled,
     HeightMismatch,
     TooSlow,
@@ -149,7 +153,7 @@ pub fn verdict(board: &Board, runs: &[(usize, Run)], cat: &Catalogue) -> Option<
         .reduce(furthest)
         .or_else(|| runs.iter().reduce(furthest))
         .expect("runs is not empty");
-    let mut route = route_verdict(board, *start, run);
+    let mut route = route_verdict(board, cat, *start, run);
     // Marbles that wait roll on once more arrive, so that is what the course
     // needs, unless the model lost the marbles they wait for.
     if route.blame == Blame::Course
@@ -158,10 +162,10 @@ pub fn verdict(board: &Board, runs: &[(usize, Run)], cat: &Catalogue) -> Option<
         let (start, run) = runs
             .iter()
             .filter(|(_, r)| r.stop.is_some())
-            .filter(|(s, r)| route_verdict(board, *s, r).blame == Blame::Model)
+            .filter(|(s, r)| route_verdict(board, cat, *s, r).blame == Blame::Model)
             .reduce(furthest)
             .unwrap_or(waiting);
-        route = route_verdict(board, *start, run);
+        route = route_verdict(board, cat, *start, run);
     }
     if !has_finish && route.blame == Blame::Course {
         return Some(Verdict::course(Reason::NoFinish, None, board));
@@ -193,7 +197,7 @@ fn start_open(board: &Board, cat: &Catalogue, s: usize) -> bool {
     }
 }
 
-fn route_verdict(board: &Board, start: usize, run: &Run) -> Verdict {
+fn route_verdict(board: &Board, cat: &Catalogue, start: usize, run: &Run) -> Verdict {
     let last = run.steps.last();
     let piece = last.map_or(start, |s| s.tile);
     let t = &board.tiles[piece];
@@ -209,7 +213,9 @@ fn route_verdict(board: &Board, start: usize, run: &Run) -> Verdict {
         // the cells checked here.
         Some(Stop::NothingAttached { side }) => {
             let flying = last.is_some_and(|s| s.flight);
-            if !flying && empty_ahead(board, t.cell, *side, t.height) {
+            if flying && throw_misses(board, cat, piece, *side) {
+                Verdict::course(Reason::ThrowMisses, Some(piece), board)
+            } else if !flying && empty_ahead(board, t.cell, *side, t.height) {
                 Verdict::course(Reason::OpenEnd, Some(piece), board)
             } else {
                 model(Reason::NothingAttached, own)
@@ -361,6 +367,34 @@ mod tests {
             (v.blame, v.reason, v.piece),
             (Blame::Course, Reason::Waiting, Some(0))
         );
+    }
+
+    /// Who is to blame for a catapult's throw with `kind` the given cells on.
+    fn throw_past(kind: TileKind, cells: i32, height: i32) -> Blame {
+        let board = Board {
+            tiles: vec![
+                placed(TileKind::Starter, (0, 0), 0, 1),
+                placed(TileKind::Catapult, (0, -1), 3, 0),
+                placed(kind, (0, -1 - cells), 0, height),
+                placed(TileKind::GoalBasin, (9, 9), 0, 0),
+            ],
+            ..Board::default()
+        };
+        let cat = Catalogue::shared();
+        let v = verdict(&board, &routes(&board, cat), cat).expect("does not run");
+        assert_eq!(v.piece, Some(1));
+        v.blame
+    }
+
+    #[test]
+    fn a_throw_that_clearly_misses_blames_the_course() {
+        assert_eq!(throw_past(TileKind::Catch, 1, 4), Blame::Course);
+        // The app shows both: a marble hops out of a curve, and flies over a
+        // catch two cells on that is seven small stackers up.
+        assert_eq!(throw_past(TileKind::Curve, 3, 4), Blame::Course);
+        // Seven up three cells on is just out of reach.
+        assert_eq!(throw_past(TileKind::Catch, 3, 7), Blame::Model);
+        assert_eq!(throw_past(TileKind::Spiral, 3, 0), Blame::Model);
     }
 
     #[test]

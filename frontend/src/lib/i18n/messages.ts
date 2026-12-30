@@ -181,6 +181,8 @@ const en = {
       'A marble reaches a Gauss cannon that has already fired. The app reloads it by itself, a real one fires only once.',
     waiting: (piece: string) =>
       `The marble waits in the ${piece} and rolls on when more marbles arrive. In our simulation too few get there.`,
+    throwMisses: (piece: string) =>
+      `The ${piece} throws the marble to a spot where no piece catches it.`,
     endless:
       'In our simulation the marble runs in an endless loop: a battery lift takes it back up.',
     oneFinishes: 'The marble reaches the finish in our simulation.',
@@ -781,6 +783,8 @@ const de: Messages = {
       'Eine Kugel erreicht eine Gauß-Kanone, die schon geschossen hat. Die App lädt sie von selbst nach, eine echte schießt nur einmal.',
     waiting: (piece) =>
       `Die Kugel wartet im Baustein „${piece}“ und rollt weiter, wenn mehr Kugeln ankommen. In unserer Simulation kommen dort zu wenige an.`,
+    throwMisses: (piece) =>
+      `Der Baustein „${piece}“ wirft die Kugel an eine Stelle, an der kein Bauteil sie auffängt.`,
     endless:
       'In unserer Simulation läuft die Kugel endlos im Kreis: ein Batterie-Lift bringt sie immer wieder nach oben.',
     oneFinishes: 'In unserer Simulation erreicht die Kugel das Ziel.',

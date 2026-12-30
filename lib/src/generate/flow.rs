@@ -1274,6 +1274,34 @@ const GRAVITY: f32 = 9.81;
 /// Most cells a thrown marble is followed before it counts as lost.
 const MAX_THROW_CELLS: u32 = 16;
 
+/// The way of a thrown marble: the energy of its speed along the ground and
+/// upwards, and the world height it turns at.
+struct Arc {
+    along: f32,
+    up: f32,
+    apex: f32,
+}
+
+impl Arc {
+    fn of(origin: &PlacedTile, throw: &Throw, speed: f32) -> Arc {
+        let angle = throw.angle.to_radians();
+        let energy = |v: f32| v * v / (2.0 * GRAVITY);
+        let up = energy(speed * angle.sin());
+        Arc {
+            along: energy(speed * angle.cos()),
+            up,
+            apex: origin.height as f32 * SMALL_STACKER_HEIGHT + throw.height + up,
+        }
+    }
+
+    /// How far the marble flies before it is down at height `groove`, or
+    /// `None` where it stays below that.
+    fn range(&self, groove: f32) -> Option<f32> {
+        (groove < self.apex - STEP_TOLERANCE)
+            .then(|| 2.0 * self.along.sqrt() * (self.up.sqrt() + (self.apex - groove).sqrt()))
+    }
+}
+
 /// Where a catapult at `from` throwing towards world `side` lands its marble:
 /// the first cell along the throw where the arc comes down on a piece that
 /// takes marbles from above, or on a trampoline. Returns the landing, the
@@ -1290,13 +1318,8 @@ fn thrown(
 ) -> Option<(Landing, u32, Option<(f32, f32)>)> {
     let origin = &board.tiles[from];
     let back = (side + 3) % 6;
-    let angle = throw.angle.to_radians();
-    let energy = |v: f32| v * v / (2.0 * GRAVITY);
-    let (along, up) = (
-        energy(throw.speed * angle.cos()),
-        energy(throw.speed * angle.sin()),
-    );
-    let apex = origin.height as f32 * SMALL_STACKER_HEIGHT + throw.height + up;
+    let arc = Arc::of(origin, throw, throw.speed);
+    let (along, apex) = (arc.along, arc.apex);
     let pitch = CELL_RADIUS * 3f32.sqrt();
     let mut cell = origin.cell;
     for k in 1..=MAX_THROW_CELLS {
@@ -1326,10 +1349,7 @@ fn thrown(
                         .unwrap_or(0.0),
                 };
                 let groove = n.height as f32 * SMALL_STACKER_HEIGHT + lowest;
-                if groove >= apex - STEP_TOLERANCE {
-                    return None;
-                }
-                let range = 2.0 * along.sqrt() * (up.sqrt() + (apex - groove).sqrt());
+                let range = arc.range(groove)?;
                 (near..=far).contains(&range).then_some((i, n, groove))
             })
             .max_by(|a, b| a.2.total_cmp(&b.2));
@@ -1363,6 +1383,60 @@ fn thrown(
         return Some((Landing::Through(i, Port::Side(catch.to)), k, None));
     }
     None
+}
+
+/// Shares of its speed a catapult's throw may really have, for judging a
+/// miss. The app has shown marbles coming down up to a third of a cell beyond
+/// where [`thrown`] puts them and none short of it, so this leans to the long
+/// side.
+const THROW_SHARES: [f32; 4] = [0.975, 1.0, 1.05, 1.1];
+
+/// Pieces a marble from a catapult does not stay on: it hops out of their
+/// grooves, or they have none.
+fn sheds_thrown(kind: &TileKind) -> bool {
+    matches!(
+        kind,
+        TileKind::Curve
+            | TileKind::Cross
+            | TileKind::TwoInOneSmallCurveA
+            | TileKind::TwoInOneSmallCurveB
+            | TileKind::StraightTunnel
+            | TileKind::CurveTunnel
+            | TileKind::StackerTowerClosed
+            | TileKind::StackerTowerOpened
+    )
+}
+
+/// Whether the catapult `from` clearly throws its marble past everything that
+/// could take it: no throw a little shorter or longer comes down on a piece
+/// other than those a marble hops off.
+pub(crate) fn throw_misses(board: &Board, cat: &Catalogue, from: usize, side: u8) -> bool {
+    let origin = &board.tiles[from];
+    let Some(throw) = cat.get(&origin.kind).and_then(|s| s.throw.as_ref()) else {
+        return false;
+    };
+    let pitch = CELL_RADIUS * 3f32.sqrt();
+    THROW_SHARES.iter().all(|share| {
+        let arc = Arc::of(origin, throw, share * throw.speed);
+        let mut cell = origin.cell;
+        (1..=MAX_THROW_CELLS).all(|k| {
+            cell = neighbour(cell, side);
+            board.tiles_at(cell).all(|(_, n)| {
+                let lowest = cat
+                    .get(&n.kind)
+                    .and_then(|s| match &s.trampoline {
+                        Some(t) => Some(t.mat),
+                        None => s.exits.iter().map(|e| e.height).reduce(f32::min),
+                    })
+                    .unwrap_or(0.0);
+                let groove = n.height as f32 * SMALL_STACKER_HEIGHT + lowest;
+                let hit = arc
+                    .range(groove)
+                    .is_some_and(|r| (r - k as f32 * pitch).abs() <= pitch / 2.0);
+                !hit || sheds_thrown(&n.kind)
+            })
+        })
+    })
 }
 
 /// Length of a rail between the exits of two cells, in world units, with
