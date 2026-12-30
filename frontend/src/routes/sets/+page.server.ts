@@ -11,6 +11,7 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
       id: s.id,
       name: localName(s, locals.lang),
       pictures: pictures[s.id],
+      note: s.notes?.find((n) => n.language_code === locals.lang)?.text,
       pieces: setPieces(s.content)
     }))
     .sort((a, b) => a.name.localeCompare(b.name));

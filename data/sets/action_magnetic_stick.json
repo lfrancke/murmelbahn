@@ -1,0 +1,16 @@
+{
+  "id": "action_magnetic_stick",
+  "names": [
+    {
+      "language_code": "en",
+      "name": "Accessory Magnetic Stick"
+    },
+    {
+      "language_code": "de",
+      "name": "Accessory Magnetic Stick"
+    }
+  ],
+  "content": {
+    "MarbleSilver": 1
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "action_adapter_set",
+  "names": [
+    {
+      "language_code": "en",
+      "name": "Element Adapter Set"
+    },
+    {
+      "language_code": "de",
+      "name": "Element Adapter-Set"
+    }
+  ],
+  "content": {
+    "MarbleRed": 1,
+    "StackerSmall": 4
+  }
+}
