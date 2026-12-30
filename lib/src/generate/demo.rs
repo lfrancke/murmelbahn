@@ -250,6 +250,19 @@ mod tests {
         ] {
             assert!(ways_out(kind) >= ways, "{kind}: {}", ways_out(kind));
         }
+        for (kind, leaving) in [
+            ("TipTube", 3),
+            ("CarouselSameExits", 2),
+            ("CarouselOffsetExits", 2),
+        ] {
+            let runs = demos()[kind].runs();
+            let sent_on = runs
+                .iter()
+                .flat_map(|(_, r)| &r.steps)
+                .filter(|s| s.waits.is_some_and(|w| w.until.is_some()))
+                .count();
+            assert_eq!(sent_on, leaving, "{kind}");
+        }
         for kind in ["Cannon", "Volcano", "Splash", "ZiplineStart"] {
             let runs = demos()[kind].runs();
             assert!(runs.iter().any(|(_, r)| r.outcome == Outcome::Released));

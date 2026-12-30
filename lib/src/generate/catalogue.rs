@@ -149,6 +149,16 @@ pub struct Hatch {
     pub height: f32,
 }
 
+/// Marbles wait in the piece until `count` of them are in, counting the one
+/// that has just arrived, and then roll on together. With `keeps_last` the
+/// arriving marble only pushes the others on and waits itself, as in a
+/// carousel; otherwise it leaves with them, as in a tip tube.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Hold {
+    pub count: usize,
+    pub keeps_last: bool,
+}
+
 /// Which marble the bridge carries across.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -243,6 +253,7 @@ pub struct TileSpec {
     pub bridge: Option<Bridge>,
     pub rope: Option<Rope>,
     pub trampoline: Option<Trampoline>,
+    pub hold: Option<Hold>,
 }
 
 impl TileSpec {
@@ -431,6 +442,9 @@ impl Catalogue {
             if let Some(t) = entry.get("trampoline") {
                 spec.trampoline =
                     Some(serde_json::from_value(t.clone()).expect("trampoline is valid"));
+            }
+            if let Some(h) = entry.get("hold") {
+                spec.hold = Some(serde_json::from_value(h.clone()).expect("hold is valid"));
             }
             if let Some(r) = entry.get("rope") {
                 spec.rope = Some(serde_json::from_value(r.clone()).expect("rope is valid"));

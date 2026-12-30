@@ -179,6 +179,8 @@ const en = {
       `The marble is too slow to climb on, rolls back onto the ${piece} and stays there. It does in the app too.`,
     cannonFired:
       'A marble reaches a Gauss cannon that has already fired. The app reloads it by itself, a real one fires only once.',
+    waiting: (piece: string) =>
+      `The marble waits in the ${piece} and rolls on when more marbles arrive. In our simulation too few get there.`,
     endless:
       'In our simulation the marble runs in an endless loop: a battery lift takes it back up.',
     oneFinishes: 'The marble reaches the finish in our simulation.',
@@ -197,6 +199,7 @@ const en = {
     reachesFinish: 'reaches the finish',
     setsFree: (piece: string) => `drops into the ${piece} and releases its marbles`,
     comesToRest: (piece: string) => `comes to rest in the ${piece}`,
+    waitsIn: (piece: string) => `waits in the ${piece} for more marbles`,
     goesRound: 'runs in an endless loop, a battery lift takes it back up',
     losesHere: (reason: string) => `our simulation loses this marble here: ${reason}`,
     losesAt: (piece: string) => `our simulation loses this marble at the ${piece}`,
@@ -776,6 +779,8 @@ const de: Messages = {
       `Die Kugel schafft den Anstieg nicht, rollt zurück auf den Baustein „${piece}“ und bleibt dort liegen. In der App ebenso.`,
     cannonFired:
       'Eine Kugel erreicht eine Gauß-Kanone, die schon geschossen hat. Die App lädt sie von selbst nach, eine echte schießt nur einmal.',
+    waiting: (piece) =>
+      `Die Kugel wartet im Baustein „${piece}“ und rollt weiter, wenn mehr Kugeln ankommen. In unserer Simulation kommen dort zu wenige an.`,
     endless:
       'In unserer Simulation läuft die Kugel endlos im Kreis: ein Batterie-Lift bringt sie immer wieder nach oben.',
     oneFinishes: 'In unserer Simulation erreicht die Kugel das Ziel.',
@@ -794,6 +799,7 @@ const de: Messages = {
     reachesFinish: 'erreicht das Ziel',
     setsFree: (piece) => `fällt in den Baustein „${piece}“ und löst seine Kugeln aus`,
     comesToRest: (piece) => `bleibt im Baustein „${piece}“ liegen`,
+    waitsIn: (piece) => `wartet im Baustein „${piece}“ auf weitere Kugeln`,
     goesRound: 'läuft endlos im Kreis, ein Batterie-Lift bringt sie wieder nach oben',
     losesHere: (reason) => `unsere Simulation verliert diese Kugel hier: ${reason}`,
     losesAt: (piece) => `unsere Simulation verliert diese Kugel am Baustein „${piece}“`,

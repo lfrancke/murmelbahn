@@ -42,6 +42,9 @@ pub enum Reason {
     /// A further marble reaches a cannon that has already fired. The app
     /// reloads the cannon by itself, a real one fires once.
     CannonFired,
+    /// A marble waits in `piece`, which holds marbles until more of them
+    /// arrive.
+    Waiting,
     NotModelled,
     HeightMismatch,
     TooSlow,
@@ -146,7 +149,20 @@ pub fn verdict(board: &Board, runs: &[(usize, Run)], cat: &Catalogue) -> Option<
         .reduce(furthest)
         .or_else(|| runs.iter().reduce(furthest))
         .expect("runs is not empty");
-    let route = route_verdict(board, *start, run);
+    let mut route = route_verdict(board, *start, run);
+    // Marbles that wait roll on once more arrive, so that is what the course
+    // needs, unless the model lost the marbles they wait for.
+    if route.blame == Blame::Course
+        && let Some(waiting) = runs.iter().filter(|(_, r)| r.waits()).reduce(furthest)
+    {
+        let (start, run) = runs
+            .iter()
+            .filter(|(_, r)| r.stop.is_some())
+            .filter(|(s, r)| route_verdict(board, *s, r).blame == Blame::Model)
+            .reduce(furthest)
+            .unwrap_or(waiting);
+        route = route_verdict(board, *start, run);
+    }
     if !has_finish && route.blame == Blame::Course {
         return Some(Verdict::course(Reason::NoFinish, None, board));
     }
@@ -227,6 +243,7 @@ fn route_verdict(board: &Board, start: usize, run: &Run) -> Verdict {
             }
         }
         Some(Stop::Collision { .. }) => Verdict::course(Reason::Collision, Some(piece), board),
+        Some(Stop::Waiting { .. }) => Verdict::course(Reason::Waiting, Some(piece), board),
         Some(Stop::StuckOnTrampoline { .. }) => {
             Verdict::course(Reason::StuckOnTrampoline, Some(piece), board)
         }
@@ -325,6 +342,24 @@ mod tests {
         assert_eq!(
             (v.blame, v.reason, v.piece),
             (Blame::Course, Reason::NothingAtStart, Some(0))
+        );
+    }
+
+    #[test]
+    fn a_marble_that_waits_for_others_blames_the_course() {
+        let board = Board {
+            tiles: vec![
+                placed(TileKind::CarouselSameExits, (0, 0), 0, 0),
+                placed(TileKind::Starter, neighbour((0, 0), 0), 3, 1),
+                placed(TileKind::GoalBasin, neighbour((0, 0), 5), 0, 0),
+            ],
+            ..Board::default()
+        };
+        let cat = Catalogue::shared();
+        let v = verdict(&board, &routes(&board, cat), cat).expect("does not run");
+        assert_eq!(
+            (v.blame, v.reason, v.piece),
+            (Blame::Course, Reason::Waiting, Some(0))
         );
     }
 

@@ -355,9 +355,29 @@ fn search(kind: &TileKind) -> Option<Demo> {
         }
         return lift(best?.demo);
     }
+    // The last marble stays in a carousel, so each one after the first shows
+    // the one before it leaving. The second comes in on the other level.
+    if spec.hold.is_some_and(|h| h.keeps_last) {
+        let low = &spec.decks[0];
+        let high = spec.decks.iter().find(|d| {
+            d.enter > low.enter && ![low.from, low.to].contains(&d.from) && d.to != low.from
+        })?;
+        let last = spec
+            .decks
+            .iter()
+            .find(|d| d.enter == low.enter && ![low.from, high.from, high.to].contains(&d.from))?;
+        let mut demo = base.clone();
+        for deck in [low, high, last] {
+            let side = i32::from(deck.from);
+            let level = ((deck.enter - 0.27) / 0.36).round() as i32;
+            demo.tiles
+                .push(tile(TileKind::Starter, cell(side, 1), level, -(side + 3)));
+        }
+        return lift(complete(demo, 6)?);
+    }
     let one = [TileKind::Starter];
     let many = [TileKind::DomeStarter, TileKind::Starter];
-    let stateful = spec.transitions.iter().any(|t| t.switch.is_some());
+    let stateful = spec.hold.is_some() || spec.transitions.iter().any(|t| t.switch.is_some());
     let first = feeders(&base, if stateful { &many } else { &one });
     for demo in first {
         let Some(done) = complete(demo, 10) else {

@@ -10,7 +10,7 @@ use crate::app::course::Course;
 use crate::app::layer::TileKind;
 use crate::app::placement::SIDE_OFFSETS;
 use crate::app::scene::{CELL_RADIUS, EXIT_DISTANCE, SMALL_STACKER_HEIGHT, Scene, SceneRailEnd};
-use crate::generate::catalogue::{Catalogue, Port, Throw, TileSpec, Transition};
+use crate::generate::catalogue::{Catalogue, Hold, Port, Throw, TileSpec, Transition};
 
 pub type Cell = (i32, i32);
 
@@ -325,6 +325,11 @@ pub enum Stop {
     RestBeforeFinish {
         kind: TileKind,
     },
+    /// Waits in `kind`, which holds marbles until more of them arrive. The
+    /// marble is not lost.
+    Waiting {
+        kind: TileKind,
+    },
     /// Ran into marble `with` (its position in the list [`routes`]
     /// returns) and stopped. Two marbles meeting head on both stop, as in the
     /// app.
@@ -362,6 +367,22 @@ pub struct Step {
     /// Rough seconds since the first starter was pressed, when the marble is
     /// on this step's tile.
     pub time: f32,
+    /// The marble waits on this step's tile before it goes on, or for good.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waits: Option<Wait>,
+}
+
+/// A marble's stay in a piece that holds marbles, see
+/// [`Hold`](crate::generate::catalogue::Hold).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Wait {
+    /// How many marbles wait in the piece ahead of this one.
+    pub place: usize,
+    /// Position, in the list [`routes`] returns, of the marble whose arrival
+    /// sends this one on, which can be the marble itself. `None` for a marble
+    /// that is still waiting at the end.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub until: Option<usize>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -389,6 +410,11 @@ impl Run {
     pub fn ends_on_purpose(&self) -> bool {
         self.outcome == Outcome::Finished
             || (matches!(self.outcome, Outcome::Rest | Outcome::Looped) && self.stop.is_none())
+    }
+
+    /// The marble waits in a piece for others that never come.
+    pub fn waits(&self) -> bool {
+        matches!(self.stop, Some(Stop::Waiting { .. }))
     }
 
     fn ended(outcome: Outcome, steps: Vec<Step>, stop: Option<Stop>) -> Run {
@@ -444,8 +470,10 @@ fn roll_from(
 ) -> Run {
     let mut marble = Marble::new(start, out, energy, 0.0);
     loop {
-        if let Advance::Done(run) = marble.step(board, cat, states) {
-            return run;
+        match marble.step(board, cat, states) {
+            Advance::Moved => {}
+            Advance::Held => return marble.rest(board),
+            Advance::Done(run) => return run,
         }
     }
 }
@@ -469,6 +497,8 @@ const TILE_PATH: f32 = CELL_RADIUS * 1.7;
 /// What one [`Marble::step`] did.
 enum Advance {
     Moved,
+    /// Into a piece that holds marbles. The marble is set to leave it again.
+    Held,
     Done(Run),
 }
 
@@ -495,6 +525,9 @@ struct Marble {
     moves: usize,
     /// Seconds since the course started, when the marble is at `current`.
     time: f32,
+    /// When the marble came to the piece it waits or waited in, and its stay
+    /// there.
+    held: Option<(f32, Wait)>,
 }
 
 impl Marble {
@@ -511,7 +544,26 @@ impl Marble {
             seen: HashSet::new(),
             moves: 0,
             time,
+            held: None,
         }
+    }
+
+    /// Ends the way of a marble that waits in the piece it is at.
+    fn rest(mut self, board: &Board) -> Run {
+        let (time, wait) = self
+            .held
+            .map_or((self.time, None), |(at, wait)| (at, Some(wait)));
+        self.steps.push(Step {
+            tile: self.current,
+            entered: self.entered,
+            left: None,
+            flight: false,
+            hole: None,
+            time: rounded(time),
+            waits: wait,
+        });
+        let kind = board.tiles[self.current].kind.clone();
+        Run::ended(Outcome::Rest, self.steps, Some(Stop::Waiting { kind }))
     }
 
     /// Moves the marble out of its current piece into the next one.
@@ -534,7 +586,10 @@ impl Marble {
         let mut len = TILE_PATH;
         let seen = &mut self.seen;
         macro_rules! moved {
-            ($len:expr) => {{
+            ($len:expr) => {
+                moved!($len, Advance::Moved)
+            };
+            ($len:expr, $advance:expr) => {{
                 let dt = travel_time($len, energy);
                 self.energy = energy;
                 self.inside = inside;
@@ -545,7 +600,7 @@ impl Marble {
                 self.lifted = lifted;
                 self.bounce = bounce;
                 self.time = time + dt;
-                return Advance::Moved;
+                return $advance;
             }};
         }
         self.moves += 1;
@@ -575,6 +630,7 @@ impl Marble {
                     flight: false,
                     hole: None,
                     time: rounded(time),
+                    waits: None,
                 });
                 return Advance::Done(Run::ended(Outcome::Finished, steps, None));
             }
@@ -592,6 +648,7 @@ impl Marble {
                         _ => None,
                     },
                     time: rounded(time),
+                    waits: None,
                 });
                 match landing {
                     Landing::Through(idx, to) => {
@@ -611,6 +668,7 @@ impl Marble {
                             flight: false,
                             hole: None,
                             time: rounded(time),
+                            waits: None,
                         });
                         return Advance::Done(Run::ended(Outcome::Released, steps, None));
                     }
@@ -635,6 +693,7 @@ impl Marble {
                 flight: true,
                 hole: None,
                 time: rounded(time),
+                waits: None,
             });
             let mat = cat
                 .get(&t.kind)
@@ -673,13 +732,18 @@ impl Marble {
             out = to;
             moved!(len);
         }
+        let (arrived, waits) = match self.held.take() {
+            Some((at, wait)) => (at, Some(wait)),
+            None => (time, None),
+        };
         steps.push(Step {
             tile: current,
             entered,
             left: Some(side),
             flight: false,
             hole: None,
-            time: rounded(time),
+            time: rounded(arrived),
+            waits,
         });
 
         // A lifted marble leaves high up; a rail on the same side lower down
@@ -865,6 +929,7 @@ impl Marble {
                             flight: false,
                             hole: None,
                             time: rounded(time),
+                            waits: None,
                         });
                         return Advance::Done(Run::ended(
                             Outcome::Lost,
@@ -902,6 +967,7 @@ impl Marble {
                 flight: true,
                 hole: None,
                 time: rounded(time),
+                waits: None,
             });
             // A catapult throws once per run; a later marble stays in it.
             if states.get(&idx) == Some(&THROWN) {
@@ -930,6 +996,7 @@ impl Marble {
                         flight: false,
                         hole: None,
                         time: rounded(time),
+                        waits: None,
                     });
                     return Advance::Done(Run::ended(Outcome::Released, steps, None));
                 }
@@ -971,6 +1038,7 @@ impl Marble {
                 flight: false,
                 hole: None,
                 time: rounded(time),
+                waits: None,
             });
             return Advance::Done(Run::ended(Outcome::Released, steps, None));
         }
@@ -1033,6 +1101,7 @@ impl Marble {
                 flight: false,
                 hole: None,
                 time: rounded(time),
+                waits: None,
             });
             if spec.rests.contains(&local_in) {
                 // A folded bridge unfolds under the marble that stays at its end.
@@ -1065,6 +1134,9 @@ impl Marble {
         current = idx;
         entered = Some(in_side);
         out = chosen.to;
+        if spec.hold.is_some() {
+            moved!(len, Advance::Held)
+        }
         moved!(len)
     }
 }
@@ -1436,6 +1508,35 @@ struct Running {
     parent: Option<usize>,
 }
 
+impl Running {
+    /// The end of marble `id`, which waits in a piece for others.
+    fn waiting(self, id: usize, board: &Board) -> Ended {
+        Ended {
+            id,
+            start: self.start,
+            sequence: self.sequence,
+            parent: self.parent,
+            time: self.marble.time,
+            run: self.marble.rest(board),
+        }
+    }
+
+    /// The end of marble `id`, which keeps coming back to the piece it is at.
+    fn circling(self, id: usize, board: &Board) -> Ended {
+        let steps = self.marble.steps;
+        let from = steps.iter().rposition(|s| s.tile == self.marble.current);
+        let stop = loop_stop(board, &steps[from.unwrap_or(0)..]);
+        Ended {
+            id,
+            start: self.start,
+            sequence: self.sequence,
+            parent: self.parent,
+            time: self.marble.time,
+            run: Run::ended(Outcome::Looped, steps, stop),
+        }
+    }
+}
+
 fn sorted_states(states: &HashMap<usize, i32>) -> Vec<(usize, i32)> {
     let mut v: Vec<(usize, i32)> = states.iter().map(|(k, v)| (*k, *v)).collect();
     v.sort_unstable();
@@ -1452,17 +1553,83 @@ struct Ended {
     time: f32,
 }
 
+/// What the marbles of one start leave behind for those of the next, besides
+/// switch positions.
+#[derive(Default)]
+struct Kept {
+    /// Tiles whose waiting marbles a release has let out.
+    released: HashSet<usize>,
+    /// Marbles waiting in each tile that holds them, in the order they came.
+    held: HashMap<usize, Vec<(usize, Running)>>,
+}
+
+impl Kept {
+    /// When the last marble that still waits arrived.
+    fn last_arrival(&self) -> f32 {
+        self.held
+            .values()
+            .flatten()
+            .map(|(_, m)| m.marble.time)
+            .fold(0.0, f32::max)
+    }
+
+    /// Takes marble `id` into the tile it is at. Returns the marbles that
+    /// roll on because of it.
+    fn hold(
+        &mut self,
+        id: usize,
+        mut m: Running,
+        hold: Hold,
+        energy: f32,
+    ) -> Vec<(usize, Running)> {
+        let now = m.marble.time;
+        let waiting = self.held.entry(m.marble.current).or_default();
+        let place = waiting.len();
+        m.marble.held = Some((now, Wait { place, until: None }));
+        waiting.push((id, m));
+        if waiting.len() < hold.count {
+            return Vec::new();
+        }
+        let stay = waiting.split_off(waiting.len() - usize::from(hold.keeps_last));
+        let mut leaving = std::mem::replace(waiting, stay);
+        for (place, (_, m)) in waiting.iter_mut().enumerate() {
+            m.marble.held = Some((now, Wait { place, until: None }));
+        }
+        for (n, (_, m)) in leaving.iter_mut().enumerate() {
+            if let Some((_, wait)) = &mut m.marble.held {
+                wait.until = Some(id);
+            }
+            m.marble.time = now + n as f32 * HOLD_GAP;
+            m.marble.energy = energy;
+            m.marble.seen.clear();
+            m.after = None;
+        }
+        leaving
+    }
+}
+
+/// How often a marble waits in one piece before it counts as going round in
+/// circles. Every marble that comes to the piece changes how many it holds, so
+/// positions on the board do not repeat for a single marble.
+const HOLD_VISITS: usize = 3;
+
+/// Seconds between marbles that leave a piece together, which roll out in a
+/// row.
+const HOLD_GAP: f32 = 0.05;
+
 /// Runs `marbles` together on one course. The marble furthest behind in time
 /// always moves next, so pieces with state (switches, flips, releases) see
-/// marbles in the order they arrive. With `released` given, a marble that
-/// sets off a release lets that release's marbles join the run at the time it
-/// arrives; each release lets its marbles out once.
+/// marbles in the order they arrive. With `kept` given, a marble that sets
+/// off a release lets that release's marbles join the run at the time it
+/// arrives; each release lets its marbles out once. A piece that holds
+/// marbles keeps them there for marbles of later calls. Without it a marble
+/// ends in the first such piece.
 fn simulate(
     board: &Board,
     cat: &Catalogue,
     states: &mut HashMap<usize, i32>,
     marbles: Vec<Running>,
-    mut released: Option<&mut HashSet<usize>>,
+    mut kept: Option<&mut Kept>,
     next_id: &mut usize,
 ) -> Vec<Ended> {
     let mut active: Vec<(usize, Running)> = marbles
@@ -1501,13 +1668,28 @@ fn simulate(
                 );
                 continue;
             }
+            Advance::Held => {
+                let (id, m) = active.swap_remove(pos);
+                let tile = m.marble.current;
+                let hold = cat.get(&board.tiles[tile].kind).and_then(|s| s.hold);
+                let visits = m.marble.steps.iter().filter(|s| s.tile == tile).count();
+                if visits >= HOLD_VISITS {
+                    ended.push(m.circling(id, board));
+                } else if let (Some(kept), Some(hold)) = (kept.as_deref_mut(), hold) {
+                    active.extend(kept.hold(id, m, hold, cat.physics.release));
+                    states.insert(tile, kept.held[&tile].len() as i32);
+                } else {
+                    ended.push(m.waiting(id, board));
+                }
+                continue;
+            }
             Advance::Done(run) => run,
         };
         let (id, m) = active.swap_remove(pos);
         let time = m.marble.time;
-        if let (Outcome::Released, Some(released)) = (run.outcome, released.as_deref_mut()) {
+        if let (Outcome::Released, Some(kept)) = (run.outcome, kept.as_deref_mut()) {
             let tile = run.steps.last().map(|s| s.tile);
-            match tile.filter(|t| released.insert(*t)) {
+            match tile.filter(|t| kept.released.insert(*t)) {
                 Some(tile) => {
                     let placed = &board.tiles[tile];
                     let spec = cat.get(&placed.kind);
@@ -1666,6 +1848,7 @@ fn stop_in_collision(id: usize, m: Running, with: usize, time: f32, ended: &mut 
             flight: false,
             hole: None,
             time: rounded(m.marble.time),
+            waits: None,
         });
     }
     ended.push(Ended {
@@ -1835,6 +2018,7 @@ fn park(
         seen: HashSet::new(),
         moves: m.marble.moves,
         time: m.marble.time,
+        held: None,
     };
     resting.push(Resting {
         id,
@@ -1913,7 +2097,7 @@ fn starter_marbles(
 /// it off arrives, and are listed right after it. Tile indices refer to
 /// `board.tiles`.
 pub fn routes(board: &Board, cat: &Catalogue) -> Vec<(usize, Run)> {
-    let mut released: HashSet<usize> = HashSet::new();
+    let mut kept = Kept::default();
     let mut states: HashMap<usize, i32> = HashMap::new();
     let mut ended: Vec<Ended> = Vec::new();
     let mut next_id = 0;
@@ -1930,7 +2114,7 @@ pub fn routes(board: &Board, cat: &Catalogue) -> Vec<(usize, Run)> {
                 cat,
                 &mut states,
                 marbles,
-                Some(&mut released),
+                Some(&mut kept),
                 &mut next_id,
             )
         } else {
@@ -1957,18 +2141,22 @@ pub fn routes(board: &Board, cat: &Catalogue) -> Vec<(usize, Run)> {
                     cat,
                     &mut states,
                     vec![marble],
-                    Some(&mut released),
+                    Some(&mut kept),
                     &mut next_id,
                 );
                 clock = part.iter().map(|e| e.time).fold(clock, f32::max);
+                clock = clock.max(kept.last_arrival());
                 batch.extend(part);
                 sequence += 1;
             }
             batch
         };
         clock = batch.iter().map(|e| e.time).fold(clock, f32::max);
+        clock = clock.max(kept.last_arrival());
         ended.extend(batch);
     }
+    let waiting = kept.held.into_values().flatten();
+    ended.extend(waiting.map(|(id, m)| m.waiting(id, board)));
     let mut runs = order_runs(ended);
     classify_rests(board, &mut runs);
     runs
@@ -2014,6 +2202,9 @@ fn order_runs(mut ended: Vec<Ended>) -> Vec<(usize, Run)> {
             {
                 *with = *p;
             }
+            for wait in run.steps.iter_mut().filter_map(|s| s.waits.as_mut()) {
+                wait.until = wait.until.map(|id| position[&id]);
+            }
             (e.start, run)
         })
         .collect()
@@ -2030,6 +2221,14 @@ fn classify_rests(board: &Board, runs: &mut [(usize, Run)]) {
         .collect();
     let all_reached = finishes.iter().all(|f| reached.contains(f));
     for (_, run) in runs.iter_mut() {
+        // Marbles left over in a piece that holds some are no fault once the
+        // others have reached every finish there is.
+        if run.waits() {
+            if all_reached && !finishes.is_empty() {
+                run.stop = None;
+            }
+            continue;
+        }
         if run.outcome != Outcome::Rest || run.spent || all_reached {
             continue;
         }
@@ -2317,23 +2516,105 @@ mod tests {
         }
     }
 
+    /// Three marbles, each from its own starter beside `kind`, through the
+    /// given world sides and heights: where each one is let out, if it is.
+    fn three_into(kind: TileKind, ways: [(u8, i32); 3]) -> Vec<(Run, Option<u8>)> {
+        let mut tiles = vec![tile(kind, (0, 0), 0, 0)];
+        for (side, height) in ways {
+            let rotation = i32::from(6 - (side + 3) % 6) % 6;
+            tiles.push(tile(
+                TileKind::Starter,
+                neighbour((0, 0), side),
+                rotation,
+                height,
+            ));
+        }
+        routes(&board(tiles), Catalogue::shared())
+            .into_iter()
+            .map(|(_, r)| {
+                let left = r.steps.iter().find(|s| s.tile == 0).and_then(|s| s.left);
+                (r, left)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_marble_waits_in_a_carousel_until_the_next_turns_it() {
+        // The second marble is on the other level.
+        let runs = three_into(TileKind::CarouselSameExits, [(0, 1), (2, 8), (4, 1)]);
+        let left: Vec<_> = runs.iter().map(|(_, left)| *left).collect();
+        assert_eq!(left, [Some(5), Some(1), None]);
+        let until = |n: usize| runs[n].0.steps[1].waits.and_then(|w| w.until);
+        assert_eq!((until(0), until(1), until(2)), (Some(1), Some(2), None));
+        assert_eq!(runs[2].0.outcome, Outcome::Rest);
+        assert!(runs[2].0.waits());
+        // It came to the carousel before the marble that pushes it on.
+        assert!(runs[0].0.steps[1].time < runs[1].0.steps[1].time);
+    }
+
+    /// Marbles of a dome starter that rolls them into a tip tube beside it,
+    /// over a finish.
+    fn into_tip_tube(marbles: &mut Kept, times: usize) -> Vec<Ended> {
+        let b = board(vec![
+            tile(TileKind::Cross, neighbour((0, 0), 1), 2, 2),
+            tile(TileKind::TipTube, (0, 0), 0, 0),
+            tile(TileKind::GoalBasin, neighbour((0, 0), 0), 3, 0),
+        ]);
+        let mut next_id = marbles.held.values().map(Vec::len).sum();
+        let mut ended = Vec::new();
+        for n in 0..times {
+            let marble = Running {
+                marble: Marble::new(0, Port::Side(0), 1.2, n as f32),
+                after: None,
+                start: 0,
+                sequence: n,
+                parent: None,
+            };
+            ended.extend(simulate(
+                &b,
+                Catalogue::shared(),
+                &mut HashMap::new(),
+                vec![marble],
+                Some(marbles),
+                &mut next_id,
+            ));
+        }
+        ended
+    }
+
+    #[test]
+    fn a_tip_tube_lets_three_marbles_out_together_and_starts_again() {
+        let mut kept = Kept::default();
+        assert!(into_tip_tube(&mut kept, 2).is_empty(), "two wait in it");
+        let ended = into_tip_tube(&mut kept, 1);
+        assert_eq!(ended.len(), 3);
+        assert!(ended.iter().all(|e| e.run.outcome == Outcome::Finished));
+        assert!(into_tip_tube(&mut kept, 2).is_empty(), "it is empty again");
+    }
+
     #[test]
     fn a_carousel_turns_a_marble_one_side_on_the_deck_it_came_in_on() {
         // The entries are one small stacker higher than the exits.
+        let way = |kind: TileKind, side: u8, height: i32| {
+            let other = (side + 2) % 6;
+            three_into(kind, [(side, height), (other, height), (side, height)])
+        };
         for (side, expected) in [(0, 5), (2, 1), (4, 3)] {
             for height in [1, 8] {
-                let kind = TileKind::CarouselSameExits;
-                let (_, left) = roll_into(kind, side, height, 1.2, &mut HashMap::new());
+                let left = way(TileKind::CarouselSameExits, side, height)[0].1;
                 assert_eq!(left, Some(expected), "in at {side}, {height} up");
             }
         }
-        let offset = |side, height| {
-            let kind = TileKind::CarouselOffsetExits;
-            roll_into(kind, side, height, 1.2, &mut HashMap::new()).1
-        };
-        assert_eq!(offset(1, 8), Some(0));
-        assert_eq!(offset(2, 1), Some(1));
-        assert_eq!(offset(1, 0), None, "an exit takes no marble in");
+        assert_eq!(way(TileKind::CarouselOffsetExits, 1, 8)[0].1, Some(0));
+        assert_eq!(way(TileKind::CarouselOffsetExits, 2, 1)[0].1, Some(1));
+        let (run, _) = roll_into(
+            TileKind::CarouselOffsetExits,
+            1,
+            0,
+            1.2,
+            &mut HashMap::new(),
+        );
+        assert_eq!(run.outcome, Outcome::Blocked, "an exit takes no marble in");
     }
 
     #[test]
@@ -3098,6 +3379,7 @@ mod tests {
             flight: false,
             hole: None,
             time: 0.5,
+            waits: None,
         });
         let mut behind = running(1, Some(5), 1.5, 1.0);
         behind.marble.steps.push(Step {
@@ -3107,6 +3389,7 @@ mod tests {
             flight: false,
             hole: None,
             time: 0.8,
+            waits: None,
         });
         let mut active = vec![(0, ahead), (1, behind)];
         let (mut ended, mut resting, mut revivals) = (Vec::new(), Vec::new(), 0);
@@ -3146,6 +3429,7 @@ mod tests {
             flight: false,
             hole: None,
             time: 0.5,
+            waits: None,
         }];
         let mut resting = vec![Resting {
             id: 0,
@@ -3173,6 +3457,7 @@ mod tests {
             flight: false,
             hole: None,
             time: 0.7,
+            waits: None,
         });
         let mut active = vec![(1, arriving)];
         let mut revivals = 0;

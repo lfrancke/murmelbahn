@@ -266,7 +266,8 @@ describe('stopReason', () => {
       JSON.parse('{"reason":"RailEnd"}'),
       JSON.parse('{"reason":"Fall"}'),
       JSON.parse('{"reason":"Loop"}'),
-      JSON.parse('{"reason":"StuckOnTrampoline","kind":"Trampolin0"}')
+      JSON.parse('{"reason":"StuckOnTrampoline","kind":"Trampolin0"}'),
+      JSON.parse('{"reason":"Waiting","kind":"TipTube"}')
     ];
     const texts = shapes.map((s) => stopReason(s));
     expect(texts[0]).toContain('Catapult');

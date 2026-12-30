@@ -457,6 +457,7 @@ mod tests {
                     flight: false,
                     hole: None,
                     time: 0.0,
+                    waits: None,
                 })
                 .collect(),
             stop: None,

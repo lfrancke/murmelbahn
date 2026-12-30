@@ -429,8 +429,8 @@ export const PIECES: PieceInfo[] = [
       { kind: 'CarouselOffsetExits', name: ['Openings offset', 'Öffnungen versetzt'] }
     ],
     text: [
-      'It has two levels. On each, a marble is carried round and leaves at the neighbouring side on the same level.',
-      'Es hat zwei Ebenen. Auf jeder wird die Kugel herumgetragen und kommt auf derselben Ebene an der Seite daneben heraus.'
+      'A marble that rolls in at one of the higher openings parks there. The next marble turns the carousel: the parked one rolls out at the opening next to its entrance, on its own level, and the new one parks. Both levels turn together, so a marble at the top also pushes on one at the bottom. It takes a marble with enough speed to turn it.',
+      'Eine Kugel, die an einer der höheren Öffnungen hineinrollt, parkt dort. Die nächste Kugel dreht das Karussell: Die geparkte rollt auf ihrer Ebene an der Öffnung neben ihrem Eingang heraus und die neue parkt. Beide Ebenen drehen sich zusammen, eine Kugel oben schiebt also auch eine unten weiter. Die Kugel braucht genug Schwung, um es zu drehen.'
     ]
   },
   {
@@ -438,8 +438,8 @@ export const PIECES: PieceInfo[] = [
     group: 'action',
     variants: LEFT_RIGHT('DipperLeft', 'DipperRight'),
     text: [
-      'Takes a marble in at the top and scoops it down to the side. The marble needs a run-up, a slow one may roll back.',
-      'Nimmt die Kugel oben auf und schaufelt sie zur Seite nach unten. Die Kugel braucht Anlauf, eine langsame rollt vielleicht zurück.'
+      'Takes a marble in at the top and scoops it down to the side. It wants a medium speed: a marble that is too slow falls down between the tiles, one that is too fast flies past. Don’t put a tight curve right before it.',
+      'Nimmt die Kugel oben auf und schaufelt sie zur Seite nach unten. Sie braucht ein mittleres Tempo: Zu langsam fällt sie zwischen den Bausteinen herunter, zu schnell fliegt sie vorbei. Bau direkt davor keine enge Kurve ein.'
     ]
   },
   one(
@@ -460,8 +460,8 @@ export const PIECES: PieceInfo[] = [
     'TipTube',
     'action',
     'TipTube',
-    'Leads the marble to the neighbouring side. Its two openings are about two small stackers apart in height.',
-    'Führt die Kugel zur Seite daneben. Die beiden Öffnungen liegen etwa zwei kleine Höhensteine auseinander.'
+    'Collects marbles that roll in at its higher opening. Once three are in, it tips and lets them out together at the lower opening on the side next to it. The openings are about two small stackers apart in height.',
+    'Sammelt Kugeln, die an der höheren Öffnung hineinrollen. Sind drei drin, kippt es und lässt sie zusammen an der tieferen Öffnung auf der Seite daneben heraus. Die Öffnungen liegen etwa zwei kleine Höhensteine auseinander.'
   ),
   {
     parts: ['ColorSwap'],

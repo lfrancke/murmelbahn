@@ -16,7 +16,7 @@ import {
   isTower,
   layerCells,
   levelHeight,
-  marblePath,
+  marbleWay,
   trampolineMat,
   sideDirection,
   worldSide,
@@ -27,6 +27,7 @@ import { COLOURS, FAMILY_COLOURS, LIGHT_COLOURS, MARBLE_COLOURS, type Palette } 
 import { loadModels, loadedModels, STRAIGHT_RAILS, type Model, type Role } from './models';
 import { pieceLabel } from './names';
 import type { BuildStep } from './steps';
+import { progress, timing, type Rolling, type Timing } from './timing';
 
 const TILE_RADIUS = CELL_RADIUS * 0.94;
 const MARBLE_SPEED = 10;
@@ -1201,8 +1202,7 @@ interface Track {
   points: THREE.Vector3[];
   lengths: number[];
   total: number;
-  /** Distance rolled by other marbles before this one sets off. */
-  delay: number;
+  timing: Timing;
 }
 
 export interface HoverInfo {
@@ -1589,22 +1589,20 @@ export function createCourseView(
   // A released marble sets off when the marble that freed it arrives.
   // Pressing a starter or spinner releases all its marbles at once. Other
   // starts send theirs one after another, each once the one before has run
-  // its way.
-  const endsAt: number[] = [];
-  const startFree = new Map<number, number>();
+  // its way or waits in a piece.
+  const rolling: Rolling[] = [];
+  const pending: (Omit<Track, 'timing'> & { index: number })[] = [];
   const releasesAtOnce = (start: number) =>
     /^(Starter|KstStarter|Spinner)$/.test(data.scene.tiles[start]?.kind ?? '');
   data.marbles.forEach((marble, i) => {
-    const by = marble.run.released_by;
-    const delay =
-      by !== null && by !== undefined
-        ? (endsAt[by] ?? 0)
-        : (marble.run.sequence ?? 0) > 0 && !releasesAtOnce(marble.start)
-          ? (startFree.get(marble.start) ?? 0)
-          : 0;
-    endsAt[i] = delay;
-    if (by === null || by === undefined) startFree.set(marble.start, delay + MARBLE_GAP);
-    const path = marblePath(data.scene, marble);
+    const { points: path, waiting } = marbleWay(data.scene, marble);
+    rolling[i] = {
+      start: marble.start,
+      releasedBy: marble.run.released_by ?? null,
+      follows: (marble.run.sequence ?? 0) > 0 && !releasesAtOnce(marble.start),
+      total: 0,
+      stays: []
+    };
     if (path.length < 2) return;
     const colour = MARBLE_COLOURS[i % MARBLE_COLOURS.length];
     const points = path.map((p) => new THREE.Vector3(...p));
@@ -1647,12 +1645,23 @@ export function createCourseView(
     const lengths = [0];
     for (let k = 1; k < points.length; k++)
       lengths.push(lengths[k - 1] + points[k].distanceTo(points[k - 1]));
-    const total = lengths[lengths.length - 1];
-    endsAt[i] = delay + total;
-    if (by === null || by === undefined) startFree.set(marble.start, delay + total + MARBLE_GAP);
-    mesh.visible = delay === 0;
-    tracks.push({ mesh, points, lengths, total, delay });
+    let total = lengths[lengths.length - 1];
+    // Marbles that wait in one piece queue up behind each other.
+    const stays = waiting.map(({ point, step }) => {
+      const { tile, time = 0, waits } = marble.run.steps[step];
+      const at = Math.max(0, lengths[point] - (waits?.place ?? 0) * 2.1 * MARBLE_RADIUS);
+      return { at, tile, time, until: waits?.until ?? null };
+    });
+    const last = stays[stays.length - 1];
+    if (last?.until === null) total = last.at;
+    Object.assign(rolling[i], { total, stays });
+    pending.push({ index: i, mesh, points, lengths, total });
   });
+  const timings = timing(rolling, MARBLE_GAP);
+  for (const { index, ...track } of pending) {
+    track.mesh.visible = timings[index].delay === 0;
+    tracks.push({ ...track, timing: timings[index] });
+  }
 
   let playing = false;
   let distance = 0;
@@ -1662,8 +1671,8 @@ export function createCourseView(
 
   const place = () => {
     for (const t of tracks) {
-      t.mesh.visible = distance >= t.delay;
-      const d = Math.max(0, Math.min(distance - t.delay, t.total));
+      t.mesh.visible = distance >= t.timing.delay;
+      const d = progress(t.timing, t.total, distance);
       let k = 1;
       while (k < t.lengths.length - 1 && t.lengths[k] < d) k++;
       const span = t.lengths[k] - t.lengths[k - 1] || 1;
@@ -1680,7 +1689,7 @@ export function createCourseView(
     last = now;
     let again = false;
     if (playing && tracks.length) {
-      const longest = Math.max(...tracks.map((t) => t.delay + t.total));
+      const longest = Math.max(...tracks.map((t) => t.timing.end));
       if (restartAt) {
         if (now >= restartAt) {
           restartAt = 0;

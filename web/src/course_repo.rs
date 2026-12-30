@@ -445,8 +445,8 @@ pub struct CourseFacts {
     pub marbles: usize,
     /// Marbles that reach a finish in the simulation.
     pub finishing: usize,
-    /// Marbles that do what they are for: reach a finish, set others free, or
-    /// stay where the course ends.
+    /// Marbles that are not lost: they reach a finish, set others free, stay
+    /// where the course ends, or wait in a piece for others.
     pub done: usize,
     /// A marble reaches a finish or comes to rest where the course ends.
     pub complete: bool,
@@ -511,7 +511,7 @@ impl CourseFacts {
                 .count(),
             done: runs
                 .iter()
-                .filter(|(_, r)| r.outcome == Outcome::Released || r.ends_on_purpose())
+                .filter(|(_, r)| r.outcome == Outcome::Released || r.ends_on_purpose() || r.waits())
                 .count(),
             complete: runs.iter().any(|(_, r)| r.ends_on_purpose()),
             power: kinds.iter().any(|k| POWER_KINDS.contains(&k.as_str())),

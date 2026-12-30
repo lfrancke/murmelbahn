@@ -899,7 +899,11 @@
         "from": 4,
         "to": 3
       }
-    ]
+    ],
+    "hold": {
+      "count": 2,
+      "keeps_last": true
+    }
   },
   "CarouselOffsetExits": {
     "decks": [
@@ -965,7 +969,11 @@
         "from": 5,
         "to": 4
       }
-    ]
+    ],
+    "hold": {
+      "count": 2,
+      "keeps_last": true
+    }
   },
   "DipperLeft": {
     "transitions": [
@@ -1250,5 +1258,11 @@
         "to": "H4"
       }
     ]
+  },
+  "TipTube": {
+    "hold": {
+      "count": 3,
+      "keeps_last": false
+    }
   }
 }

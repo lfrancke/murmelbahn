@@ -257,7 +257,22 @@ function wayToHole(kind: string, centre: Vec3, entered: number, hole: number): V
 
 /** Points a marble's centre passes through, in world units. */
 export function marblePath(scene: Scene, marble: Marble): Vec3[] {
+  return marbleWay(scene, marble).points;
+}
+
+/** A place on a marble's way where it waits: the point and the step it is in. */
+export interface WaitingPoint {
+  point: number;
+  step: number;
+}
+
+/** The points of {@link marblePath} and those the marble waits at. */
+export function marbleWay(
+  scene: Scene,
+  marble: Marble
+): { points: Vec3[]; waiting: WaitingPoint[] } {
   const points: Vec3[] = [];
+  const waiting: WaitingPoint[] = [];
   const lift = MARBLE_RADIUS;
   // Exit point a marble flew off from, to draw its arc to the next piece,
   // and how high it first climbs when a trampoline threw it.
@@ -305,6 +320,7 @@ export function marblePath(scene: Scene, marble: Marble): Vec3[] {
       points.push(...wayToHole(tile.kind, centre, step.entered, above));
       return;
     }
+    if (step.waits) waiting.push({ point: points.length + 2, step: i });
     if (step.left === null) {
       points.push(...bezier(from, [(from[0] + cx) / 2, floor, (from[2] + cz) / 2], centre, 6));
       return;
@@ -321,5 +337,5 @@ export function marblePath(scene: Scene, marble: Marble): Vec3[] {
     );
     if (step.flight) launch = to;
   });
-  return points;
+  return { points, waiting };
 }

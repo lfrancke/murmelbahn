@@ -249,6 +249,7 @@ fn reason_name(stop: &Stop) -> &'static str {
         Stop::StuckOnTrampoline { .. } => "rolls back onto a trampoline",
         Stop::Fall => "fall with nothing below",
         Stop::Loop => "loop",
+        Stop::Waiting { .. } => "waits for more marbles",
         Stop::RestBeforeFinish { .. } => "rest before an unreached finish",
         Stop::Collision { .. } => "collision with another marble",
     }

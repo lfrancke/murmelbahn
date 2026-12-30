@@ -10,7 +10,10 @@ export interface RouteSummary {
   total: number;
   /** Marbles whose job is to set others free (Cannon, Splash, Zipline). */
   triggers: number;
-  /** Marbles that stay where the course ends, at rest or in an endless loop. */
+  /**
+   * Marbles that stay where the course ends, at rest or in an endless loop,
+   * and those that wait in a piece for others.
+   */
   resting: number;
   /** Marbles that start at a start piece. */
   starts: number;
@@ -53,6 +56,8 @@ export function courseReason(v: Verdict | undefined, lang: Lang = 'en'): string 
       return m.stuckOnTrampoline(piece);
     case 'CannonFired':
       return m.cannonFired;
+    case 'Waiting':
+      return m.waiting(piece);
     default:
       return null;
   }
@@ -78,6 +83,8 @@ export function stopReason(stop: Stop, lang: Lang = 'en'): string {
       return m.tooSlow;
     case 'RestBeforeFinish':
       return m.restBeforeFinish(pieceLabel(stop.kind, lang));
+    case 'Waiting':
+      return m.waiting(pieceLabel(stop.kind, lang));
     case 'Collision':
       return m.collision(stop.with + 1);
     case 'StuckOnTrampoline':
@@ -99,14 +106,17 @@ export function routeSummary(data: SceneResponse, lang: Lang = 'en'): RouteSumma
   };
   const resting = marbles.find((m) => m.run.outcome === 'Rest' && !m.run.stop);
   const endless = marbles.some((m) => m.run.outcome === 'Looped' && !m.run.stop);
-  const longest = [...marbles].sort((a, b) => b.run.steps.length - a.run.steps.length)[0];
+  const waits = (m: (typeof marbles)[number]) => m.run.stop?.reason === 'Waiting';
+  const longest = marbles
+    .filter((m) => !waits(m))
+    .sort((a, b) => b.run.steps.length - a.run.steps.length)[0];
   const stop = longest?.run.stop;
   return {
     finished,
     total: marbles.length,
     triggers: marbles.filter((m) => m.run.outcome === 'Released').length,
     resting: marbles.filter(
-      (m) => (m.run.outcome === 'Rest' || m.run.outcome === 'Looped') && !m.run.stop
+      (m) => ((m.run.outcome === 'Rest' || m.run.outcome === 'Looped') && !m.run.stop) || waits(m)
     ).length,
     starts,
     restsIn: finished === 0 ? lastKind(resting) : null,
@@ -223,6 +233,9 @@ export function marbleLines(data: SceneResponse, lang: Lang = 'en'): MarbleLine[
       ok = true;
     } else if (run.outcome === 'Released') {
       outcome = msg.setsFree(lastName);
+      ok = true;
+    } else if (run.outcome === 'Rest' && last?.waits) {
+      outcome = msg.waitsIn(lastName);
       ok = true;
     } else if (run.outcome === 'Rest' && !run.stop) {
       outcome = msg.comesToRest(lastName);

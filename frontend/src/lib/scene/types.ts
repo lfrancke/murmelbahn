@@ -106,6 +106,11 @@ export interface MarbleStep {
   hole?: number;
   /** Rough seconds since the first starter was pressed, when the marble is on this tile. */
   time?: number;
+  /**
+   * The marble waits on this tile, behind `place` others, until marble `until`
+   * arrives. Without `until` it waits for good.
+   */
+  waits?: { place: number; until?: number };
 }
 
 export type Outcome =
@@ -121,6 +126,7 @@ export type Stop =
   | { reason: 'HeightMismatch'; side: number }
   | { reason: 'TooSlow'; side: number }
   | { reason: 'RestBeforeFinish'; kind: string }
+  | { reason: 'Waiting'; kind: string }
   | { reason: 'Collision'; with: number }
   | { reason: 'StuckOnTrampoline'; kind: string };
 
@@ -151,6 +157,7 @@ export interface Verdict {
     | 'Collision'
     | 'StuckOnTrampoline'
     | 'CannonFired'
+    | 'Waiting'
     | 'NotModelled'
     | 'HeightMismatch'
     | 'TooSlow'
