@@ -16,6 +16,7 @@ import {
   isTower,
   layerCells,
   levelHeight,
+  localSide,
   marbleWay,
   trampolineMat,
   sideDirection,
@@ -27,7 +28,16 @@ import { COLOURS, FAMILY_COLOURS, LIGHT_COLOURS, MARBLE_COLOURS, type Palette } 
 import { loadModels, loadedModels, STRAIGHT_RAILS, type Model, type Role } from './models';
 import { pieceLabel } from './names';
 import type { BuildStep } from './steps';
-import { progress, timing, type Rolling, type Timing } from './timing';
+import {
+  LINK_LENGTH,
+  linkAngles,
+  linkTo,
+  movingParts,
+  poseOf,
+  type Move,
+  type Part
+} from './movement';
+import { progress, reached, timing, type Rolling, type Timing } from './timing';
 
 const TILE_RADIUS = CELL_RADIUS * 0.94;
 const MARBLE_SPEED = 10;
@@ -269,6 +279,21 @@ class Crowd {
     private outlines: Batch | null
   ) {}
 
+  private moving = new Map<string, Moving>();
+
+  /** Adds a part that `Moving.pose` can turn or push later. */
+  move(part: Part, tile: number, at: THREE.Matrix4, looks: Record<Role, () => THREE.Material>) {
+    let group = this.moving.get(part.model);
+    if (!group) {
+      group = new Moving(geometryOf(this.models.get(part.model)!, this.level), looks);
+      this.moving.set(part.model, group);
+    }
+    group.add(tile, part, at);
+    if (this.outlines)
+      for (const g of geometryOf(this.models.get(part.model)!, 1).values())
+        this.outlines.edges(g, at.clone().multiply(standing(part, [], 0)));
+  }
+
   has(name: string): boolean {
     return this.models.has(name);
   }
@@ -293,7 +318,8 @@ class Crowd {
   }
 
   /** One mesh per material, however many kinds of pieces there are. */
-  flush(group: THREE.Group) {
+  flush(group: THREE.Group): Moving[] {
+    for (const part of this.moving.values()) part.flush(group);
     const byMat = new Map<THREE.Material, { shadow: boolean; list: Placed[] }>();
     for (const { geometry, mat, at, shadow } of this.groups.values()) {
       const entry = byMat.get(mat) ?? { shadow, list: [] };
@@ -306,6 +332,77 @@ class Crowd {
       mesh.receiveShadow = true;
       group.add(mesh);
     }
+    return [...this.moving.values()];
+  }
+}
+
+/** Where a part stands on its piece at `now`. */
+function standing(part: Part, moves: Move[], now: number): THREE.Matrix4 {
+  const [x, y, z] = part.pivot;
+  if (part.motion === 'link') {
+    const m = new THREE.Matrix4().makeTranslation(x, y, z);
+    linkAngles(part, moves, now)
+      .slice(0, part.index + 1)
+      .forEach((angle, i) => {
+        if (i) m.multiply(new THREE.Matrix4().makeTranslation(0, 0, -LINK_LENGTH * part.stretch));
+        m.multiply(new THREE.Matrix4().makeRotationX(angle));
+      });
+    return m.multiply(new THREE.Matrix4().makeScale(1, 1, part.stretch));
+  }
+  const { angle, lift, stretch } = poseOf(part, moves, now);
+  const m = new THREE.Matrix4().makeTranslation(x, y + lift, z);
+  if (part.motion !== 'arm')
+    return m
+      .multiply(new THREE.Matrix4().makeRotationY(angle))
+      .multiply(new THREE.Matrix4().makeScale(1, stretch, 1));
+  return m
+    .multiply(new THREE.Matrix4().makeRotationY((-part.side * Math.PI) / 3))
+    .multiply(new THREE.Matrix4().makeRotationX(angle));
+}
+
+/** The moving parts of one kind, drawn together. */
+class Moving {
+  private spots: { tile: number; part: Part; at: THREE.Matrix4 }[] = [];
+  private meshes: THREE.InstancedMesh[] = [];
+
+  constructor(
+    private shapes: Map<Role, THREE.BufferGeometry>,
+    private looks: Record<Role, () => THREE.Material>
+  ) {}
+
+  add(tile: number, part: Part, at: THREE.Matrix4) {
+    this.spots.push({ tile, part, at });
+  }
+
+  flush(group: THREE.Group) {
+    for (const [role, g] of this.shapes) {
+      const mesh = new THREE.InstancedMesh(g.clone(), this.looks[role](), this.spots.length);
+      mesh.castShadow = role !== 'clear';
+      mesh.receiveShadow = true;
+      // Its parts leave the space they had when it was made.
+      mesh.frustumCulled = false;
+      this.meshes.push(mesh);
+      group.add(mesh);
+    }
+    this.spots.forEach((_, i) => this.put(i, [], 0));
+  }
+
+  private put(i: number, moves: Move[], now: number) {
+    const { part, at } = this.spots[i];
+    const m = at.clone().multiply(standing(part, moves, now));
+    for (const mesh of this.meshes) mesh.setMatrixAt(i, m);
+  }
+
+  /** Puts every part a marble comes to where it is at `now`. */
+  pose(moves: Map<number, Move[]>, now: number) {
+    let changed = false;
+    this.spots.forEach(({ tile }, i) => {
+      const own = moves.get(tile);
+      if (!own) return;
+      this.put(i, own, now);
+      changed = true;
+    });
+    if (changed) for (const mesh of this.meshes) mesh.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -368,6 +465,7 @@ export interface Built {
   pick: THREE.InstancedMesh;
   /** Height of every tile's shape above its underside, in world units. */
   heights: number[];
+  moving: Moving[];
 }
 
 /** Builds the static course model, in the save format's coordinates. */
@@ -518,7 +616,7 @@ export function buildCourse(
   const heights: number[] = [];
   scene.tiles.forEach((tile, i) => {
     if (only && !only.tiles.has(i)) return;
-    const height = addTile(scene, tile, mats, batch, crowd);
+    const height = addTile(scene, i, mats, batch, crowd);
     heights[i] = height;
     const [x, z] = cellCentre(tile.cell);
     pick.setMatrixAt(
@@ -532,6 +630,12 @@ export function buildCourse(
 
   // Walls and balconies
   const wallMat = mats.standard(mats.c.wall, { transparent: true, opacity: 0.55, roughness: 0.3 });
+  const ringMat = mats.standard(mats.c.glass, {
+    transparent: true,
+    opacity: 0.55,
+    roughness: 0.15
+  });
+  const clipMat = mats.standard(mats.c.clip, { roughness: 0.4 });
   for (const [wi, wall] of scene.walls.entries()) {
     if (only && !only.walls.has(wi)) continue;
     const [ax, az] = cellCentre(wall.from);
@@ -548,6 +652,16 @@ export function buildCourse(
     batch.edges(geo, m);
     for (const b of wall.balconies) {
       const [x, z] = cellCentre(b.cell);
+      if (crowd?.has('Balcony')) {
+        // Its arm goes the shortest way to the wall.
+        const along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / length ** 2;
+        const [dx, dz] = [ax + (bx - ax) * along - x, az + (bz - az) * along - z];
+        const turned = at(x, levelHeight(b.level - 1), z).multiply(
+          new THREE.Matrix4().makeRotationY(-Math.atan2(dz, dx))
+        );
+        crowd.add('Balcony', turned, (role) => (role === 'clear' ? ringMat : clipMat));
+        continue;
+      }
       const slab = hexPrism(TILE_RADIUS, SMALL_STACKER);
       const mm = at(x, levelHeight(b.level - 1), z);
       batch.add(slab, mats.standard(mats.c.balcony), mm);
@@ -562,14 +676,14 @@ export function buildCourse(
     if (a && b) addRail(rail.kind, a, b, mats, batch, crowd);
   }
 
-  // Bridges, drawn fully unfolded: a deck with rails from the bridge piece
+  // Bridges without a model, drawn fully unfolded: a deck with rails from the bridge piece
   // across to the piece it comes down on, held up at both ends.
-  for (const span of scene.spans ?? []) {
+  for (const span of crowd?.has('BridgeLink') ? [] : (scene.spans ?? [])) {
     if (only && !only.tiles.has(span.tile)) continue;
     const [a, b] = span.ends.map((e) => e.point);
     if (!a || !b) continue;
     addRail('Straight', a, b, mats, batch, null);
-    const deckMat = mats.standard(FAMILY_COLOURS.switch, {
+    const deckMat = mats.standard(FAMILY_COLOURS.mechanism, {
       roughness: 0.45,
       side: THREE.DoubleSide
     });
@@ -603,19 +717,20 @@ export function buildCourse(
     );
   }
 
-  crowd?.flush(group);
+  const moving = crowd?.flush(group) ?? [];
   batch.flush(group, edgeMat);
-  return { group, pick, heights };
+  return { group, pick, heights, moving };
 }
 
 /** Adds a tile and returns its height above its underside, in world units. */
 function addTile(
   scene: Scene,
-  tile: SceneTile,
+  index: number,
   mats: Materials,
   batch: Batch,
   crowd: Crowd | null
 ): number {
+  const tile = scene.tiles[index];
   const [cx, cz] = cellCentre(tile.cell);
   const base = levelHeight(tile.level);
   const fam = family(tile.kind);
@@ -633,13 +748,33 @@ function addTile(
           ? mats.standard(mats.c.column, { roughness: 0.5 })
           : mats.standard(mats.c.pale, { roughness: 0.4 }),
       steel: () => mats.shiny(0xaab0b6, { roughness: 0.22, metalness: 1, envMapIntensity: 0.7 }),
-      post: () => mats.standard(mats.c.post, { roughness: 0.5 })
+      post: () => mats.standard(mats.c.post, { roughness: 0.5 }),
+      clear: () =>
+        mats.standard(mats.c.glass, {
+          transparent: true,
+          opacity: fam === 'holder' ? 0.55 : 0.4,
+          roughness: 0.15
+        }),
+      red: () => mats.shiny(0xd8372f, { roughness: 0.3 }),
+      green: () => mats.shiny(0x4bab3c, { roughness: 0.3 }),
+      blue: () => mats.shiny(0x2f7fd6, { roughness: 0.3 })
     };
-    crowd.add(
-      tile.kind,
-      at(cx, base, cz).multiply(new THREE.Matrix4().makeRotationY((tile.rotation * Math.PI) / 3)),
-      (role) => looks[role]()
+    const spot = at(cx, base, cz).multiply(
+      new THREE.Matrix4().makeRotationY((tile.rotation * Math.PI) / 3)
     );
+    crowd.add(tile.kind, spot, (role) => looks[role]());
+    const landing = scene.spans?.find((s) => s.tile === index)?.ends[1].point;
+    for (const part of movingParts(tile.kind)) {
+      if (!crowd.has(part.model)) continue;
+      const own =
+        part.motion === 'link' && landing
+          ? linkTo(part, {
+              distance: Math.hypot(landing[0] - cx, landing[2] - cz),
+              height: landing[1] - base
+            })
+          : part;
+      crowd.move(own, index, spot, looks);
+    }
     if (model.whole) return model.height;
     const highest = exits.length ? Math.max(...exits.map((e) => e.height)) : 0.27;
     const feature = tile.kind.startsWith('Zipline')
@@ -1519,7 +1654,19 @@ export function createCourseView(
     const points: THREE.Vector3[] = [];
     world.updateMatrixWorld(true);
     built.group.traverse((o) => {
-      if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
+      if (!(o instanceof THREE.Mesh)) return;
+      if (o instanceof THREE.InstancedMesh) {
+        if (o === built.pick) return;
+        const reach = new THREE.Box3();
+        const spot = new THREE.Matrix4();
+        o.geometry.computeBoundingBox();
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, spot);
+          reach.copy(o.geometry.boundingBox!).applyMatrix4(spot.premultiply(o.matrixWorld));
+          points.push(...boxCorners(reach));
+        }
+        return;
+      }
       const at = o.geometry.getAttribute('position');
       const step = Math.max(1, Math.floor(at.count / 400));
       for (let i = 0; i < at.count; i += step)
@@ -1594,10 +1741,11 @@ export function createCourseView(
   // its way or waits in a piece.
   const rolling: Rolling[] = [];
   const pending: (Omit<Track, 'timing'> & { index: number })[] = [];
+  const rides: (Move & { tile: number })[][] = [];
   const releasesAtOnce = (start: number) =>
     /^(Starter|KstStarter|Spinner)$/.test(data.scene.tiles[start]?.kind ?? '');
   data.marbles.forEach((marble, i) => {
-    const { points: path, waiting } = marbleWay(data.scene, marble);
+    const { points: path, waiting, rides: own } = marbleWay(data.scene, marble);
     rolling[i] = {
       start: marble.start,
       releasedBy: marble.run.released_by ?? null,
@@ -1658,12 +1806,38 @@ export function createCourseView(
     if (last?.until === null) total = last.at;
     Object.assign(rolling[i], { total, stays });
     pending.push({ index: i, mesh, points, lengths, total });
+    rides[i] = own.map(({ tile, from, to, entered, left }) => {
+      const local = (side: number | null) =>
+        side === null ? null : localSide(side, data.scene.tiles[tile].rotation);
+      return {
+        tile,
+        from: lengths[from],
+        to: lengths[to],
+        entered: local(entered),
+        left: local(left)
+      };
+    });
   });
   const timings = timing(rolling, MARBLE_GAP);
   for (const { index, ...track } of pending) {
     track.mesh.visible = timings[index].delay === 0;
     tracks.push({ ...track, timing: timings[index] });
   }
+
+  // When the moving part of each piece has something to do.
+  const moves = new Map<number, Move[]>();
+  const addMove = (tile: number, move: Move) =>
+    moves.set(
+      tile,
+      [...(moves.get(tile) ?? []), move].sort((a, b) => a.from - b.from)
+    );
+  timings.forEach((t, i) => {
+    if (rolling[i].releasedBy === null)
+      addMove(rolling[i].start, { from: t.delay, to: t.delay, entered: null, left: null });
+    for (const r of rides[i] ?? [])
+      if (r.to <= rolling[i].total)
+        addMove(r.tile, { ...r, from: reached(t, r.from), to: reached(t, r.to) });
+  });
 
   let playing = false;
   let distance = 0;
@@ -1672,6 +1846,7 @@ export function createCourseView(
   let frame = 0;
 
   const place = () => {
+    for (const part of built.moving) part.pose(moves, distance);
     for (const t of tracks) {
       t.mesh.visible = distance >= t.timing.delay;
       const d = progress(t.timing, t.total, distance);
@@ -1697,10 +1872,9 @@ export function createCourseView(
           restartAt = 0;
           distance = 0;
         }
-      } else {
-        distance += MARBLE_SPEED * dt;
-        if (distance >= longest) restartAt = now + 1200;
-      }
+      } else if (distance >= longest) restartAt = now + 1200;
+      // Goes on after the last marble has arrived, so that arms swing back.
+      distance += MARBLE_SPEED * dt;
       place();
       again = true;
     }
@@ -2086,6 +2260,7 @@ export function createCourseView(
         built = buildCourse(data.scene, mats, undefined, models, print);
         buildMs = performance.now() - from;
         world.add(built.group);
+        if (shownStep === null) place();
         stepGroups?.forEach((g, i) => {
           discard(g.model);
           g.model = stepModel((options.steps ?? [])[i]);

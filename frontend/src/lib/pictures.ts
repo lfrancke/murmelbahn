@@ -3,7 +3,7 @@
  * days without asking again, so a new look needs new addresses. Goes up with
  * `PICTURE_VERSION` in the Rust code and with new pictures in `static/`.
  */
-const VERSION = 3;
+const VERSION = 4;
 
 /** Address of the picture of a course on a card. */
 export function cardPicture(code: string): string {

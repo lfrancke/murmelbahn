@@ -10,6 +10,7 @@
 - The site has its own address: [murmelbahn.app](https://murmelbahn.app).
   Old links lead there and take your boxes and favourites along, and the API still answers at the old address
 - New look, with a small picture for every set
+- Every piece has its own 3D model, and levers, hammers, bridges, turntables and other moving parts follow the marbles
 - Every set has its own page with its pieces, article numbers, a link to the manual and what the box adds to yours
 - Compare the pieces of two to four sets
 - Checked the set contents against the official manuals
