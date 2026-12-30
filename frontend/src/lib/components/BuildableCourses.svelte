@@ -306,6 +306,10 @@
     .title {
       grid-column: 2;
     }
+    /* A tap on these lines goes to the link below them. */
+    .cards li > span {
+      pointer-events: none;
+    }
     .cards li > :nth-child(2) {
       grid-row: 2;
     }

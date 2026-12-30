@@ -1135,6 +1135,18 @@ console.log('languages, on the running server');
       await p.$eval('ul.cards a', (e) => document.activeElement === e && e.offsetHeight > 40)
     );
 
+    if (width < 761)
+      check(
+        `next visit @${width}: a tap anywhere on a result opens it`,
+        await p.$eval('ul.cards li', (e) => {
+          e.scrollIntoView({ block: 'center' });
+          const r = e.getBoundingClientRect();
+          const at = (x, y) =>
+            document.elementFromPoint(r.left + r.width * x, r.top + r.height * y);
+          return [0.2, 0.5, 0.8].every((x) => at(x, 0.5)?.closest('a') && at(x, 0.8)?.closest('a'));
+        })
+      );
+
     await p.goto(`${origin}/`, { waitUntil: 'load' });
     await settle();
     await p.click('.toc a[href="/build#next"]');
