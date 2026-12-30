@@ -22,6 +22,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+mod runs;
+
 /// Height of a stacker tower, in small stackers.
 const TOWER: i32 = 14;
 
@@ -55,6 +57,9 @@ pub enum Piece {
 #[derive(Clone, Debug, Serialize)]
 pub struct Swap {
     pub from: Piece,
+    /// Other pieces that go together with `from`, with their number.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<(Piece, i32)>,
     /// `None` for a piece that is left out because no marble gets to it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to: Option<Piece>,
@@ -335,14 +340,26 @@ fn finishing(runs: &[(usize, Run)]) -> usize {
     runs.iter().filter(|(_, r)| r.ends_on_purpose()).count()
 }
 
+fn lost(runs: &[(usize, Run)]) -> usize {
+    runs.len() - finishing(runs)
+}
+
+/// A tile a marble is on, with the world sides it comes in and leaves by.
+type Through = (usize, Option<u8>, Option<u8>);
+
 struct Search<'a> {
     scene: &'a Scene,
     cat: &'a Catalogue,
     have: &'a Parts,
     /// The marbles of the original course.
     ways: Vec<Way>,
-    /// Marbles that come to an end under each of [`Catalogue::worse`].
-    margin: Vec<usize>,
+    /// Whether each marble stays in a piece that works once and was used up.
+    spent: Vec<bool>,
+    /// The way of each marble, for those without the piece they stay in.
+    steps: Vec<Vec<Through>>,
+    /// Marbles that do not come to an end under each of
+    /// [`Catalogue::worse`].
+    lost: Vec<usize>,
     /// Pieces some marble gets to.
     passed: HashSet<usize>,
     /// Pieces a thrown marble lands on.
@@ -376,15 +393,37 @@ impl Search<'_> {
                 .all(|(part, n)| short.get(part).is_some_and(|before| n <= before))
     }
 
-    /// Every marble does what it did in the original, and no fewer come to an
-    /// end if the pieces run worse than the app's.
+    /// Every marble does what it did in the original on the pieces that are
+    /// left, and no more are lost if the pieces run worse than the app's.
     fn runs_the_same(&self, draft: &Draft) -> bool {
         let (board, ids) = draft.board(self.cat);
-        ways(&routes(&board, self.cat), &ids) == self.ways
+        let after = ways(&routes(&board, self.cat), &ids);
+        let mut after = after.iter().peekable();
+        for (was, spent) in self.ways.iter().zip(&self.spent) {
+            let mut was = was.clone();
+            let last = was.2.last().map(|(tile, _)| *tile);
+            was.2.retain(|(tile, _)| draft.tiles[*tile].is_some());
+            // A marble that stayed in a used-up piece may go on without it.
+            // The model leaves it out where it does the same as one before.
+            let freed = *spent && last.is_some_and(|tile| draft.tiles[tile].is_none());
+            let same = |now: &&Way| {
+                if freed {
+                    (now.0, now.1) == (was.0, was.1)
+                        && now.2.starts_with(&was.2)
+                        && now.3 == Outcome::Finished
+                } else {
+                    **now == was
+                }
+            };
+            if after.next_if(same).is_none() && !freed {
+                return false;
+            }
+        }
+        after.next().is_none()
             && Catalogue::worse()
                 .iter()
-                .zip(&self.margin)
-                .all(|(cat, before)| finishing(&routes(&board, cat)) >= *before)
+                .zip(&self.lost)
+                .all(|(cat, before)| lost(&routes(&board, cat)) <= *before)
     }
 
     /// The simulated marbles tell whether a stand-in for the piece works.
@@ -534,14 +573,26 @@ pub fn swap_missing(
     deadline: Option<Instant>,
     cancel: Option<&AtomicBool>,
 ) -> Swapped {
-    let cat = Catalogue::shared();
-    let scene = Scene::from_course(course);
     let bill = AppBillOfMaterials::from(course);
-    let known = bill.unknown_tiles() == 0;
+    let scene = Scene::from_course(course);
     let parts = BillOfMaterials::known_parts(&bill);
+    let known = bill.unknown_tiles() == 0;
+    change(scene, parts, known, &have.elements, deadline, cancel)
+}
+
+/// [`swap_missing`] for a scene that needs `parts`. `known` is false when it
+/// has pieces without a known part.
+fn change(
+    scene: Scene,
+    parts: Parts,
+    known: bool,
+    have: &Parts,
+    deadline: Option<Instant>,
+    cancel: Option<&AtomicBool>,
+) -> Swapped {
+    let cat = Catalogue::shared();
     let board = Board::from_scene(&scene);
     let runs = routes(&board, cat);
-    let have = &have.elements;
 
     let unchanged = |scene: Scene, runs, parts, status| Swapped {
         status,
@@ -568,9 +619,17 @@ pub fn swap_missing(
         cat,
         have,
         ways: ways(&runs, &ids),
-        margin: Catalogue::worse()
+        spent: runs.iter().map(|(_, r)| r.spent).collect(),
+        steps: runs
             .iter()
-            .map(|c| finishing(&routes(&board, c)))
+            .map(|(_, r)| {
+                let went = &r.steps[..r.steps.len() - usize::from(r.spent)];
+                went.iter().map(|s| (s.tile, s.entered, s.left)).collect()
+            })
+            .collect(),
+        lost: Catalogue::worse()
+            .iter()
+            .map(|c| lost(&routes(&board, c)))
             .collect(),
         landed_on: runs
             .iter()
@@ -600,6 +659,7 @@ pub fn swap_missing(
         let before = total(&search.short(&draft));
         replace_tiles(&search, &mut draft, &mut swaps);
         replace_rails(&search, &mut draft, &mut swaps);
+        runs::replace_runs(&search, &mut draft, &mut swaps);
         replace_towers(&search, &mut draft, &mut swaps);
         leave_out(&search, &mut draft, &mut swaps);
         let after = total(&search.short(&draft));
@@ -666,6 +726,7 @@ fn record(swaps: &mut Vec<Swap>, i: usize, from: &TileKind, to: Option<Piece>) {
     if to.as_ref() != Some(&from) {
         swaps.push(Swap {
             from,
+            also: Vec::new(),
             counts: [1, i32::from(to.is_some())],
             to,
             tile: Some(i),
@@ -734,8 +795,8 @@ fn replace_tiles(search: &Search, draft: &mut Draft, swaps: &mut Vec<Swap>) {
     }
 }
 
-/// Rail kinds that join the two exits `rail` joins, its own among them. The drops are those the
-/// app builds the rail with.
+/// Rail kinds that join the two exits `rail` joins, its own among them. The
+/// drops are those the app builds the rail with.
 fn rails_like(rail: &SceneRail) -> Vec<(RailKind, Option<StraightRailLength>)> {
     let (Some(a), Some(b)) = (rail.ends[0].point, rail.ends[1].point) else {
         return Vec::new();
@@ -794,6 +855,7 @@ fn replace_rails(search: &Search, draft: &mut Draft, swaps: &mut Vec<Swap>) {
                 *draft = next;
                 swaps.push(Swap {
                     from: Piece::Part(part),
+                    also: Vec::new(),
                     to: Some(Piece::Part(to)),
                     counts: [1, 1],
                     tile: None,
@@ -815,6 +877,7 @@ fn replace_towers(search: &Search, draft: &mut Draft, swaps: &mut Vec<Swap>) {
     let mut swap = |from: Element, to: Element, counts, tile| {
         swaps.push(Swap {
             from: Piece::Part(from),
+            also: Vec::new(),
             to: Some(Piece::Part(to)),
             counts,
             tile: Some(tile),
@@ -960,6 +1023,7 @@ fn leave_out(search: &Search, draft: &mut Draft, swaps: &mut Vec<Swap>) {
             draft.add(Element::BaseLayer, -1);
             swaps.push(Swap {
                 from: Piece::Part(Element::BaseLayer),
+                also: Vec::new(),
                 to: None,
                 counts: [1, 0],
                 tile: None,
@@ -1075,5 +1139,129 @@ mod tests {
         let have = HashMap::from([(Element::Stacker, 1), (Element::StackerSmall, 4)]);
         let left = missing(&need, &have);
         assert_eq!(left, HashMap::from([(Element::Stacker, 1)]));
+    }
+
+    /// A scene of `tiles`, each on level 0 with its stackers.
+    fn scene(tiles: &[(TileKind, [i32; 2], i32, i32)]) -> Scene {
+        let mut scene = Scene::from_course(&courses()[0].course);
+        scene.layers.clear();
+        let tiles = tiles
+            .iter()
+            .map(|(kind, cell, level, rotation)| PlacedTile {
+                kind: kind.clone(),
+                cell: *cell,
+                level: *level,
+                stackers: *level,
+                rotation: *rotation,
+                retainer: None,
+                holder: 0,
+            })
+            .collect();
+        scene.replace_pieces(tiles, Vec::new());
+        scene
+    }
+
+    /// The scene changed for someone with rails who has none of `without`.
+    fn changed(scene: Scene, without: Element) -> Swapped {
+        let mut need = Parts::new();
+        for tile in &scene.tiles {
+            for part in Element::elements_for_tilekind(&tile.kind) {
+                *need.entry(part).or_default() += 1;
+            }
+            *need.entry(Element::Stacker).or_default() += tile.stackers / 2;
+            *need.entry(Element::StackerSmall).or_default() += tile.stackers % 2;
+        }
+        let mut have = need.clone();
+        have.extend([
+            (Element::StraightSmall, 1),
+            (Element::StraightMedium, 1),
+            (Element::StraightLarge, 1),
+        ]);
+        have.insert(without, 0);
+        change(scene, need, true, &have, None, None)
+    }
+
+    fn transfers(first_level: i32) -> Scene {
+        scene(&[
+            (TileKind::DomeStarter, [0, 0], first_level, 4),
+            (TileKind::Transfer, [1, 0], 4, 1),
+            (TileKind::Transfer, [2, 0], 2, 1),
+            (TileKind::Transfer, [3, 0], 0, 1),
+            (TileKind::GoalBasin, [4, 0], 8, 1),
+        ])
+    }
+
+    #[test]
+    fn one_rail_takes_the_place_of_three_transfers() {
+        let result = changed(transfers(14), Element::Transfer);
+        assert_eq!(result.status, Status::Ready);
+        let [swap] = result.swaps.as_slice() else {
+            panic!("{:?}", result.swaps);
+        };
+        assert_eq!(swap.from, Piece::Tile(TileKind::Transfer));
+        assert_eq!(swap.to, Some(Piece::Part(Element::StraightLarge)));
+        assert_eq!((swap.counts, swap.rail), ([3, 1], Some(0)));
+        assert_eq!(result.scene.tiles.len(), 2);
+        assert_eq!(result.parts.get(&Element::Stacker), Some(&11));
+    }
+
+    #[test]
+    fn a_rail_does_not_go_through_what_stands_in_its_way() {
+        let mut blocked = transfers(14);
+        let mut tiles = blocked.tiles.clone();
+        tiles.push(PlacedTile {
+            kind: TileKind::Curve,
+            level: 15,
+            stackers: 0,
+            ..tiles[2].clone()
+        });
+        blocked.replace_pieces(tiles, Vec::new());
+        assert_eq!(changed(blocked, Element::Transfer).status, Status::Nothing);
+    }
+
+    #[test]
+    fn a_tile_that_marbles_cross_stays() {
+        let one_way = [
+            (TileKind::DomeStarter, [-1, 0], 0, 4),
+            (TileKind::Cross, [0, 0], 0, 1),
+            (TileKind::GoalBasin, [1, 0], 0, 1),
+        ];
+        let result = changed(scene(&one_way), Element::Cross);
+        assert_eq!(result.status, Status::Ready);
+        assert_eq!(
+            result.swaps[0].to,
+            Some(Piece::Part(Element::StraightSmall))
+        );
+
+        let crossing = [
+            (TileKind::DomeStarter, [0, -2], 0, 3),
+            (TileKind::StraightTunnel, [0, -1], 0, 0),
+            (TileKind::GoalBasin, [0, 1], 0, 0),
+        ];
+        let both: Vec<_> = one_way.into_iter().chain(crossing).collect();
+        let result = changed(scene(&both), Element::Cross);
+        assert_eq!(finishing(&result.runs), 2);
+        assert_eq!(result.status, Status::Nothing);
+    }
+
+    /// Two curves after its transfers a marble hops onto a trampoline. Off a
+    /// rail it would come too fast and fly past. Skipped without the corpus.
+    #[test]
+    fn a_rail_that_makes_a_marble_too_fast_is_refused() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/test-data/EF3O4NS73G.course"
+        );
+        if !std::path::Path::new(path).exists() {
+            eprintln!("{path} not present, skipping");
+            return;
+        }
+        let course = SavedCourse::from_path(path).expect("corpus course").course;
+        let mut have = parts_of(&course);
+        *have.entry(Element::StraightLarge).or_default() += 1;
+        have.insert(Element::Transfer, 0);
+        let have = BillOfMaterials { elements: have };
+        let result = swap_missing(&course, &have, None, None);
+        assert_eq!(result.status, Status::Nothing);
     }
 }
