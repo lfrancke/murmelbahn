@@ -5,6 +5,7 @@ import {
   NO_FILTER,
   ownedOf,
   readFilter,
+  shade,
   shortSetName,
   shownRows,
   shownSets,
@@ -49,10 +50,21 @@ describe('the table of all sets', () => {
   });
 
   it('keeps the filters in the address and drops what it does not know', () => {
-    const filter = { family: 'extensions', line: 'pro', mine: true, every: true, piece: 'scoop' };
+    const filter = {
+      family: 'extensions',
+      line: 'pro',
+      mine: true,
+      every: true,
+      piece: 'scoop',
+      compact: true
+    };
     expect(readFilter(new URLSearchParams(filterQuery(filter)))).toEqual(filter);
     expect(filterQuery(NO_FILTER)).toBe('');
     expect(readFilter(new URLSearchParams('family=x&line=<b>&mine=2'))).toEqual(NO_FILTER);
+  });
+
+  it('shades numbers in five steps', () => {
+    expect([1, 2, 3, 4, 7, 8, 15, 16, 100].map(shade)).toEqual([1, 2, 2, 3, 3, 4, 4, 5, 5]);
   });
 
   it('finds a piece by its English and its German name', () => {

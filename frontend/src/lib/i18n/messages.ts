@@ -284,6 +284,7 @@ const en = {
     showAll: 'Show all steps as a list',
     hideAll: 'Hide the list of steps',
     newTab: '(opens in a new tab)',
+    fullScreen: 'Full screen',
     onPillars: 'on its pillars',
     withBalconies: (n: number) => `with ${n} ${plural(n, 'balcony', 'balconies')}`,
     between: (a: string, b: string) => `from ${a} to ${b}`
@@ -426,6 +427,12 @@ const en = {
     tableInSets: (n: number) => `in ${n} ${plural(n, 'set', 'sets')}`,
     tableAbout: (name: string) => `About ${name}`,
     tableCsv: 'Save as CSV',
+    tableView: 'View',
+    tablePictures: 'With pictures',
+    tableCompact: 'Compact',
+    tableAsList: 'List',
+    tableAsTable: 'Table',
+    tableFilters: (n: number) => (n ? `Filters (${n})` : 'Filters'),
     categories: {
       'Starter sets': 'Starter sets',
       Extensions: 'Extensions',
@@ -1028,6 +1035,7 @@ const de: Messages = {
     showAll: 'Alle Schritte als Liste zeigen',
     hideAll: 'Liste der Schritte ausblenden',
     newTab: '(öffnet einen neuen Tab)',
+    fullScreen: 'Vollbild',
     onPillars: 'auf ihre Säulen',
     withBalconies: (n) => `mit ${n} ${plural(n, 'Balkon', 'Balkonen')}`,
     between: (a, b) => `von ${a} nach ${b}`
@@ -1173,6 +1181,12 @@ const de: Messages = {
     tableInSets: (n) => `in ${n} ${plural(n, 'Set', 'Sets')}`,
     tableAbout: (name) => `Mehr zu ${name}`,
     tableCsv: 'Als CSV speichern',
+    tableView: 'Ansicht',
+    tablePictures: 'Mit Bildern',
+    tableCompact: 'Kompakt',
+    tableAsList: 'Liste',
+    tableAsTable: 'Tabelle',
+    tableFilters: (n) => (n ? `Filter (${n})` : 'Filter'),
     categories: {
       'Starter sets': 'Starter-Sets',
       Extensions: 'Erweiterungen',

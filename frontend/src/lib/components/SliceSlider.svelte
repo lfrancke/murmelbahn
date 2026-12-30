@@ -5,6 +5,9 @@
   import type { CourseView } from '$lib/scene/render';
   import { MARBLE_COLOURS, css } from '$lib/scene/palette';
 
+  /** Flat pieces per level. The style below divides by it too. */
+  const FLAT = 3;
+
   let {
     view,
     level,
@@ -45,11 +48,12 @@
     <p class="note" aria-hidden="true">{text}</p>
   {/if}
   <div class="rail">
-    <!-- A tower with one height piece per level, the top one is the handle. -->
-    <div class="tower" aria-hidden="true">
-      {#each { length: view.levels }, i (i)}
-        <span class:off={i >= level} class:handle={i === level - 1} style:--at={i}></span>
-      {/each}
+    <!-- A stack of flat height pieces, as high as the levels shown. -->
+    <div class="pile off" aria-hidden="true">
+      {#each { length: view.levels * FLAT }, i (i)}<span style:--at={i}></span>{/each}
+    </div>
+    <div class="pile" aria-hidden="true">
+      {#each { length: level * FLAT }, i (i)}<span style:--at={i}></span>{/each}
     </div>
     <input
       type="range"
@@ -89,59 +93,44 @@
     /* The pieces are backgrounds, which forced colours would take away. */
     forced-color-adjust: none;
   }
-  .tower {
-    --step: calc((100% - 44px) / var(--steps));
+  .pile {
+    --piece: calc((100% - 44px) / var(--steps) / 3);
     position: absolute;
     inset: 0;
   }
-  /* A hexagonal piece from above: three sides, and the top face over them. */
-  .tower span {
-    --top: #fbf7ec;
-    --left: #cfd8d6;
-    --front: #e6ebe7;
-    --right: #aebcba;
+  /* The levels taken off. */
+  .off {
+    opacity: 0.22;
+  }
+  /* A flat hexagonal piece from above: three sides, and the top face over them. */
+  .pile span {
     position: absolute;
-    left: 3px;
-    bottom: calc(var(--step) * var(--at) + 1px);
-    width: 38px;
-    height: calc(var(--step) + 12px);
-    background: linear-gradient(
-      to right,
-      var(--left) 0 9.5px,
-      var(--front) 9.5px 28.5px,
-      var(--right) 28.5px
-    );
+    left: 4px;
+    bottom: calc(var(--piece) * var(--at) + 1px);
+    width: 36px;
+    height: calc(var(--piece) + 12px);
+    background: linear-gradient(to right, #a9b7ba 0 9px, #bdc9cc 9px 27px, #8d9da1 27px);
     clip-path: polygon(
       0 6px,
-      9.5px 0,
-      28.5px 0,
+      9px 0,
+      27px 0,
       100% 6px,
       100% calc(100% - 7px),
-      28.5px calc(100% - 1px),
-      9.5px calc(100% - 1px),
+      27px calc(100% - 1px),
+      9px calc(100% - 1px),
       0 calc(100% - 7px)
     );
-    transition:
-      opacity 0.16s,
-      translate 0.16s;
   }
-  .tower span::before {
+  .pile span::before {
     content: '';
     position: absolute;
     inset: 0 0 auto;
     height: 12px;
-    background: radial-gradient(ellipse 8px 3px at center, var(--right) 98%, transparent) var(--top);
+    background: #6f8085;
     clip-path: polygon(0 50%, 25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%);
   }
-  .tower .handle {
-    --top: #ffa27c;
-    --left: #d64d1c;
-    --front: #f0602b;
-    --right: #b03c12;
-  }
-  .tower .off {
-    opacity: 0.18;
-    translate: 0 -4px;
+  .pile span:last-child::before {
+    background: #f4f7f7;
   }
   input {
     appearance: none;
@@ -165,7 +154,7 @@
   input::-moz-range-track {
     background: none;
   }
-  /* The handle of the tower lies below the thumb. */
+  /* The top of the stack lies below the thumb. */
   input::-webkit-slider-thumb {
     appearance: none;
     width: 44px;
@@ -227,11 +216,6 @@
     width: 0.9rem;
     height: 0.9rem;
     border-radius: 50%;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .tower span {
-      transition: none;
-    }
   }
   @media print {
     .slice,

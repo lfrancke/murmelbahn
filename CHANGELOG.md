@@ -1,5 +1,11 @@
 # Murmelbahn Changelog
 
+## 2026-12-31
+
+- The table of all sets and pieces has a compact view: numbers only, shaded by how many there are, with at least
+  30 sets and 30 pieces on a computer screen at once. A click marks a row or a column. Phones can switch
+  from the list to this table
+
 ## 2026-12-30
 
 - One page for "What can I build?": count your boxes and see below what you can build, what is nearly possible,
@@ -13,6 +19,7 @@
   go the same way, with your version in 3D and in the building steps
 - With your boxes counted, every course in the list says how many pieces you are short
 - On the plan, the height pieces and rail lengths lie above the marble routes, so they can be read
+- The building steps open in full screen at the step you are on, and on phones the picture there is larger
 - In the building steps, every part has a small picture and leads to its page
 - The course cards on the Build page have the right height in Firefox on phones
 - One search on every page for codes, courses, pieces and sets, by their English or German name

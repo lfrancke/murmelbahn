@@ -6,6 +6,8 @@ import type { Marble, Scene, SceneResponse } from './scene/types';
 /** One piece replaced by another, or left out. */
 export interface Swap {
   from: string;
+  /** Other pieces that go together with `from`, with their number. */
+  also?: [string, number][];
   /** Missing for a piece that is left out. */
   to?: string;
   /** Pieces of `from` and `to`: seven large stackers stand in for a tower. */
@@ -56,9 +58,11 @@ export async function requestFit(
 
 /** The same replacement in several places, as one line. */
 export interface SwapLine {
-  from: string;
+  /** What is taken out, with the number of each. */
+  from: [string, number][];
   to?: string;
-  counts: [number, number];
+  /** How many of `to`. */
+  count: number;
   /** Building steps of the changed course, from 1. */
   steps: number[];
 }
@@ -67,10 +71,17 @@ export interface SwapLine {
 export function swapLines(fit: Fit, lang: Lang): SwapLine[] {
   const steps = buildSteps(fit.scene, lang);
   const lines = new Map<string, SwapLine>();
-  for (const { from, to, counts, tile, rail } of fit.swaps) {
-    const key = `${from}>${to ?? ''}`;
-    const line = lines.get(key) ?? { from, to, counts: [0, 0], steps: [] };
-    line.counts = [line.counts[0] + counts[0], line.counts[1] + counts[1]];
+  for (const { from, also = [], to, counts, tile, rail } of fit.swaps) {
+    const out: [string, number][] = [[from, counts[0]], ...also];
+    const key = `${out.map(([piece]) => piece).join('+')}>${to ?? ''}`;
+    const line = lines.get(key) ?? {
+      from: out.map(([piece]) => [piece, 0]),
+      to,
+      count: 0,
+      steps: []
+    };
+    line.from = line.from.map(([piece, n], i) => [piece, n + out[i][1]]);
+    line.count += counts[1];
     const step = steps.findIndex(
       (s) =>
         (tile !== undefined && s.tiles.includes(tile)) ||
@@ -81,7 +92,7 @@ export function swapLines(fit: Fit, lang: Lang): SwapLine[] {
   }
   return [...lines.values()]
     .map((l) => ({ ...l, steps: l.steps.sort((a, b) => a - b) }))
-    .sort((a, b) => b.counts[0] - a.counts[0]);
+    .sort((a, b) => b.from[0][1] - a.from[0][1]);
 }
 
 /** The changed course in the form the 3D view and the steps take. */

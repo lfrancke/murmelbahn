@@ -91,6 +91,18 @@
     <div class="picture">
       <div class="stage" bind:this={host} role="img" aria-label={m.steps.stageAria(step + 1)}></div>
       {#if view?.levels}<SliceSlider {view} {level} />{/if}
+      {#if buildMode.openAt}
+        <button
+          type="button"
+          class="full"
+          onclick={() => buildMode.openAt?.(current.tiles, current.rails)}
+        >
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14">
+            <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+          </svg>
+          {m.steps.fullScreen}
+        </button>
+      {/if}
     </div>
     {#if view}
       <p class="hint" aria-hidden="true">
@@ -230,7 +242,29 @@
     width: 100%;
     height: 100%;
   }
+  .full {
+    position: absolute;
+    top: 0.6rem;
+    right: 0.6rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 44px;
+    padding: 0 0.85rem;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--color-accent);
+    color: var(--color-ink);
+    font: 700 0.95rem var(--font-sans);
+    cursor: pointer;
+  }
+  .full svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+  }
   .hint {
+    max-width: calc(100% - 10.5rem);
     position: absolute;
     top: 0.75rem;
     left: 0.75rem;

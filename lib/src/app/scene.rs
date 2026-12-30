@@ -408,7 +408,7 @@ pub(crate) fn ropes(tiles: &[PlacedTile], catalogue: &Catalogue) -> Vec<SceneRop
 }
 
 /// World position of the exit on world `side` of `cell`, at height `y`.
-fn exit_point(cell: [i32; 2], side: i32, y: f32) -> [f32; 3] {
+pub(crate) fn exit_point(cell: [i32; 2], side: i32, y: f32) -> [f32; 3] {
     let centre = |q: i32, r: i32| {
         let (q, r) = (q as f32, r as f32);
         (
