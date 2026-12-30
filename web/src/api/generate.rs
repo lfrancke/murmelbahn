@@ -50,8 +50,11 @@ const BIG_BUDGET: Duration = Duration::from_secs(6);
 /// Tokens one client gets per minute, refilled continuously. A request costs
 /// [`Size::tokens`].
 const REQUESTS_PER_MINUTE: f64 = 6.0;
-/// Results kept in memory; identical requests are answered from here.
-const CACHE_ENTRIES: usize = 300;
+/// Bytes of results kept in memory; identical requests are answered from here.
+/// A big course is over 100 KB, and the server shares 256 MB with the frontend.
+const CACHE_BYTES: usize = 8 * 1024 * 1024;
+/// Counted per result on top of key and body, for the map and the allocator.
+const CACHE_ENTRY_OVERHEAD: usize = 256;
 const MAX_SETS: usize = 100;
 const MAX_SET_COUNT: i32 = 20;
 const MAX_REQUIRED: usize = 12;
@@ -255,7 +258,12 @@ impl IntoResponse for ApiError {
 #[derive(Default)]
 struct Cache {
     entries: HashMap<String, (Arc<Vec<u8>>, u64)>,
+    bytes: usize,
     tick: u64,
+}
+
+fn cache_cost(key: &str, body: &[u8]) -> usize {
+    key.len() + body.len() + CACHE_ENTRY_OVERHEAD
 }
 
 impl Cache {
@@ -270,17 +278,28 @@ impl Cache {
 
     fn put(&mut self, key: String, body: Arc<Vec<u8>>) {
         self.tick += 1;
-        if self.entries.len() >= CACHE_ENTRIES
-            && !self.entries.contains_key(&key)
+        let cost = cache_cost(&key, &body);
+        if cost > CACHE_BYTES {
+            return;
+        }
+        self.remove(&key);
+        while self.bytes + cost > CACHE_BYTES
             && let Some(oldest) = self
                 .entries
                 .iter()
                 .min_by_key(|(_, (_, used))| *used)
                 .map(|(k, _)| k.clone())
         {
-            self.entries.remove(&oldest);
+            self.remove(&oldest);
         }
+        self.bytes += cost;
         self.entries.insert(key, (body, self.tick));
+    }
+
+    fn remove(&mut self, key: &str) {
+        if let Some((body, _)) = self.entries.remove(key) {
+            self.bytes -= cache_cost(key, &body);
+        }
     }
 }
 
@@ -732,15 +751,26 @@ mod tests {
 
     #[test]
     fn the_cache_drops_the_least_recently_used_entry() {
+        let body = Arc::new(vec![0; CACHE_BYTES / 4]);
         let mut cache = Cache::default();
-        for i in 0..CACHE_ENTRIES {
-            cache.put(format!("k{i}"), Arc::new(vec![]));
+        for key in ["a", "b", "c"] {
+            cache.put(key.to_string(), body.clone());
         }
-        assert!(cache.get("k0").is_some());
-        cache.put("new".to_string(), Arc::new(vec![]));
-        assert!(cache.get("k0").is_some());
-        assert!(cache.get("k1").is_none());
-        assert_eq!(cache.entries.len(), CACHE_ENTRIES);
+        assert!(cache.get("a").is_some());
+        cache.put("new".to_string(), body.clone());
+        assert!(cache.get("a").is_some());
+        assert!(cache.get("b").is_none());
+        assert!(cache.bytes <= CACHE_BYTES);
+
+        cache.put("new".to_string(), Arc::new(vec![0; 10]));
+        cache.put("huge".to_string(), Arc::new(vec![0; CACHE_BYTES]));
+        assert!(cache.get("huge").is_none());
+        let kept: usize = cache
+            .entries
+            .iter()
+            .map(|(k, (b, _))| cache_cost(k, b))
+            .sum();
+        assert_eq!(cache.bytes, kept);
     }
 
     fn sets() -> SetRepo {
