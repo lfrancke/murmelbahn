@@ -508,6 +508,17 @@ const en = {
     description:
       'Generate a new GraviTrax course from the boxes you own, checked in our simulation, with building instructions.'
   },
+  favourites: {
+    one: 'Favourite',
+    many: 'Favourites',
+    mark: (title: string) => `Favourite: ${title}`,
+    kept: 'Kept in this browser. See them under Courses, Favourites.',
+    blocked: 'This browser does not let us store it, so it is gone when you leave.',
+    stay: 'Your favourites stay in this browser. There is no account.',
+    none: 'No favourites yet. The heart next to a course adds it here.',
+    noMatch: 'None of your favourites matches these filters.',
+    unlisted: 'Not in the list yet:'
+  },
   courses: {
     title: 'All saved courses',
     lead: (n: number) =>
@@ -1073,6 +1084,17 @@ const de: Messages = {
     pageTitle: 'Bahn erzeugen',
     description:
       'Erzeuge eine neue GraviTrax-Bahn aus deinen Kästen, in unserer Simulation geprüft, mit Bauanleitung.'
+  },
+  favourites: {
+    one: 'Favorit',
+    many: 'Favoriten',
+    mark: (title) => `Favorit: ${title}`,
+    kept: 'In diesem Browser gemerkt. Du findest sie unter Bahnen, Favoriten.',
+    blocked: 'Dieser Browser lässt uns nichts speichern. Beim Verlassen der Seite ist es weg.',
+    stay: 'Deine Favoriten bleiben in diesem Browser, ganz ohne Konto.',
+    none: 'Noch keine Favoriten. Mit dem Herz an einer Bahn kommt sie hierher.',
+    noMatch: 'Keiner deiner Favoriten passt zu diesen Filtern.',
+    unlisted: 'Noch nicht in der Liste:'
   },
   courses: {
     title: 'Alle gespeicherten Bahnen',

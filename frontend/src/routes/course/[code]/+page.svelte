@@ -7,6 +7,7 @@
   import CoursePlan from '$lib/components/CoursePlan.svelte';
   import BuildMode from '$lib/components/BuildMode.svelte';
   import BuildSteps from '$lib/components/BuildSteps.svelte';
+  import FavouriteButton from '$lib/components/FavouriteButton.svelte';
   import CanIBuild from '$lib/components/CanIBuild.svelte';
   import { t } from '$lib/i18n/messages';
   import { localPieceName } from '$lib/scene/names';
@@ -34,7 +35,10 @@
 
 <article>
   <header class="course-head">
-    <h1>{data.title}</h1>
+    <div class="name">
+      <h1>{data.title}</h1>
+      <FavouriteButton code={data.code} title={data.title} wide />
+    </div>
     <dl class="spec">
       <div>
         <dt>{m.course.code}</dt>
@@ -138,7 +142,15 @@
   .course-head > :global(*) {
     min-width: 0;
   }
+  .name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 1rem;
+  }
   h1 {
+    flex: 1 1 0;
+    min-width: 0;
     margin: 0;
     font-size: clamp(2.4rem, 5.5vw, 4.4rem);
     line-height: 0.98;
