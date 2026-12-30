@@ -43,7 +43,7 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
     })).filter((g) => g.pieces.length > 0),
     total: index?.courses.length ?? 0,
     seo: {
-      title: m.nav.pieces,
+      title: m.pieces.pageTitle,
       description: m.pieces.description
     }
   };

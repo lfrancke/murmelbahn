@@ -29,6 +29,7 @@ export const load: PageServerLoad = async ({ fetch, params, locals }) => {
   const courses = coursesWithPart(index?.courses ?? [], part);
   const picture = info.variants[0]?.kind;
   return {
+    slug,
     name,
     part,
     text,
@@ -51,7 +52,7 @@ export const load: PageServerLoad = async ({ fetch, params, locals }) => {
       times: c.parts[part]
     })),
     seo: {
-      title: name,
+      title: m.pieces.piecePageTitle(name, text !== null),
       description: text ? `${name}: ${text}`.slice(0, 300) : m.pieces.pieceDescription(name),
       ...(picture ? { image: piecePicture(picture), imageSize: [480, 360] } : {})
     }

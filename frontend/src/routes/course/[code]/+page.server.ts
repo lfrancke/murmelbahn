@@ -48,7 +48,7 @@ export const load: PageServerLoad = async ({ params, fetch, locals }) => {
     sections,
     scene,
     seo: {
-      title,
+      title: m.pageTitle(title, code),
       description: m.description(title, code),
       image: linkPicture(code, locals.lang)
     }

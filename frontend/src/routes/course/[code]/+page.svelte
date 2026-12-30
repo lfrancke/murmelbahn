@@ -1,7 +1,7 @@
 <script lang="ts">
   import { piecePath } from '$lib/pieces';
   import { localPath } from '$lib/i18n/links';
-  import { jsonLdScript } from '$lib/jsonld';
+  import { breadcrumbs, jsonLdScript } from '$lib/jsonld';
   import { page } from '$app/state';
   import CourseView from '$lib/components/CourseView.svelte';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
@@ -20,14 +20,21 @@
       0
     )
   );
-  const jsonLd = $derived({
-    '@context': 'https://schema.org',
-    '@type': 'CreativeWork',
-    name: data.title,
-    identifier: data.code,
-    url: `${page.data.origin}${localPath(`/course/${data.code}`, page.data.lang)}`,
-    inLanguage: page.data.lang
-  });
+  const jsonLd = $derived([
+    {
+      '@context': 'https://schema.org',
+      '@type': 'CreativeWork',
+      name: data.title,
+      identifier: data.code,
+      url: `${page.data.origin}${localPath(`/course/${data.code}`, page.data.lang)}`,
+      image: `${page.data.origin}${data.seo.image}`,
+      inLanguage: page.data.lang
+    },
+    breadcrumbs(page.data.origin, page.data.lang, [
+      [t(page.data.lang).nav.courses, '/courses'],
+      [data.title, `/course/${data.code}`]
+    ])
+  ]);
 </script>
 
 <!-- eslint-disable-next-line svelte/no-at-html-tags -- jsonLdScript sanitizes its input -->
@@ -253,9 +260,6 @@
     }
     .model :global(.course-view) {
       border-radius: 18px;
-    }
-    .model :global(.marbles) {
-      padding-inline: 0;
     }
   }
   @media (max-width: 760px) {

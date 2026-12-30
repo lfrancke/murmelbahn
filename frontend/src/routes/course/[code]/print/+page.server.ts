@@ -35,6 +35,6 @@ export const load: PageServerLoad = async ({ params, fetch, locals }) => {
     created: ts > 0 ? new Date(ts).toISOString().slice(0, 10) : null,
     sections: bomSections(bom, locals.lang),
     scene,
-    seo: { title: m.print.title(title), description: m.print.description(title, code) }
+    seo: { title: m.print.pageTitle(title, code), description: m.print.description(title, code) }
   };
 };

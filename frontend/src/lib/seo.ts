@@ -1,5 +1,4 @@
 export const SITE_NAME = 'Murmelbahn';
-export const DEFAULT_TITLE = 'Murmelbahn, a GraviTrax course index';
 export const DEFAULT_DESCRIPTION =
   'Look up any GraviTrax course by its code to see the full bill of materials, or enter the sets you own to find every track you can build.';
 export const PUBLISHER = {
@@ -7,7 +6,16 @@ export const PUBLISHER = {
   url: 'https://github.com/lfrancke'
 };
 
-export function buildPageTitle(pageTitle: string | undefined): string {
-  if (!pageTitle || pageTitle === SITE_NAME) return SITE_NAME;
-  return `${pageTitle} · ${SITE_NAME}`;
+/** Longest title search results show in full, more or less. */
+const TITLE_LENGTH = 60;
+
+/** The first of these titles that is short enough, or the last one. */
+export function fitting(...titles: string[]): string {
+  return titles.find((t) => t.length <= TITLE_LENGTH) ?? titles[titles.length - 1];
+}
+
+/** A page title with the name of the site, where there is room for it. */
+export function buildPageTitle(pageTitle: string): string {
+  if (pageTitle.includes(SITE_NAME)) return pageTitle;
+  return fitting(`${pageTitle} · ${SITE_NAME}`, pageTitle);
 }

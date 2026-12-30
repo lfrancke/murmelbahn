@@ -22,7 +22,7 @@ export const load: PageServerLoad = async ({ fetch, url, locals }) => {
     pieces: pieceChoices(index, locals.lang),
     largest: index.courses.reduce((most, c) => Math.max(most, c.pieces), 0),
     seo: {
-      title: m.nav.courses,
+      title: m.courses.pageTitle,
       description: m.courses.description
     }
   };

@@ -1,9 +1,16 @@
+import { fitting } from '$lib/seo';
 import type { Lang } from './lang';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 const en = {
   notFound: 'We do not know this set.',
+  pageTitle: (name: string) =>
+    fitting(
+      `GraviTrax ${name}: all pieces and what you can build with it`,
+      `GraviTrax ${name}: all pieces and what you can build`,
+      `GraviTrax ${name}: pieces and courses`
+    ),
   description: (name: string, pieces: number) =>
     `${name}: all ${pieces} pieces with pictures, and which saved GraviTrax courses you can build with it.`,
   facts: 'About the set',
@@ -63,6 +70,12 @@ type Texts = typeof en;
 
 const de: Texts = {
   notFound: 'Dieses Set kennen wir nicht.',
+  pageTitle: (name) =>
+    fitting(
+      `GraviTrax ${name}: alle Teile und was du damit bauen kannst`,
+      `GraviTrax ${name}: alle Teile und passende Bahnen`,
+      `GraviTrax ${name}: Teile und Bahnen`
+    ),
   description: (name, pieces) =>
     `${name}: alle ${pieces} Teile mit Bild und welche gespeicherten GraviTrax-Bahnen du damit bauen kannst.`,
   facts: 'Über das Set',

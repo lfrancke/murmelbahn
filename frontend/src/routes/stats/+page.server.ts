@@ -35,7 +35,7 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
       .slice(0, 10)
       .map((c) => ({ code: c.code, title: c.title, pieces: c.pieces })),
     seo: {
-      title: m.nav.stats,
+      title: m.stats.pageTitle,
       description: m.stats.description
     }
   };
