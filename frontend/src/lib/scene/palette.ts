@@ -38,14 +38,14 @@ export const COLOURS: Palette = {
   plate: 0x04505f,
   plateSlot: 0x034754,
   plateRim: 0x0f6a7a,
-  ivory: 0xffffff,
-  groove: 0xa3a1b4,
-  grooveLight: 0xcfcddb,
+  ivory: 0xfffdf6,
+  groove: 0x7fa4ab,
+  grooveLight: 0xb4ccd1,
   dark: 0x33474f,
   lip: 0xffffff,
-  body: 0xffffff,
+  body: 0xfffdf6,
   pale: 0xffffff,
-  post: 0x47555c,
+  post: 0x3f5b63,
   clip: 0x6f8086,
   stacker: 0xc7d5d8,
   column: 0xa9c0c5,
@@ -87,41 +87,14 @@ export const LIGHT_COLOURS: Palette = {
   edgeOpacity: 0.9
 };
 
-/** Bright plastic: white bodies, soft grooves. */
-export const TOY_COLOURS: Palette = {
-  ...COLOURS,
-  body: 0xfffdf6,
-  groove: 0x7fa4ab,
-  pale: 0xffffff,
-  post: 0x3f5b63
-};
-
-/** Clear tones with dark outlines, as in a picture book. */
-export const BOOK_COLOURS: Palette = {
-  ...COLOURS,
-  body: 0xfff6e2,
-  groove: 0x86b9bd,
-  pale: 0xffffff,
-  post: 0x35525b,
-  edge: 0x0a2a31,
-  edgeOpacity: 0.75
-};
-
-/** Accents that go with a petrol table and orange buttons. */
-export const TOY_ACCENTS: Partial<Record<Family, number>> = {
+/** What moves is violet, apart from the start, the finish and the marbles' ways. */
+export const FAMILY_COLOURS: Record<Family, number> = {
   start: 0xec5a24,
   finish: 0xf4b53a,
-  mechanism: 0xf58a2c,
-  switch: 0x2fa896
-};
-
-export const FAMILY_COLOURS: Record<Family, number> = {
-  start: 0xe8572a,
-  finish: 0xf0b33c,
   track: 0x8e979c,
   tunnel: 0x6b7f8c,
-  switch: 0x2f9e8f,
-  mechanism: 0x4a78c9,
+  switch: 0x6246c6,
+  mechanism: 0x8258e0,
   skytrax: 0x5fb3e3,
   holder: 0x9aa4a9,
   stacker: 0xe4ebee

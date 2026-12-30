@@ -1,4 +1,5 @@
-import { armOf, armWay } from './movement';
+import dimensions from './dimensions.json';
+import { ARM_STEPS, armOf, armWay, jumpOf } from './movement';
 import type { Marble, Scene, SceneTile } from './types';
 
 export const CELL_RADIUS = 2.5;
@@ -7,6 +8,8 @@ export const SMALL_STACKER = 0.36;
 export const MARBLE_RADIUS = 0.42;
 /** How far the holes and landing spots of SkyTrax tiles are from the middle. */
 export const HOLE_DISTANCE = 1.15;
+/** How far from the middle a spiral or an elevator winds. */
+const COIL_RADIUS = dimensions.coilRadius;
 /** A stacker tower is fourteen small stackers tall. */
 export const TOWER_STACKERS = 14;
 
@@ -76,8 +79,9 @@ export function grooveHeight(scene: Scene, tile: SceneTile): number {
 export function zipMastTop(scene: Scene, tile: SceneTile): Vec3 {
   const [cx, cz] = cellCentre(tile.cell);
   const [dx, dz] = sideDirection(worldSide(3, tile.rotation));
-  const mast = tile.kind === 'ZiplineStart' ? 4.2 : 3.0;
-  return [cx + dx * 0.9, grooveHeight(scene, tile) + mast, cz + dz * 0.9];
+  const mast = dimensions.zipMasts[tile.kind === 'ZiplineStart' ? 0 : 1];
+  const out = dimensions.zipMastOut;
+  return [cx + dx * out, grooveHeight(scene, tile) + mast, cz + dz * out];
 }
 
 export type Family =
@@ -93,14 +97,14 @@ export type Family =
 
 export function family(kind: string): Family {
   if (/^(Starter|DomeStarter|KstStarter|ZiplineStart|Spinner)$/.test(kind)) return 'start';
-  if (/^(Goal|KstFinish|FinishTrigger)/.test(kind)) return 'finish';
-  if (/^(StackerTower|Stacker|StackerSmall|LightStacker)/.test(kind)) return 'stacker';
-  if (/^(KstHs|DoubleBalcony|LightBase)/.test(kind)) return 'holder';
-  if (kind.startsWith('Kst')) return 'skytrax';
+  if (/^(Goal|KstFinish|Finish)/.test(kind)) return 'finish';
+  if (/^(StackerTower|Stacker$|StackerSmall|LightStacker)/.test(kind)) return 'stacker';
+  if (/^(KstHs|DoubleBalcony|LightBase|StackerAngled)/.test(kind)) return 'holder';
+  if (/^(Kst|Connector)/.test(kind)) return 'skytrax';
   if (kind.includes('Tunnel')) return 'tunnel';
-  if (/^(Switch|TwoWay|Trigger|Bridge|Splitter)/.test(kind)) return 'switch';
+  if (/^(Switch|DropdownSwitch|TwoWay|Trigger|Splitter)/.test(kind)) return 'switch';
   if (
-    /^(Curve|Cross|Threeway|Straight|DoubleSmallCurve|DoubleBigCurve|TripleSmallCurve|SmallCurve|BigCurve|Loop|Junction|Catch|Drop|Flexible|TwoInOne|Ribbon|MultiJunction|Basic|K[A-Z0-9]\w*Slope)/.test(
+    /^(Curve|Cross|Threeway|Straight|DoubleSmallCurve|DoubleBigCurve|TripleSmallCurve|SmallCurve|BigCurve|Junction|Catch|Drop|Flexible|TwoInOne|Ribbon|MultiJunction|Basic|K[A-Z0-9]\w*Slope)/.test(
       kind
     )
   )
@@ -259,17 +263,112 @@ function wayToHole(kind: string, centre: Vec3, entered: number, hole: number): V
   ];
 }
 
+const COILS: Record<string, number> = dimensions.coils;
+
+/** The way inside a piece whose track is more than an arc, without its ends, or null. */
+function insideWay(tile: SceneTile, from: Vec3, to: Vec3, entered: number, left: number) {
+  const { kind } = tile;
+  const [cx, cz] = cellCentre(tile.cell);
+  const local = localSide(entered, tile.rotation);
+  // Winds from side 3 at the bottom, a slide down against the order of the sides.
+  const wind = (sides: number, first: Vec3, last: Vec3, radius: number, side: number): Vec3[] => {
+    const steps = Math.max(6, Math.round(Math.abs(sides) * 4));
+    return Array.from({ length: steps - 1 }, (_, i) => {
+      const t = (i + 1) / steps;
+      const y = first[1] + (last[1] - first[1]) * t;
+      return towards([cx, y, cz], worldSide(side + sides * t, tile.rotation), radius);
+    });
+  };
+  if (COILS[kind]) {
+    const sides = COILS[kind] * (kind === 'Elevator' ? 1 : -1);
+    const up = wind(sides, local === 3 ? from : to, local === 3 ? to : from, COIL_RADIUS, 3);
+    return local === 3 ? up : up.reverse();
+  }
+  const falls = from[1] - to[1] > 1.5;
+  if (kind === 'Helix' && falls) return wind(3, from, to, 0.98, local);
+  if (/^(Turntable|Mixer|Splitter|Releaser)/.test(kind) && falls) {
+    const out = kind === 'Turntable' ? 1.12 : 0.15;
+    return [
+      towards([cx, from[1], cz], entered, out),
+      towards([cx, to[1] + 0.3, cz], entered, out),
+      towards([cx, to[1], cz], left, 0.9)
+    ];
+  }
+  if (kind === 'Loop' && entered !== left) {
+    const { loopRadius: size, marbleRadius } = dimensions;
+    const run = size - marbleRadius;
+    const [dx, dz] = sideDirection(entered);
+    const turn = local === 0 ? 1 : -1;
+    return Array.from({ length: 25 }, (_, i): Vec3 => {
+      const a = (i / 24) * 2 * Math.PI;
+      const aside = 0.6 * (i / 12 - 1) * turn * (local === 0 ? 1 : -1);
+      const along = -run * Math.sin(a);
+      return [
+        cx + dx * along - dz * aside * turn,
+        from[1] + run * (1 - Math.cos(a)),
+        cz + dz * along + dx * aside * turn
+      ];
+    });
+  }
+  return null;
+}
+
+/** Height of a way in or out of a piece on world side `side`, the one nearest to `y`. */
+function openingHeight(scene: Scene, tile: SceneTile, side: number, y: number): number | null {
+  const local = localSide(side, tile.rotation);
+  const heights = (scene.exits[tile.kind] ?? [])
+    .filter((e) => e.side === local)
+    .map((e) => levelHeight(tile.level) + e.height);
+  if (heights.length === 0) return null;
+  return heights.reduce((a, b) => (Math.abs(b - y) < Math.abs(a - y) ? b : a));
+}
+
+/** Whether what a marble gets to after leaving `tile` by `left` starts above height `y`. */
+function leadsOnAt(
+  scene: Scene,
+  tile: SceneTile,
+  left: number,
+  next: Marble['run']['steps'][number] | undefined,
+  y: number
+): boolean {
+  const rail = scene.rails
+    .flatMap((r) => r.ends)
+    .find((e) => e.side === left && e.cell[0] === tile.cell[0] && e.cell[1] === tile.cell[1]);
+  if (rail?.point) return rail.point[1] > y;
+  if (!next || next.entered === null) return false;
+  return (openingHeight(scene, scene.tiles[next.tile], next.entered, y) ?? 0) > y;
+}
+
+/** On which floor a marble that came in at height `y` leaves a piece with several. */
+function leavingHeight(
+  scene: Scene,
+  tile: SceneTile,
+  entered: number | null,
+  left: number,
+  y: number
+): number | null {
+  const across = entered !== null && (left - entered + 6) % 6 === 3;
+  const stays =
+    tile.kind.startsWith('Carousel') || (tile.kind === 'Turntable' && across)
+      ? openingHeight(scene, tile, left, y)
+      : null;
+  return stays ?? exitHeight(scene, tile, left);
+}
+
 /** Points a marble's centre passes through, in world units. */
 export function marblePath(scene: Scene, marble: Marble): Vec3[] {
   return marbleWay(scene, marble).points;
 }
 
-/** The part of a marble's way on which the arm of piece `tile` takes it along. */
-export interface Carried {
+/** The part of a marble's way on which it sets off what moves in piece `tile`. */
+export interface Ride {
   tile: number;
   /** First and last of the points. */
   from: number;
   to: number;
+  /** World sides it comes in and leaves by. */
+  entered: number | null;
+  left: number | null;
 }
 
 /** A place on a marble's way where it waits: the point and the step it is in. */
@@ -282,9 +381,9 @@ export interface WaitingPoint {
 export function marbleWay(
   scene: Scene,
   marble: Marble
-): { points: Vec3[]; waiting: WaitingPoint[]; carried: Carried[] } {
+): { points: Vec3[]; waiting: WaitingPoint[]; rides: Ride[] } {
   const points: Vec3[] = [];
-  const carried: Carried[] = [];
+  const rides: Ride[] = [];
   const waiting: WaitingPoint[] = [];
   const lift = MARBLE_RADIUS;
   // Exit point a marble flew off from, to draw its arc to the next piece,
@@ -307,12 +406,14 @@ export function marbleWay(
     }
     const floor = grooveHeight(scene, tile) + lift;
     const centre: Vec3 = [cx, floor, cz];
-    const at = (side: number) =>
-      exitPoint(tile.cell, side, (exitHeight(scene, tile, side) ?? floor - lift) + lift);
+    const opening = (side: number, height: number | null) =>
+      exitPoint(tile.cell, side, (height ?? floor - lift) + lift);
+    const ride = { tile: step.tile, entered: step.entered, left: step.left };
 
     let from: Vec3;
     if (step.entered !== null) {
-      from = at(step.entered);
+      const before = points.length ? points[points.length - 1][1] - lift : 0;
+      from = opening(step.entered, openingHeight(scene, tile, step.entered, before));
     } else {
       from = above === null ? centre : towards(centre, above, HOLE_DISTANCE);
       const previous = points[points.length - 1];
@@ -334,20 +435,31 @@ export function marbleWay(
       return;
     }
     const arm = armOf(tile.kind);
-    const thrown = step.flight && arm?.end !== null;
     if (
       arm &&
       step.left !== null &&
       step.entered !== null &&
-      localSide(step.entered, tile.rotation) === arm.side &&
-      (thrown || arm.end === null)
+      localSide(step.entered, tile.rotation) === arm.side
     ) {
-      carried.push({ tile: step.tile, from: points.length, to: points.length + 12 });
+      rides.push({ ...ride, from: points.length, to: points.length + ARM_STEPS });
       points.push(...armWay(tile, arm));
-      if (thrown) {
+      if (arm.release === 'down')
+        points.push(opening(step.left, exitHeight(scene, tile, step.left)));
+      else {
         launch = points[points.length - 1];
-        rise = THROW_RISE;
-      } else points.push(at(step.left));
+        rise = arm.release === 'throw' ? THROW_RISE : 0;
+      }
+      return;
+    }
+    const jump = jumpOf(tile.kind);
+    if (
+      jump !== null &&
+      step.left !== null &&
+      (step.flight || leadsOnAt(scene, tile, step.left, marble.run.steps[i + 1], floor + jump / 2))
+    ) {
+      rides.push({ ...ride, from: points.length, to: points.length + 1 });
+      launch = opening(step.left, floor - lift + jump);
+      points.push(centre, [cx, floor + jump, cz], launch);
       return;
     }
     if (step.waits) waiting.push({ point: points.length + 2, step: i });
@@ -355,9 +467,21 @@ export function marbleWay(
       points.push(...bezier(from, [(from[0] + cx) / 2, floor, (from[2] + cz) / 2], centre, 6));
       return;
     }
-    const to = at(step.left);
+    const to = opening(
+      step.left,
+      leavingHeight(scene, tile, step.entered, step.left, from[1] - lift)
+    );
     if (landed !== null && landed === step.left) {
       points.push(to);
+      return;
+    }
+    const first = points.length;
+    const inside =
+      step.entered === null ? null : insideWay(tile, from, to, step.entered, step.left);
+    if (inside) {
+      points.push(...inside, to);
+      rides.push({ ...ride, from: first, to: points.length - 1 });
+      if (step.flight) launch = to;
       return;
     }
     const mid: Vec3 = [cx, (from[1] + to[1]) / 2, cz];
@@ -365,7 +489,10 @@ export function marbleWay(
     points.push(
       ...(through ? arcPoints(from, to, centre, 12).slice(1) : bezier(from, mid, to, 12))
     );
+    // What this marble moves, it moves on the first half of its way out. One
+    // that waits is moved by the marble that comes after it.
+    if (!step.waits) rides.push({ ...ride, from: first + 3, to: first + 7 });
     if (step.flight) launch = to;
   });
-  return { points, waiting, carried };
+  return { points, waiting, rides };
 }

@@ -16,6 +16,7 @@ import {
   isTower,
   layerCells,
   levelHeight,
+  localSide,
   marbleWay,
   trampolineMat,
   sideDirection,
@@ -23,20 +24,11 @@ import {
   zipMastTop
 } from './geometry';
 import type { Scene, SceneExit, SceneResponse, SceneTile } from './types';
-import {
-  BOOK_COLOURS,
-  COLOURS,
-  FAMILY_COLOURS,
-  LIGHT_COLOURS,
-  MARBLE_COLOURS,
-  TOY_ACCENTS,
-  TOY_COLOURS,
-  type Palette
-} from './palette';
+import { COLOURS, FAMILY_COLOURS, LIGHT_COLOURS, MARBLE_COLOURS, type Palette } from './palette';
 import { loadModels, loadedModels, STRAIGHT_RAILS, type Model, type Role } from './models';
 import { pieceLabel } from './names';
 import type { BuildStep } from './steps';
-import { armAngle, armOf, knobHeight, movingModel, type Move } from './movement';
+import { movingParts, poseOf, type Move, type Part } from './movement';
 import { progress, reached, timing, type Rolling, type Timing } from './timing';
 
 const TILE_RADIUS = CELL_RADIUS * 0.94;
@@ -150,28 +142,7 @@ class Materials {
   /** What shiny materials reflect. */
   environment: THREE.Texture | null = null;
 
-  constructor(
-    readonly c: Palette = COLOURS,
-    /** Paints in a few flat tones instead of shading. */
-    readonly flat = false
-  ) {}
-
-  private tones: THREE.DataTexture | null = null;
-
-  private toon(colour: number, opts: Partial<THREE.MeshStandardMaterialParameters>) {
-    if (!this.tones) {
-      this.tones = new THREE.DataTexture(new Uint8Array([120, 190, 255]), 3, 1, THREE.RedFormat);
-      this.tones.needsUpdate = true;
-    }
-    const { transparent = false, opacity = 1, side = THREE.FrontSide } = opts;
-    return new THREE.MeshToonMaterial({
-      color: colour,
-      gradientMap: this.tones,
-      transparent,
-      opacity,
-      side
-    });
-  }
+  constructor(readonly c: Palette = COLOURS) {}
 
   shiny(colour: number, opts: Partial<THREE.MeshStandardMaterialParameters> = {}) {
     return this.standard(colour, { envMap: this.environment, envMapIntensity: 0.18, ...opts });
@@ -181,9 +152,7 @@ class Materials {
     const key = `${colour}:${JSON.stringify({ ...opts, envMap: !!opts.envMap })}`;
     let m = this.cache.get(key);
     if (!m) {
-      m = this.flat
-        ? this.toon(colour, opts)
-        : new THREE.MeshStandardMaterial({ color: colour, roughness: 0.55, ...opts });
+      m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.55, ...opts });
       this.cache.set(key, m);
     }
     return m as THREE.MeshStandardMaterial;
@@ -191,7 +160,6 @@ class Materials {
 
   dispose() {
     this.cache.forEach((m) => m.dispose());
-    this.tones?.dispose();
   }
 }
 
@@ -239,7 +207,7 @@ class Batch {
   }
 
   edges(geo: THREE.BufferGeometry, at: THREE.Matrix4) {
-    this.lines.push(new THREE.EdgesGeometry(geo, 40).applyMatrix4(at));
+    this.lines.push(new THREE.EdgesGeometry(geo, 30).applyMatrix4(at));
   }
 
   flush(group: THREE.Group, edgeMat: THREE.LineBasicMaterial) {
@@ -300,27 +268,22 @@ class Crowd {
     /** The level of detail in use. */
     readonly level: number,
     /** Outlines for print, where shading alone does not separate pieces. */
-    private outlines: Batch | null,
-    /** Puts a dark rim around every piece. */
-    private rim: THREE.Material | null = null
+    private outlines: Batch | null
   ) {}
 
   private moving = new Map<string, Moving>();
 
   /** Adds a part that `Moving.pose` can turn or push later. */
-  move(
-    name: string,
-    tile: number,
-    kind: string,
-    at: THREE.Matrix4,
-    looks: Record<Role, () => THREE.Material>
-  ) {
-    let part = this.moving.get(name);
-    if (!part) {
-      part = new Moving(geometryOf(this.models.get(name)!, this.level), looks, this.rim);
-      this.moving.set(name, part);
+  move(part: Part, tile: number, at: THREE.Matrix4, looks: Record<Role, () => THREE.Material>) {
+    let group = this.moving.get(part.model);
+    if (!group) {
+      group = new Moving(geometryOf(this.models.get(part.model)!, this.level), looks);
+      this.moving.set(part.model, group);
     }
-    part.add(tile, kind, at);
+    group.add(tile, part, at);
+    if (this.outlines)
+      for (const g of geometryOf(this.models.get(part.model)!, 1).values())
+        this.outlines.edges(g, at.clone().multiply(standing(part, [], 0)));
   }
 
   has(name: string): boolean {
@@ -342,16 +305,12 @@ class Crowd {
       group.at.push(at);
     }
     if (this.outlines && outline)
-      for (const [role, g] of geometryOf(model, this.rim ? this.level : model.levels.length - 1))
-        if (!this.rim || role === 'body' || role === 'accent') this.outlines.edges(g, at);
-    if (this.rim && outline) this.rimmed.push({ geometry: hullOf(model), at: [at] });
+      for (const g of geometryOf(model, model.levels.length - 1).values())
+        this.outlines.edges(g, at);
   }
-
-  private rimmed: Placed[] = [];
 
   /** One mesh per material, however many kinds of pieces there are. */
   flush(group: THREE.Group): Moving[] {
-    if (this.rim && this.rimmed.length) group.add(new THREE.Mesh(placed(this.rimmed), this.rim));
     for (const part of this.moving.values()) part.flush(group);
     const byMat = new Map<THREE.Material, { shadow: boolean; list: Placed[] }>();
     for (const { geometry, mat, at, shadow } of this.groups.values()) {
@@ -369,99 +328,64 @@ class Crowd {
   }
 }
 
+/** Where a part stands on its piece at `now`. */
+function standing(part: Part, moves: Move[], now: number): THREE.Matrix4 {
+  const { angle, lift, stretch } = poseOf(part, moves, now);
+  const [x, y, z] = part.pivot;
+  const m = new THREE.Matrix4().makeTranslation(x, y + lift, z);
+  if (part.motion !== 'arm')
+    return m
+      .multiply(new THREE.Matrix4().makeRotationY(angle))
+      .multiply(new THREE.Matrix4().makeScale(1, stretch, 1));
+  return m
+    .multiply(new THREE.Matrix4().makeRotationY((-part.side * Math.PI) / 3))
+    .multiply(new THREE.Matrix4().makeRotationX(angle));
+}
+
 /** The moving parts of one kind, drawn together. */
 class Moving {
-  private spots: { tile: number; kind: string; at: THREE.Matrix4 }[] = [];
+  private spots: { tile: number; part: Part; at: THREE.Matrix4 }[] = [];
   private meshes: THREE.InstancedMesh[] = [];
 
   constructor(
     private shapes: Map<Role, THREE.BufferGeometry>,
-    private looks: Record<Role, () => THREE.Material>,
-    private rim: THREE.Material | null
+    private looks: Record<Role, () => THREE.Material>
   ) {}
 
-  add(tile: number, kind: string, at: THREE.Matrix4) {
-    this.spots.push({ tile, kind, at });
+  add(tile: number, part: Part, at: THREE.Matrix4) {
+    this.spots.push({ tile, part, at });
   }
 
   flush(group: THREE.Group) {
-    const make = (g: THREE.BufferGeometry, mat: THREE.Material, shadow: boolean) => {
-      const mesh = new THREE.InstancedMesh(g.clone(), mat, this.spots.length);
-      mesh.castShadow = mesh.receiveShadow = shadow;
+    for (const [role, g] of this.shapes) {
+      const mesh = new THREE.InstancedMesh(g.clone(), this.looks[role](), this.spots.length);
+      mesh.castShadow = role !== 'clear';
+      mesh.receiveShadow = true;
       // Its parts leave the space they had when it was made.
       mesh.frustumCulled = false;
       this.meshes.push(mesh);
       group.add(mesh);
-    };
-    for (const [role, g] of this.shapes) make(g, this.looks[role](), true);
-    if (this.rim) make(hull([...this.shapes.values()]), this.rim, false);
-    this.pose(new Map(), 0);
-  }
-
-  /** Puts every part where it is at `now`. */
-  pose(moves: Map<number, Move[]>, now: number) {
-    this.spots.forEach(({ tile, kind, at }, i) => {
-      const own = moves.get(tile) ?? [];
-      const arm = armOf(kind);
-      const m = at.clone();
-      if (arm)
-        m.multiply(new THREE.Matrix4().makeTranslation(...arm.pivot))
-          .multiply(new THREE.Matrix4().makeRotationY((-arm.side * Math.PI) / 3))
-          .multiply(new THREE.Matrix4().makeRotationX(armAngle(arm, own, now)));
-      else m.multiply(new THREE.Matrix4().makeTranslation(0, knobHeight(own, now), 0));
-      for (const mesh of this.meshes) mesh.setMatrixAt(i, m);
-    });
-    for (const mesh of this.meshes) mesh.instanceMatrix.needsUpdate = true;
-  }
-}
-
-/** One closed skin over several shapes, its normals smoothed across edges. */
-function hull(shapes: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const sums = new Map<string, THREE.Vector3>();
-  const positions: number[] = [];
-  const index: number[] = [];
-  const keys: string[] = [];
-  for (const g of shapes) {
-    const p = g.getAttribute('position');
-    const n = g.getAttribute('normal');
-    const first = keys.length;
-    for (let i = 0; i < p.count; i++) {
-      const key = `${g.id}:${[p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 500))}`;
-      keys.push(key);
-      positions.push(p.getX(i), p.getY(i), p.getZ(i));
-      const sum = sums.get(key) ?? new THREE.Vector3();
-      sums.set(key, sum.add(new THREE.Vector3().fromBufferAttribute(n, i)));
     }
-    for (const i of g.index!.array) index.push(first + i);
+    this.spots.forEach((_, i) => this.put(i, [], 0));
   }
-  for (const sum of sums.values()) sum.normalize();
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  const normals = keys.flatMap((k) => sums.get(k)!.toArray());
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  out.setIndex(index);
-  return out;
-}
 
-const hulls = new WeakMap<Model, THREE.BufferGeometry>();
+  private put(i: number, moves: Move[], now: number) {
+    const { part, at } = this.spots[i];
+    const m = at.clone().multiply(standing(part, moves, now));
+    for (const mesh of this.meshes) mesh.setMatrixAt(i, m);
+  }
 
-/** Around the light shape, whose edges are not rounded. */
-function hullOf(model: Model): THREE.BufferGeometry {
-  let g = hulls.get(model);
-  if (!g) hulls.set(model, (g = hull([...geometryOf(model, model.levels.length - 1).values()])));
-  return g;
-}
-
-/** Draws only the far side of a shape blown up a little: a dark rim. */
-function rimMaterial(colour: number, width: number): THREE.Material {
-  const mat = new THREE.MeshBasicMaterial({ color: colour, side: THREE.BackSide });
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      `vec3 transformed = position + normal * ${width.toFixed(3)};`
-    );
-  };
-  return mat;
+  /** Puts every part a marble comes to where it is at `now`. */
+  pose(moves: Map<number, Move[]>, now: number) {
+    let changed = false;
+    this.spots.forEach(({ tile }, i) => {
+      const own = moves.get(tile);
+      if (!own) return;
+      this.put(i, own, now);
+      changed = true;
+    });
+    if (changed) for (const mesh of this.meshes) mesh.instanceMatrix.needsUpdate = true;
+  }
 }
 
 interface Placed {
@@ -542,19 +466,12 @@ export function buildCourse(
   only?: PieceFilter,
   /** Draws pieces from these; without them every piece is a simple shape. */
   models: Map<string, Model> | null = null,
-  outlines = false,
-  rim = false
+  outlines = false
 ): Built {
   const group = new THREE.Group();
   const batch = new Batch();
-  const detailed = scene.tiles.length <= DETAILED_PIECES;
   const crowd = models
-    ? new Crowd(
-        models,
-        detailed ? 0 : 1,
-        outlines || (rim && detailed) ? batch : null,
-        rim && detailed ? rimMaterial(mats.c.edge, 0.05) : null
-      )
+    ? new Crowd(models, scene.tiles.length > DETAILED_PIECES ? 1 : 0, outlines ? batch : null)
     : null;
   const edgeMat = new THREE.LineBasicMaterial({
     color: mats.c.edge,
@@ -681,7 +598,7 @@ export function buildCourse(
   const heights: number[] = [];
   scene.tiles.forEach((tile, i) => {
     if (only && !only.tiles.has(i)) return;
-    const height = addTile(scene, tile, mats, batch, crowd);
+    const height = addTile(scene, i, mats, batch, crowd);
     heights[i] = height;
     const [x, z] = cellCentre(tile.cell);
     pick.setMatrixAt(
@@ -732,7 +649,7 @@ export function buildCourse(
     const [a, b] = span.ends.map((e) => e.point);
     if (!a || !b) continue;
     addRail('Straight', a, b, mats, batch, null);
-    const deckMat = mats.standard(FAMILY_COLOURS.switch, {
+    const deckMat = mats.standard(FAMILY_COLOURS.mechanism, {
       roughness: 0.45,
       side: THREE.DoubleSide
     });
@@ -774,15 +691,16 @@ export function buildCourse(
 /** Adds a tile and returns its height above its underside, in world units. */
 function addTile(
   scene: Scene,
-  tile: SceneTile,
+  index: number,
   mats: Materials,
   batch: Batch,
   crowd: Crowd | null
 ): number {
+  const tile = scene.tiles[index];
   const [cx, cz] = cellCentre(tile.cell);
   const base = levelHeight(tile.level);
   const fam = family(tile.kind);
-  const colour = (mats.c !== LIGHT_COLOURS && TOY_ACCENTS[fam]) || FAMILY_COLOURS[fam];
+  const colour = FAMILY_COLOURS[fam];
   const exits = scene.exits[tile.kind] ?? [];
 
   const model = crowd?.models.get(tile.kind);
@@ -797,15 +715,22 @@ function addTile(
           : mats.standard(mats.c.pale, { roughness: 0.4 }),
       steel: () => mats.shiny(0xaab0b6, { roughness: 0.22, metalness: 1, envMapIntensity: 0.7 }),
       post: () => mats.standard(mats.c.post, { roughness: 0.5 }),
-      clear: () => mats.standard(mats.c.glass, { transparent: true, opacity: 0.4, roughness: 0.15 })
+      clear: () =>
+        mats.standard(mats.c.glass, { transparent: true, opacity: 0.4, roughness: 0.15 }),
+      red: () => mats.shiny(0xd8372f, { roughness: 0.3 }),
+      green: () => mats.shiny(0x4bab3c, { roughness: 0.3 }),
+      blue: () => mats.shiny(0x2f7fd6, { roughness: 0.3 })
     };
     const spot = at(cx, base, cz).multiply(
       new THREE.Matrix4().makeRotationY((tile.rotation * Math.PI) / 3)
     );
     crowd.add(tile.kind, spot, (role) => looks[role]());
-    const part = movingModel(tile.kind);
-    if (part && crowd.has(part))
-      crowd.move(part, scene.tiles.indexOf(tile), tile.kind, spot, looks);
+    for (const part of movingParts(tile.kind))
+      if (crowd.has(part.model)) crowd.move(part, index, spot, looks);
+    // An unfolded bridge is drawn with the course.
+    const unfolded = scene.spans?.some((s) => s.tile === index && s.ends.every((e) => e.point));
+    if (tile.kind === 'Bridge' && !unfolded && crowd.has('BridgeLinks'))
+      crowd.add('BridgeLinks', spot, (role) => looks[role]());
     if (model.whole) return model.height;
     const highest = exits.length ? Math.max(...exits.map((e) => e.height)) : 0.27;
     const feature = tile.kind.startsWith('Zipline')
@@ -1478,8 +1403,6 @@ export function createCourseView(
     mark?: number;
     /** Fills the picture with what is drawn, for pictures of single pieces. */
     closeUp?: boolean;
-    /** Satin plastic, or flat tones with dark outlines. */
-    style?: 'toy' | 'book';
     steps?: BuildStep[];
     /** The view fills the screen, with no page to scroll behind it. */
     fullscreen?: boolean;
@@ -1503,11 +1426,7 @@ export function createCourseView(
   container.appendChild(renderer.domElement);
 
   const scene3 = new THREE.Scene();
-  const book = !options.light && options.style === 'book';
-  const mats = new Materials(
-    options.light ? LIGHT_COLOURS : book ? BOOK_COLOURS : TOY_COLOURS,
-    book
-  );
+  const mats = new Materials(options.light ? LIGHT_COLOURS : COLOURS);
   scene3.background = options.transparent ? null : new THREE.Color(mats.c.table);
 
   // A plain room for steel and coloured plastic to reflect. The other pieces
@@ -1527,7 +1446,7 @@ export function createCourseView(
   // Pieces are simple shapes until their models are there. They stay that way
   // if the models cannot be loaded.
   let models = loadedModels(data.scene);
-  let built = buildCourse(data.scene, mats, undefined, models, !!options.light, book);
+  let built = buildCourse(data.scene, mats, undefined, models, !!options.light);
   let buildMs = performance.now() - buildStart;
   world.add(built.group);
   // For tests: whether the pieces' models are in use.
@@ -1778,11 +1697,11 @@ export function createCourseView(
   // its way or waits in a piece.
   const rolling: Rolling[] = [];
   const pending: (Omit<Track, 'timing'> & { index: number })[] = [];
-  const rides: { tile: number; from: number; to: number }[][] = [];
+  const rides: (Move & { tile: number })[][] = [];
   const releasesAtOnce = (start: number) =>
     /^(Starter|KstStarter|Spinner)$/.test(data.scene.tiles[start]?.kind ?? '');
   data.marbles.forEach((marble, i) => {
-    const { points: path, waiting, carried } = marbleWay(data.scene, marble);
+    const { points: path, waiting, rides: own } = marbleWay(data.scene, marble);
     rolling[i] = {
       start: marble.start,
       releasedBy: marble.run.released_by ?? null,
@@ -1843,7 +1762,17 @@ export function createCourseView(
     if (last?.until === null) total = last.at;
     Object.assign(rolling[i], { total, stays });
     pending.push({ index: i, mesh, points, lengths, total });
-    rides[i] = carried.map((c) => ({ tile: c.tile, from: lengths[c.from], to: lengths[c.to] }));
+    rides[i] = own.map(({ tile, from, to, entered, left }) => {
+      const local = (side: number | null) =>
+        side === null ? null : localSide(side, data.scene.tiles[tile].rotation);
+      return {
+        tile,
+        from: lengths[from],
+        to: lengths[to],
+        entered: local(entered),
+        left: local(left)
+      };
+    });
   });
   const timings = timing(rolling, MARBLE_GAP);
   for (const { index, ...track } of pending) {
@@ -1859,10 +1788,11 @@ export function createCourseView(
       [...(moves.get(tile) ?? []), move].sort((a, b) => a.from - b.from)
     );
   timings.forEach((t, i) => {
-    if (rolling[i].releasedBy === null) addMove(rolling[i].start, { from: t.delay, to: t.delay });
+    if (rolling[i].releasedBy === null)
+      addMove(rolling[i].start, { from: t.delay, to: t.delay, entered: null, left: null });
     for (const r of rides[i] ?? [])
       if (r.to <= rolling[i].total)
-        addMove(r.tile, { from: reached(t, r.from), to: reached(t, r.to) });
+        addMove(r.tile, { ...r, from: reached(t, r.from), to: reached(t, r.to) });
   });
 
   let playing = false;
@@ -1898,10 +1828,9 @@ export function createCourseView(
           restartAt = 0;
           distance = 0;
         }
-      } else {
-        distance += MARBLE_SPEED * dt;
-        if (distance >= longest) restartAt = now + 1200;
-      }
+      } else if (distance >= longest) restartAt = now + 1200;
+      // Goes on after the last marble has arrived, so that arms swing back.
+      distance += MARBLE_SPEED * dt;
       place();
       again = true;
     }
@@ -2284,7 +2213,7 @@ export function createCourseView(
           });
         };
         discard(built.group);
-        built = buildCourse(data.scene, mats, undefined, models, print, book);
+        built = buildCourse(data.scene, mats, undefined, models, print);
         buildMs = performance.now() - from;
         world.add(built.group);
         if (shownStep === null) place();

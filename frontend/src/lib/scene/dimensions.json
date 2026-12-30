@@ -1,0 +1,38 @@
+{
+  "cellRadius": 2.5,
+  "exitDistance": 2.1,
+  "smallStacker": 0.36,
+  "marbleRadius": 0.42,
+  "towerStackers": 14,
+  "stackerRadius": 1.15,
+  "tileTop": 0.72,
+  "grooveRadius": 0.47,
+  "holeDistance": 1.15,
+  "loopRadius": 1.5,
+  "coilRadius": 1.45,
+  "coils": { "ScrewSmall": 3, "ScrewMedium": 13, "ScrewLarge": 21, "Elevator": 5 },
+  "zipMasts": [3.1, 2.7],
+  "zipMastOut": 0.9,
+  "arms": {
+    "CatapultArm": 1.75,
+    "DipperScoop": 2,
+    "HammerArm": 1.2,
+    "FlipArm": 1.66,
+    "CascadeArm": 1.89,
+    "LeverArm": 1.89,
+    "TransferArm": 3.5
+  },
+  "pivots": {
+    "StarterKnob": [0, 1.52, 0],
+    "CatapultArm": [0, 2.44, 0],
+    "DipperScoop": [1.1691, 1.21, -0.675],
+    "HammerArm": [0, 1.9, 0],
+    "FlipArm": [0, 2.35, 0],
+    "CascadeArm": [0, 2.33, 0],
+    "LeverArm": [0, 2.33, 0],
+    "TransferArm": [0, 0.87, 0],
+    "TipTubeShell": [0, 1.29, 0.45],
+    "SwitchBlade": [0, 0, 1],
+    "ColorSwapShell": [0, 0.7, 0]
+  }
+}

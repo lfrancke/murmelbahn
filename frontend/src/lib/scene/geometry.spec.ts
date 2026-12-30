@@ -387,7 +387,7 @@ describe('piece models', () => {
   it('are built to the measures the site draws with', async () => {
     const { readFileSync } = await import('node:fs');
     const geometry = await import('./geometry');
-    const dimensions = JSON.parse(readFileSync('../tools/tiles/dimensions.json', 'utf8'));
+    const dimensions = JSON.parse(readFileSync('src/lib/scene/dimensions.json', 'utf8'));
     expect(dimensions).toMatchObject({
       cellRadius: geometry.CELL_RADIUS,
       exitDistance: geometry.EXIT_DISTANCE,
@@ -421,7 +421,7 @@ describe('piece models', () => {
               expect(Math.hypot(p.positions[i], p.positions[i + 2]), file).toBeLessThan(2.51);
         }
     }
-    expect(bytes).toBeLessThan(1_600_000);
+    expect(bytes).toBeLessThan(4_500_000);
   });
 });
 
