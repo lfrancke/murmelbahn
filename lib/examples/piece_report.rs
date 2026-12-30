@@ -632,7 +632,7 @@ fn main() {
                             && !l[i + w.len()..].starts_with(|c: char| c.is_ascii_alphanumeric())
                     })
                 };
-                mentions(&name) || label_en.as_deref().is_some_and(&mentions)
+                mentions(&name) || label_en.as_deref().is_some_and(mentions)
             })
             .map(|l| {
                 l.trim()
