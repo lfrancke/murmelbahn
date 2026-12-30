@@ -1,10 +1,11 @@
 // The models built by tools/tiles. Every piece is a chunk of its own, so a
 // course loads only the pieces it has, and nothing here depends on three.js.
 import { isTower } from './geometry';
+import { movingModel } from './movement';
 import type { Scene } from './types';
 
 /** What a surface is made of, in the order the model files number them. */
-export const ROLES = ['body', 'dark', 'accent', 'pale', 'steel', 'post'] as const;
+export const ROLES = ['body', 'dark', 'accent', 'pale', 'steel', 'post', 'clear'] as const;
 export type Role = (typeof ROLES)[number];
 
 export interface ModelPart {
@@ -102,6 +103,10 @@ export const STRAIGHT_RAILS = ['RailShort', 'RailMedium', 'RailLong'] as const;
 /** The models a course needs, as far as there are any. */
 export function modelNames(scene: Scene): string[] {
   const names = new Set(scene.tiles.map((t) => t.kind));
+  for (const kind of [...names]) {
+    const part = movingModel(kind);
+    if (part) names.add(part);
+  }
   if (scene.layers.some((l) => l.kind.startsWith('BaseLayer'))) names.add('PlateCell');
   if (scene.layers.some((l) => !l.kind.startsWith('BaseLayer'))) names.add('LayerCell');
   if (scene.pillars.length || scene.tiles.some((t) => t.stackers > 0 && !isTower(t.kind))) {

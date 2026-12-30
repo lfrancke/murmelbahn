@@ -85,6 +85,7 @@
       created = render.createCourseView(host, data, {
         autoplay: !reduced,
         transparent: hero,
+        style: new URLSearchParams(location.search).get('style') === 'book' ? 'book' : 'toy',
         // A demo of a rail has no tile to ring.
         mark: demo && data.scene.tiles[0]?.kind === data.code ? 0 : undefined,
         debug: debug && !hero && !perfOnly,

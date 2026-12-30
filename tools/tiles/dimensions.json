@@ -7,5 +7,23 @@
   "stackerRadius": 1.15,
   "tileTop": 0.72,
   "grooveRadius": 0.47,
-  "holeDistance": 1.15
+  "holeDistance": 1.15,
+  "dipperArm": 2.0,
+  "pivots": {
+    "StarterKnob": [
+      0,
+      1.52,
+      0
+    ],
+    "CatapultArm": [
+      0,
+      2.44,
+      0
+    ],
+    "DipperScoop": [
+      1.1691,
+      1.21,
+      -0.675
+    ]
+  }
 }

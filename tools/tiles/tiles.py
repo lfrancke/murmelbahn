@@ -27,8 +27,8 @@ FLOOR = 0.27
 EDGE = DIM["cellRadius"] * math.sqrt(3) / 2
 
 # What a surface is made of. The site picks the colour, see models.ts.
-BODY, DARK, ACCENT, PALE, STEEL, POST = range(6)
-ROLES = ("body", "dark", "accent", "pale", "steel", "post")
+BODY, DARK, ACCENT, PALE, STEEL, POST, CLEAR = range(7)
+ROLES = ("body", "dark", "accent", "pale", "steel", "post", "clear")
 
 fine = True
 
@@ -73,12 +73,13 @@ def cut(obj, *cutters):
     return obj
 
 
-def soften(obj, width=0.05, angle=38):
+def soften(obj, width=0.05, angle=38, rounds=2, clamp=True):
     """Rounds the edges of the detailed model."""
     if fine:
         mod = obj.modifiers.new("bevel", "BEVEL")
-        mod.width, mod.segments = width, 1
+        mod.width, mod.segments = width, rounds
         mod.limit_method, mod.angle_limit = "ANGLE", math.radians(angle)
+        mod.use_clamp_overlap = clamp
         apply_modifiers(obj)
     for face in obj.data.polygons:
         face.use_smooth = True
@@ -221,6 +222,56 @@ def ball(at, radius=MARBLE, role=STEEL):
     return obj
 
 
+def moved(obj, at=(0, 0, 0), turn=0.0, axis="X"):
+    """Turns a part around an axis through the origin, then moves it."""
+    obj.data.transform(Matrix.Translation(at) @ Matrix.Rotation(turn, 4, axis))
+    return obj
+
+
+def facing(obj, s):
+    """Turns a part that points to side 0 to side `s`."""
+    return moved(obj, turn=-math.radians(60 * s), axis="Z")
+
+
+def tube(points, radius, role, corners=None):
+    """A round bar along a line that may also climb."""
+    points = [Vector(p) for p in points]
+    n = corners or pick(14, 6)
+    verts = []
+    up = Vector((0.137, 0.291, 0.947))
+    for i, p in enumerate(points):
+        d = (points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)]).normalized()
+        u = (up - d * up.dot(d)).normalized()
+        up, w = u, d.cross(u)
+        verts += [p + (u * math.cos(math.tau * k / n) + w * math.sin(math.tau * k / n)) * radius for k in range(n)]
+    faces = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k)
+             for i in range(len(points) - 1) for k in range(n)]
+    faces += [tuple(reversed(range(n))), tuple((len(points) - 1) * n + k for k in range(n))]
+    obj = new_object(verts, faces, role)
+    clean(obj)
+    return soften(obj, radius * 0.3, 60)
+
+
+def slab(outline, low, high, role):
+    """An upright block over a flat outline."""
+    n = len(outline)
+    verts = [Vector((x, y, z)) for z in (low, high) for x, y in outline]
+    faces = [tuple(reversed(range(n))), tuple(range(n, 2 * n))]
+    faces += [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)]
+    obj = new_object(verts, faces, role)
+    clean(obj)
+    return obj
+
+
+def cup(role, depth=0.8, inner=0.5, outer=0.64):
+    """A scoop open towards side 0, its middle at the origin, with a slot
+    along the top so the marble in it shows."""
+    half = depth / 2
+    shell = lathe([(0, -half - 0.12), (outer * 0.7, -half - 0.1), (outer, -half + 0.12), (outer, half - 0.03),
+                   (outer - 0.05, half), (inner, half), (inner, -half), (0, -half)], role, pick(22, 10))
+    return moved(shell, turn=-math.pi / 2)
+
+
 # --- Shared shapes --------------------------------------------------------
 
 
@@ -253,7 +304,7 @@ def volume(obj):
     return out if whole else None
 
 
-def body(cutters, top=TOP):
+def body(cutters, top=TOP, low=0.0):
     """The hexagon of a tile with the given rooms cut out of it."""
     # Floors that lie in exactly one plane confuse the cutting, so each cutter
     # sits a hair lower than the one before.
@@ -266,7 +317,7 @@ def body(cutters, top=TOP):
                                 @ Matrix.Rotation(0.0004 * k * shake, 4, "Z"))
             bpy.context.scene.collection.objects.link(copy)
             copies.append(copy)
-        block = prism(R, 0, top, BODY)
+        block = prism(R, low, top, BODY)
         full = left = volume(block)
         good = True
         for copy in copies:
@@ -277,7 +328,7 @@ def body(cutters, top=TOP):
         if good:
             for c in cutters:
                 bpy.data.objects.remove(c)
-            return soften(block)
+            return soften(block, 0.055, 50, clamp=False)
         bpy.data.objects.remove(block)
     raise RuntimeError("could not cut the tile")
 
@@ -354,12 +405,31 @@ def switch(kind):
     return [track_tile(kind), soften(flipper, 0.03), soften(pin, 0.02)]
 
 
+def chequered(ring, count=24):
+    """Paints a ring in two rows of squares that take turns."""
+    for face in ring.data.polygons:
+        at, up = face.center, face.normal.z
+        if up < -0.5 or face.normal.dot(Vector((at.x, at.y, 0)).normalized()) < -0.3:
+            continue
+        square = int(math.floor((math.atan2(at.y, at.x) % math.tau) / math.tau * count))
+        face.material_index = POST if (square + (up > 0.5)) % 2 else PALE
+    return ring
+
+
 def finish(kind):
     sides = sorted(exits(kind))
     wide = 1.0 if kind == "GoalRail" else 1.55
     base = body([channel(spoke(s, to=0.4)) for s in sides]
                 + [pocket([(wide * 0.55, FLOOR - 0.03), (wide * 0.88, FLOOR + 0.13), (wide, TOP)], ACCENT)])
-    return [base, collar(wide - 0.02, wide + 0.24, TOP - 0.05, TOP + 0.34, sides, ACCENT)]
+    if kind == "GoalRail":
+        return [base, collar(wide - 0.02, wide + 0.24, TOP - 0.05, TOP + 0.34, sides, ACCENT)]
+    bowl = collar(wide - 0.04, wide + 0.12, TOP - 0.05, TOP + 0.4, sides, ACCENT)
+    ring = chequered(lathe([(wide + 0.08, TOP - 0.05), (wide + 0.36, TOP - 0.05), (wide + 0.36, TOP + 0.24),
+                            (wide + 0.08, TOP + 0.24)], PALE, 24, closed=True))
+    for s in sides:
+        d = side(s)
+        cut(ring, box((1.18, 3, 6), d * 1.5 + Vector((0, 0, FLOOR + 3)), PALE, math.atan2(d.y, d.x) - math.pi / 2))
+    return [base, bowl, soften(ring, 0.04)]
 
 
 def funnel(kind):
@@ -466,12 +536,171 @@ def starter(kind):
                 for k in range(rows + 1)]
         cap = lathe(dome, ACCENT)
     else:
-        cap = prism(1.42, TOP - 0.05, TOP + 0.95, ACCENT, top_radius=1.12)
+        cap = lathe([(1.5, TOP - 0.05), (1.52, TOP + 0.3), (1.42, TOP + 0.62), (1.2, TOP + 0.86), (0.9, TOP + 0.97),
+                     (0.72, TOP + 0.97), (0.72, TOP + 0.8), (0, TOP + 0.8)], ACCENT, pick(30, 12))
     cut(cap, *[tunnel(spoke(s, to=0.35), ACCENT, GROOVE + 0.06) for s in sides])
     parts = [base, soften(cap, 0.07)]
-    if kind != "DomeStarter":
-        parts.append(soften(lathe([(0.62, TOP + 0.9), (0.62, TOP + 1.12), (0.5, TOP + 1.2)], PALE, pick(20, 8)), 0.02))
     return parts
+
+
+def starter_knob(kind):
+    """The button of a starter, on the floor of its seat."""
+    return [soften(lathe([(0.6, 0), (0.62, 0.42), (0.5, 0.56), (0.26, 0.62), (0, 0.63)], PALE, pick(22, 8)), 0.03)]
+
+
+def arch(half, foot, top, bend=0.45):
+    """The middle line of a bent bar standing across the track."""
+    n = pick(5, 2)
+    corner = [(half - bend + bend * math.cos(math.pi / 2 * k / n), 0, top - bend + bend * math.sin(math.pi / 2 * k / n))
+              for k in range(n + 1)]
+    right = [(half, 0, foot)] + corner
+    return right + [(-x, y, z) for x, y, z in reversed(right)]
+
+
+def catapult(kind):
+    """The arm hangs from a bar across the track, a lever with two bands
+    pulls it up."""
+    _, _, top = PIVOTS["CatapultArm"]
+    base = body([channel([side(0) * (EXIT + 0.5) + Vector((0, 0, FLOOR)), side(3) * 0.62 + Vector((0, 0, FLOOR))]),
+                 box((0.62, 1.0, 1.2), (0, -1.45, TOP + 0.35), DARK)])
+    parts = [base, tube(arch(1.3, TOP - 0.1, top), 0.17, PALE)]
+    parts += [soften(lathe([(0.3, TOP - 0.05), (0.3, TOP + 0.12), (0.2, TOP + 0.16)], PALE, pick(14, 8)), 0.03)
+              for _ in range(2)]
+    for foot, x in zip(parts[-2:], (-1.3, 1.3)):
+        moved(foot, (x, 0, 0))
+    parts.append(moved(soften(box((0.95, 0.55, 0.3), (0, 0, 0), ACCENT), 0.08), (0, -1.75, TOP + 0.1), 0.25))
+    parts += [tube([(x, -1.62, TOP + 0.2), (x * 0.8, -0.3, top - 0.1)], 0.035, POST, 5) for x in (-0.26, 0.26)]
+    parts += [ball((x, y, TOP + 0.06), 0.36) for x in (-1.12, 1.12) for y in (-1.12, 1.12)]
+    return parts
+
+
+def catapult_arm(kind):
+    """Hangs down from the bar, the scoop facing the marble."""
+    long = PIVOTS["CatapultArm"][2] - FLOOR - MARBLE
+    bar = moved(soften(lathe([(0.27, -0.72), (0.27, 0.72)], ACCENT, pick(16, 8)), 0.07), turn=math.pi / 2, axis="Y")
+    beam = soften(slab([(-0.3, -0.16), (0.3, -0.16), (0.24, 0.16), (-0.24, 0.16)], -long + 0.5, 0, ACCENT), 0.07)
+    return [bar, beam, soften(moved(cup(ACCENT), (0, 0, -long)), 0.05)]
+
+
+def dipper(kind):
+    """A low curve, and in front of the high side the stand of the scoop."""
+    x, y, z = PIVOTS["DipperScoop"]
+    parts = [body([channel(path(0, 2))])]
+    out = math.hypot(x, y)
+    for turn in (-1, 1):
+        parts.append(facing(tube([(turn * 0.95, out + 0.3, TOP - 0.1), (turn * 0.95, out + 0.28, z - 0.4),
+                                  (turn * 0.92, out + 0.12, z - 0.08), (turn * 0.75, out, z)], 0.17, PALE), 1))
+    # The high half behind the scoop, and a curb that leads the marble out.
+    back = [(R * math.cos(math.radians(a)) * 1.012, R * math.sin(math.radians(a)) * 1.012) for a in (180, 240)]
+    corner = [Vector((x, y, 0)) for x, y in back]
+    middle = (corner[0] + corner[1]) / 2
+    along = (corner[1] - corner[0]).normalized()
+    inward = -middle.normalized()
+    foot = [corner[0], corner[0] + inward * 0.8 - along * 0.1, corner[1] + inward * 0.8 + along * 0.1, corner[1]]
+    deck = slab([(p.x, p.y) for p in foot], 0.05, TOP + 0.6, BODY)
+    way = 0 if kind == "DipperRight" else 2
+    sign = 1 if (side(way) - middle).dot(along) < (side(way) - middle).dot(-along) else -1
+    bend = [middle + inward * 0.86 + along * sign * t * 1.1 + inward * 0.7 * max(0, t) ** 2 for t in (-0.9, -0.45, 0, 0.45, 0.9)]
+    line = [(p.x, p.y, TOP + 0.12) for p in bend]
+    return parts + [soften(deck, 0.12), tube(line, 0.2, ACCENT), ball((middle.x * 0.82, middle.y * 0.82, TOP + 0.66), 0.4)]
+
+
+def dipper_scoop(kind):
+    """Stands upright, the scoop facing side 0."""
+    long = DIM["dipperArm"]
+    bar = moved(soften(lathe([(0.24, -0.72), (0.24, 0.72)], ACCENT, pick(16, 8)), 0.06), turn=math.pi / 2, axis="Y")
+    arms = [tube([(t * 0.5, 0, 0), (t * 0.55, -0.12, long * 0.45), (t * 0.55, 0, long - 0.1)], 0.15, ACCENT)
+            for t in (-1, 1)]
+    return [bar] + arms + [soften(moved(cup(ACCENT, 0.75), (0, 0, long)), 0.05)]
+
+
+def tip_tube(kind):
+    """A tube on two pins that fills from the side and tips over the exit."""
+    high = exits(kind)[1]
+    base = body([channel([side(0) * (EXIT + 0.5) + Vector((0, 0, FLOOR)), side(3) * 1.55 + Vector((0, 0, FLOOR + 0.05))],
+                         radius=0.62)])
+    a, b = (Vector((R * 1.012 * math.cos(t), R * 1.012 * math.sin(t), 0)) for t in (0, math.radians(60)))
+    ramp = slab([(p.x, p.y) for p in (a, b, side(1) * 1.0 + (b - a) * 0.3, side(1) * 1.0 - (b - a) * 0.3)],
+                0.05, high + 0.45, BODY)
+    cut(ramp, channel(spoke(1, high, to=0.5)))
+    parts = [base, soften(ramp, 0.08)]
+    out, inn = 0.68, 0.53
+    shell = lathe([(0, -1.75), (0.35, -1.72), (out - 0.08, -1.5), (out, -1.2), (out, 1.18), (out - 0.05, 1.25),
+                   (inn, 1.25), (inn, -1.25), (0.3, -1.5), (0, -1.55)], ACCENT, pick(26, 12))
+    moved(shell, turn=-math.pi / 2)
+    cut(shell, box((1.4, 1.25, 1.1), (0.75, 0.72, 0.18), ACCENT))
+    lift = high + MARBLE - 0.08
+    parts.append(moved(soften(shell, 0.04), (0, 0, lift), math.radians(9)))
+    for t in (-1, 1):
+        parts.append(moved(soften(box((0.24, 0.55, lift + 0.2 - TOP), (0, 0, 0), PALE), 0.08),
+                           (t * 0.86, -0.45, (lift + 0.1 + TOP) / 2)))
+        pin = moved(lathe([(0.17, -0.2), (0.17, 0.2)], ACCENT, pick(12, 6)), turn=math.pi / 2, axis="Y")
+        parts.append(moved(soften(pin, 0.04), (t * 0.9, -0.45, lift - 0.04)))
+    return parts
+
+
+def color_swap(kind):
+    """A ribbed shell over the middle of a straight track."""
+    base = body([channel(path(0, 3))])
+    parts = [base]
+    n = pick(18, 8)
+
+    def shell(rows, role):
+        verts = [Vector((a * math.cos(math.pi * k / n), y, TOP - 0.06 + h * math.sin(math.pi * k / n)))
+                 for y, a, h in rows for k in range(n + 1)]
+        m = n + 1
+        faces = [(i * m + k, i * m + k + 1, (i + 1) * m + k + 1, (i + 1) * m + k)
+                 for i in range(len(rows) - 1) for k in range(n)]
+        faces += [(i * m + n, i * m, (i + 1) * m, (i + 1) * m + n) for i in range(len(rows) - 1)]
+        faces += [tuple(range(m)), tuple((len(rows) - 1) * m + k for k in range(m))]
+        obj = new_object(verts, faces, role)
+        clean(obj)
+        return cut(obj, tunnel(path(0, 3), POST, GROOVE + 0.08))
+
+    def size(y, grow=0.0):
+        f = math.sqrt(1 - (y / 2.05) ** 2)
+        return y, 1.15 * f + grow, 1.12 * f + grow
+
+    steps = pick(4, 2)
+    middle = [size(-0.52 + 1.04 * k / steps, 0.09) for k in range(steps + 1)]
+    parts.append(soften(shell(middle, ACCENT), 0.05))
+    for t in (-1, 1):
+        rows = [size(t * (0.45 + 0.62 * k / steps)) for k in range(steps + 1)]
+        parts.append(soften(shell(rows, ACCENT), 0.05))
+        rows = [size(t * (1.0 + 0.45 * k / steps), -0.09) for k in range(steps + 1)]
+        parts.append(soften(shell(rows, ACCENT), 0.05))
+    return parts
+
+
+def splitter(kind):
+    """Two storeys with windows between them: a hatch on top, and two chutes
+    that lead to opposite sides."""
+    high = [s for s, h in exits(kind).items() if h > 1]
+    up = exits(kind)[high[0]]
+    base = body([channel(spoke(s, to=0.9)) for s in (0, 3)]
+                + [lathe([(0, 0.2), (1.35, 0.2), (1.35, 6), (0, 6)], DARK, 6)])
+    ring = body([channel(spoke(s, up, to=0.6)) for s in high]
+                + [lathe([(0, 1), (1.3, 1), (1.3, 6), (0, 6)], DARK, 6)], up + TOP - FLOOR, up - 0.42)
+    parts = [base, ring]
+    for t in (1, -1):
+        n = pick(8, 4)
+        line = [(-0.32 * t * math.cos(math.pi / 2 * k / n), t * (0.15 + 1.45 * (k / n) ** 1.4),
+                 up - 0.35 - (up - 1.05) * math.sin(math.pi / 2 * k / n)) for k in range(n + 1)]
+        parts.append(tube(line, 0.56, ACCENT))
+    for s in high:
+        parts.append(facing(box((1.5, 0.08, up - TOP - 0.2), (0, 1.52, (up + TOP - 0.3) / 2), CLEAR), s))
+    hatch = soften(prism(1.16, -0.09, 0.09, ACCENT), 0.05)
+    mark = soften(box((0.16, 0.9, 0.08), (0, 0, 0.11), PALE), 0.02)
+    for part in (hatch, mark):
+        parts.append(moved(part, (0, 0, up - 0.02), math.radians(10)))
+    return parts
+
+
+def queue(kind):
+    """Three tracks run down a slope into one."""
+    out = exits(kind)
+    slope = moved(box((9, 9, 4), (0, 0, 2), BODY), (0, 0, 1.2), -math.atan2(0.75, 4.2))
+    return [body([slope] + [channel(path(a, b, out[a], out[b])) for a, b in tracks(kind) if b != 0 or a != 0], 1.7)]
 
 
 def spinner(kind):
@@ -573,7 +802,11 @@ def rail(kind):
     return parts
 
 
+# Where the moving parts turn or slide, on the axes of this file.
+PIVOTS = {name: (x, -z, y) for name, (x, y, z) in DIM["pivots"].items()}
 SPECIAL = {
+    "Catapult": catapult, "DipperLeft": dipper, "DipperRight": dipper, "TipTube": tip_tube,
+    "ColorSwapEmpty": color_swap, "ColorSwapPreloaded": color_swap, "Splitter": splitter, "Queue": queue,
     "SwitchLeft": switch, "SwitchRight": switch,
     "StraightTunnel": tunnel_tile, "CurveTunnel": tunnel_tile,
     "GoalBasin": finish, "GoalRail": finish, "KstFinish": finish,
@@ -585,6 +818,7 @@ SPECIAL = {
 SPECIAL.update({kind: sky_tile for kind, entry in CATCHES.items() if kind.startswith("Kst") and any(
     str(m["from"]).startswith("H") and m["to"] != "M" for m in entry.get("transitions", []))})
 PARTS = {
+    "StarterKnob": starter_knob, "CatapultArm": catapult_arm, "DipperScoop": dipper_scoop,
     "BasicOpen": basic, "BasicClosed": basic, "BasicStraight": basic,
     "Stacker": stacker, "StackerSmall": stacker,
     "StackerTowerClosed": tower, "StackerTowerOpened": tower,

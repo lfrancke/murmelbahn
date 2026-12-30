@@ -421,7 +421,7 @@ describe('piece models', () => {
               expect(Math.hypot(p.positions[i], p.positions[i + 2]), file).toBeLessThan(2.51);
         }
     }
-    expect(bytes).toBeLessThan(1_300_000);
+    expect(bytes).toBeLessThan(1_600_000);
   });
 });
 

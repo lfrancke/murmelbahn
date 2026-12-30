@@ -98,6 +98,11 @@ export function timing(marbles: Rolling[], gap: number): Timing[] {
   }));
 }
 
+/** When a marble comes to `at` on its way, the reverse of `progress`. */
+export function reached(t: Timing, at: number): number {
+  return t.pauses.reduce((sum, p) => sum + (p.at < at ? p.length : 0), t.delay + at);
+}
+
 /** How far along its way a marble is when `now` has passed. */
 export function progress(t: Timing, total: number, now: number): number {
   let d = now - t.delay;

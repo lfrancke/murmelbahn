@@ -79,6 +79,34 @@ export const LIGHT_COLOURS: Palette = {
   edgeOpacity: 0.9
 };
 
+/** Bright plastic: white bodies, soft grooves. */
+export const TOY_COLOURS: Palette = {
+  ...COLOURS,
+  body: 0xfffdf6,
+  groove: 0x7fa4ab,
+  pale: 0xffffff,
+  post: 0x3f5b63
+};
+
+/** Clear tones with dark outlines, as in a picture book. */
+export const BOOK_COLOURS: Palette = {
+  ...COLOURS,
+  body: 0xfff6e2,
+  groove: 0x86b9bd,
+  pale: 0xffffff,
+  post: 0x35525b,
+  edge: 0x0a2a31,
+  edgeOpacity: 0.75
+};
+
+/** Accents that go with a petrol table and orange buttons. */
+export const TOY_ACCENTS: Partial<Record<Family, number>> = {
+  start: 0xec5a24,
+  finish: 0xf4b53a,
+  mechanism: 0xf58a2c,
+  switch: 0x2fa896
+};
+
 export const FAMILY_COLOURS: Record<Family, number> = {
   start: 0xe8572a,
   finish: 0xf0b33c,

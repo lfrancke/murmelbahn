@@ -1,3 +1,4 @@
+import { armOf, armWay } from './movement';
 import type { Marble, Scene, SceneTile } from './types';
 
 export const CELL_RADIUS = 2.5;
@@ -221,6 +222,9 @@ export function trampolineMat(kind: string): number | null {
   return m ? ([0.35, 0.88, 1.47][Number(m[1])] ?? 0.35) : null;
 }
 
+/** How much a marble still climbs once the arm of a catapult lets go of it. */
+const THROW_RISE = 1.6;
+
 /** Share of the drop onto a mat that a trampoline bounces back up. */
 const TRAMPOLINE_KEEP = 0.7;
 
@@ -260,6 +264,14 @@ export function marblePath(scene: Scene, marble: Marble): Vec3[] {
   return marbleWay(scene, marble).points;
 }
 
+/** The part of a marble's way on which the arm of piece `tile` takes it along. */
+export interface Carried {
+  tile: number;
+  /** First and last of the points. */
+  from: number;
+  to: number;
+}
+
 /** A place on a marble's way where it waits: the point and the step it is in. */
 export interface WaitingPoint {
   point: number;
@@ -270,8 +282,9 @@ export interface WaitingPoint {
 export function marbleWay(
   scene: Scene,
   marble: Marble
-): { points: Vec3[]; waiting: WaitingPoint[] } {
+): { points: Vec3[]; waiting: WaitingPoint[]; carried: Carried[] } {
   const points: Vec3[] = [];
+  const carried: Carried[] = [];
   const waiting: WaitingPoint[] = [];
   const lift = MARBLE_RADIUS;
   // Exit point a marble flew off from, to draw its arc to the next piece,
@@ -320,6 +333,23 @@ export function marbleWay(
       points.push(...wayToHole(tile.kind, centre, step.entered, above));
       return;
     }
+    const arm = armOf(tile.kind);
+    const thrown = step.flight && arm?.end !== null;
+    if (
+      arm &&
+      step.left !== null &&
+      step.entered !== null &&
+      localSide(step.entered, tile.rotation) === arm.side &&
+      (thrown || arm.end === null)
+    ) {
+      carried.push({ tile: step.tile, from: points.length, to: points.length + 12 });
+      points.push(...armWay(tile, arm));
+      if (thrown) {
+        launch = points[points.length - 1];
+        rise = THROW_RISE;
+      } else points.push(at(step.left));
+      return;
+    }
     if (step.waits) waiting.push({ point: points.length + 2, step: i });
     if (step.left === null) {
       points.push(...bezier(from, [(from[0] + cx) / 2, floor, (from[2] + cz) / 2], centre, 6));
@@ -337,5 +367,5 @@ export function marbleWay(
     );
     if (step.flight) launch = to;
   });
-  return { points, waiting };
+  return { points, waiting, carried };
 }
