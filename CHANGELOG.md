@@ -2,7 +2,7 @@
 
 ## 2026-12-31
 
-- The table of all sets and pieces has a compact view: numbers only, shaded by how many there are, with more than
+- The table of all sets and pieces has a compact view: numbers only, shaded by how many there are, with at least
   30 sets and 30 pieces on a computer screen at once. A click marks a row or a column. Phones can switch
   from the list to this table
 
