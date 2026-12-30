@@ -2,6 +2,11 @@
 
 ## 2026-12-30
 
+- One page for "What can I build?": count your boxes and see below what you can build, what is nearly possible,
+  which box to get next, and have a new course made. Links to the old generator page still work
+- One search on every page for codes, courses, pieces and sets, by their English or German name
+- The menu is shorter: Build, Courses, Boxes & pieces
+- Links look like links everywhere, and a set in the list opens its page straight away
 - The site has its own address: [murmelbahn.app](https://murmelbahn.app).
   Old links lead there and take your boxes and favourites along, and the API still answers at the old address
 - New look, with a small picture for every set
