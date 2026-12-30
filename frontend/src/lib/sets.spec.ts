@@ -1,5 +1,6 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { comparedIds, comparePieces, setPieces } from './sets';
+import { comparedIds, comparePieces, setPictures, setPieces } from './sets';
 
 describe('comparing sets', () => {
   it('lists every piece of any set with its count in each', () => {
@@ -20,5 +21,34 @@ describe('comparing sets', () => {
     const ids = (query: string) => comparedIds(new URLSearchParams(query), known);
     expect(ids('s=b&s=&s=nope&s=a&s=b')).toEqual(['b', 'a']);
     expect(ids('s=a&s=b&s=c&s=d&s=e')).toEqual(['a', 'b', 'c', 'd']);
+  });
+});
+
+describe('set pictures', () => {
+  const root = new URL('../../../', import.meta.url).pathname;
+  const sets = readdirSync(`${root}data/sets`)
+    .filter((f) => f.endsWith('.json'))
+    .map((f) => JSON.parse(readFileSync(`${root}data/sets/${f}`, 'utf8')));
+  const pictures = setPictures(sets);
+
+  it('shows the piece the fewest other sets have', () => {
+    expect(
+      setPictures([
+        { id: 'a', content: { Curve: 9, Cascade: 1, Stacker: 40, BaseLayer: 1 } },
+        { id: 'b', content: { Curve: 9, Cascade: 0, BaseLayer: 4 } },
+        { id: 'c', content: { Stacker: 7 } },
+        { id: 'd', content: { BaseLayer: 7 } }
+      ])
+    ).toEqual({ a: ['Cascade', 'Curve', 'Stacker'], b: ['Curve'], c: ['Stacker'], d: [] });
+  });
+
+  it('has a picture file for every set but those with nothing to show', () => {
+    for (const kind of Object.values(pictures).flat())
+      expect(existsSync(`${root}frontend/static/pieces/small/${kind}.webp`), kind).toBe(true);
+    expect(sets.map((s) => s.id).filter((id) => !pictures[id].length)).toEqual([
+      'action_connect',
+      'action_sound',
+      'power_action_controller'
+    ]);
   });
 });
