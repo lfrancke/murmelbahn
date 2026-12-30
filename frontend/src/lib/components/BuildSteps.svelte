@@ -5,6 +5,7 @@
   import type { CourseView } from '$lib/scene/render';
   import { buildSteps } from '$lib/scene/steps';
   import { buildMode } from '$lib/build-mode.svelte';
+  import SliceSlider from '$lib/components/SliceSlider.svelte';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
@@ -18,6 +19,7 @@
   let step = $state(0);
   let host: HTMLDivElement;
   let view = $state<CourseView | null>(null);
+  let level = $state(0);
   let showList = $state(false);
   const current = $derived(steps[step]);
   // Everything placed up to and including the current step, for the plan.
@@ -60,7 +62,13 @@
         loadModels(data.scene).catch(() => {});
         import('$lib/scene/render').then((render) => {
           if (disposed || !render.webglAvailable()) return;
-          created = render.createCourseView(host, data, { autoplay: false, steps });
+          created = render.createCourseView(host, data, {
+            autoplay: false,
+            steps,
+            slice: true,
+            onSlice: (shown) => (level = shown)
+          });
+          level = created.levels;
           created.setStep(step);
           view = created;
         });
@@ -80,7 +88,10 @@
 
 <div class="build">
   <div class="stage-wrap">
-    <div class="stage" bind:this={host} role="img" aria-label={m.steps.stageAria(step + 1)}></div>
+    <div class="picture">
+      <div class="stage" bind:this={host} role="img" aria-label={m.steps.stageAria(step + 1)}></div>
+      {#if view?.levels}<SliceSlider {view} {level} />{/if}
+    </div>
     {#if view}
       <p class="hint" aria-hidden="true">
         <span class="fine">{m.view.hintFine}</span>
@@ -183,6 +194,9 @@
     background: var(--color-table);
     border-radius: var(--radius-control);
     overflow: hidden;
+  }
+  .picture {
+    position: relative;
   }
   .stage {
     height: min(64vh, 600px);

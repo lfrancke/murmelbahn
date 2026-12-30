@@ -6,6 +6,7 @@
   Old links lead there and take your boxes and favourites along, and the API still answers at the old address
 - New look, with a small picture for every set
 - Every piece has its own 3D model, and levers, hammers, bridges, turntables and other moving parts follow the marbles
+- Courses on several levels: a slider in the 3D view hides them from the top, and a marble you pick is followed while the pieces above it make way
 - Every set has its own page with its pieces, article numbers, a link to the manual and what the box adds to yours
 - Compare the pieces of two to four sets
 - Checked the set contents against the official manuals

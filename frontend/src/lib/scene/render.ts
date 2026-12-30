@@ -38,6 +38,8 @@ import {
   type Part
 } from './movement';
 import { progress, reached, timing, type Rolling, type Timing } from './timing';
+import { levelFor, levelsOf, railHeight, wayHeights, type Cut, type Follow } from './levels';
+import { PIECE, Slice, column as standingAt, mark, type Look, type Piece } from './slice';
 
 const TILE_RADIUS = CELL_RADIUS * 0.94;
 const MARBLE_SPEED = 10;
@@ -150,7 +152,31 @@ class Materials {
   /** What shiny materials reflect. */
   environment: THREE.Texture | null = null;
 
-  constructor(readonly c: Palette = COLOURS) {}
+  constructor(
+    readonly c: Palette = COLOURS,
+    /** Hides pieces of a course that can be cut. */
+    readonly slice: Slice | null = null
+  ) {}
+
+  /** Where two stackers of a column meet. */
+  readonly seam = this.sliced(
+    new THREE.LineBasicMaterial({ color: 0x9aa3a8, transparent: true, opacity: 0.55 })
+  );
+
+  /** What is left of a hidden piece. */
+  readonly outline = this.sliced(
+    new THREE.LineBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false
+    }),
+    'outline'
+  );
+
+  sliced<T extends THREE.Material>(mat: T, look?: Look): T {
+    return this.slice ? this.slice.apply(mat, look) : mat;
+  }
 
   shiny(colour: number, opts: Partial<THREE.MeshStandardMaterialParameters> = {}) {
     return this.standard(colour, { envMap: this.environment, envMapIntensity: 0.18, ...opts });
@@ -160,7 +186,7 @@ class Materials {
     const key = `${colour}:${JSON.stringify({ ...opts, envMap: !!opts.envMap })}`;
     let m = this.cache.get(key);
     if (!m) {
-      m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.55, ...opts });
+      m = this.sliced(new THREE.MeshStandardMaterial({ color: colour, roughness: 0.55, ...opts }));
       this.cache.set(key, m);
     }
     return m as THREE.MeshStandardMaterial;
@@ -168,6 +194,9 @@ class Materials {
 
   dispose() {
     this.cache.forEach((m) => m.dispose());
+    this.seam.dispose();
+    this.outline.dispose();
+    this.slice?.dispose();
   }
 }
 
@@ -175,27 +204,44 @@ class Materials {
  * Collects geometry per material and merges it into one mesh each, so a
  * course with hundreds of tiles costs a handful of draw calls.
  */
-const seamMat = new THREE.LineBasicMaterial({
-  color: 0x9aa3a8,
-  transparent: true,
-  opacity: 0.55
-});
-
 class Batch {
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
   private lines: THREE.BufferGeometry[] = [];
   private seamLines: THREE.BufferGeometry[] = [];
   private noShadow = new Set<THREE.Material>();
+  /** The piece the shapes added next are part of. */
+  piece: Piece = [0, 0, 0];
+
+  constructor(private slice: Slice | null) {}
 
   add(geo: THREE.BufferGeometry, mat: THREE.Material, at?: THREE.Matrix4, castShadow = true) {
     let g = geo.index ? geo.toNonIndexed() : geo.clone();
     g.deleteAttribute('uv');
     if (!g.getAttribute('normal')) g.computeVertexNormals();
     if (at) g = g.applyMatrix4(at);
+    if (this.slice) mark(g, this.piece);
     if (!castShadow) this.noShadow.add(mat);
     const list = this.parts.get(mat) ?? [];
     list.push(g);
     this.parts.set(mat, list);
+  }
+
+  /** Adds lines as they are. */
+  outline(geo: THREE.BufferGeometry, at?: THREE.Matrix4) {
+    const g = geo.clone();
+    if (at) g.applyMatrix4(at);
+    if (this.slice) mark(g, this.piece);
+    this.lines.push(g);
+  }
+
+  /** The lines alone, not drawn before something is hidden. */
+  outlined(mat: THREE.LineBasicMaterial): THREE.LineSegments | null {
+    const merged = this.lines.length ? mergeGeometries(this.lines) : null;
+    this.lines.forEach((g) => g.dispose());
+    if (!merged) return null;
+    const lines = new THREE.LineSegments(merged, mat);
+    lines.visible = false;
+    return lines;
   }
 
   /** Hexagon outlines of radius `r` around (x, z) at each height in `ys`. */
@@ -211,14 +257,22 @@ class Batch {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    if (this.slice) {
+      mark(g, [x, z, 0]);
+      const heights = g.getAttribute(PIECE);
+      for (let i = 0; i < heights.count; i++)
+        heights.setZ(i, ys[Math.floor(i / 12)] / SMALL_STACKER);
+    }
     this.seamLines.push(g);
   }
 
   edges(geo: THREE.BufferGeometry, at: THREE.Matrix4) {
-    this.lines.push(new THREE.EdgesGeometry(geo, 30).applyMatrix4(at));
+    const g = new THREE.EdgesGeometry(geo, 30).applyMatrix4(at);
+    if (this.slice) mark(g, this.piece);
+    this.lines.push(g);
   }
 
-  flush(group: THREE.Group, edgeMat: THREE.LineBasicMaterial) {
+  flush(group: THREE.Group, edgeMat: THREE.LineBasicMaterial, seamMat: THREE.LineBasicMaterial) {
     for (const [mat, list] of this.parts) {
       const merged = mergeGeometries(list);
       list.forEach((g) => g.dispose());
@@ -226,6 +280,7 @@ class Batch {
       const mesh = new THREE.Mesh(merged, mat);
       mesh.castShadow = !this.noShadow.has(mat);
       mesh.receiveShadow = true;
+      if (this.slice) mesh.customDepthMaterial = this.slice.depth;
       group.add(mesh);
     }
     if (this.lines.length) {
@@ -266,17 +321,17 @@ function geometryOf(model: Model, level: number): Map<Role, THREE.BufferGeometry
 
 /** Collects the pieces drawn from models. */
 class Crowd {
-  private groups = new Map<
-    string,
-    { geometry: THREE.BufferGeometry; mat: THREE.Material; at: THREE.Matrix4[]; shadow: boolean }
-  >();
+  private groups = new Map<string, Placed & { mat: THREE.Material; shadow: boolean }>();
+  /** The piece the parts added next belong to. */
+  piece: Piece = [0, 0, 0];
 
   constructor(
     readonly models: Map<string, Model>,
     /** The level of detail in use. */
     readonly level: number,
     /** Outlines for print, where shading alone does not separate pieces. */
-    private outlines: Batch | null
+    private outlines: Batch | null,
+    private slice: Slice | null
   ) {}
 
   private moving = new Map<string, Moving>();
@@ -285,10 +340,10 @@ class Crowd {
   move(part: Part, tile: number, at: THREE.Matrix4, looks: Record<Role, () => THREE.Material>) {
     let group = this.moving.get(part.model);
     if (!group) {
-      group = new Moving(geometryOf(this.models.get(part.model)!, this.level), looks);
+      group = new Moving(geometryOf(this.models.get(part.model)!, this.level), looks, this.slice);
       this.moving.set(part.model, group);
     }
-    group.add(tile, part, at);
+    group.add(tile, part, at, this.piece);
     if (this.outlines)
       for (const g of geometryOf(this.models.get(part.model)!, 1).values())
         this.outlines.edges(g, at.clone().multiply(standing(part, [], 0)));
@@ -309,8 +364,9 @@ class Crowd {
       const mat = paint(role);
       const key = `${name}:${role}:${mat.id}`;
       let group = this.groups.get(key);
-      if (!group) this.groups.set(key, (group = { geometry, mat, at: [], shadow }));
+      if (!group) this.groups.set(key, (group = { geometry, mat, at: [], pieces: [], shadow }));
       group.at.push(at);
+      group.pieces.push(this.piece);
     }
     if (this.outlines && outline)
       for (const g of geometryOf(model, model.levels.length - 1).values())
@@ -321,15 +377,16 @@ class Crowd {
   flush(group: THREE.Group): Moving[] {
     for (const part of this.moving.values()) part.flush(group);
     const byMat = new Map<THREE.Material, { shadow: boolean; list: Placed[] }>();
-    for (const { geometry, mat, at, shadow } of this.groups.values()) {
+    for (const { mat, shadow, ...shapes } of this.groups.values()) {
       const entry = byMat.get(mat) ?? { shadow, list: [] };
-      entry.list.push({ geometry, at });
+      entry.list.push(shapes);
       byMat.set(mat, entry);
     }
     for (const [mat, { shadow, list }] of byMat) {
-      const mesh = new THREE.Mesh(placed(list), mat);
+      const mesh = new THREE.Mesh(placed(list, !!this.slice), mat);
       mesh.castShadow = shadow;
       mesh.receiveShadow = true;
+      if (this.slice) mesh.customDepthMaterial = this.slice.depth;
       group.add(mesh);
     }
     return [...this.moving.values()];
@@ -362,21 +419,27 @@ function standing(part: Part, moves: Move[], now: number): THREE.Matrix4 {
 
 /** The moving parts of one kind, drawn together. */
 class Moving {
-  private spots: { tile: number; part: Part; at: THREE.Matrix4 }[] = [];
+  private spots: { tile: number; part: Part; at: THREE.Matrix4; piece: Piece }[] = [];
   private meshes: THREE.InstancedMesh[] = [];
 
   constructor(
     private shapes: Map<Role, THREE.BufferGeometry>,
-    private looks: Record<Role, () => THREE.Material>
+    private looks: Record<Role, () => THREE.Material>,
+    private slice: Slice | null
   ) {}
 
-  add(tile: number, part: Part, at: THREE.Matrix4) {
-    this.spots.push({ tile, part, at });
+  add(tile: number, part: Part, at: THREE.Matrix4, piece: Piece) {
+    this.spots.push({ tile, part, at, piece });
   }
 
   flush(group: THREE.Group) {
     for (const [role, g] of this.shapes) {
       const mesh = new THREE.InstancedMesh(g.clone(), this.looks[role](), this.spots.length);
+      if (this.slice) {
+        const pieces = new Float32Array(this.spots.flatMap((s) => s.piece));
+        mesh.geometry.setAttribute(PIECE, new THREE.InstancedBufferAttribute(pieces, 3));
+        mesh.customDepthMaterial = this.slice.depth;
+      }
       mesh.castShadow = role !== 'clear';
       mesh.receiveShadow = true;
       // Its parts leave the space they had when it was made.
@@ -409,10 +472,12 @@ class Moving {
 interface Placed {
   geometry: THREE.BufferGeometry;
   at: THREE.Matrix4[];
+  /** What each one is part of. */
+  pieces: Piece[];
 }
 
 /** All of `groups` placed and put into one shape. */
-function placed(groups: Placed[]): THREE.BufferGeometry {
+function placed(groups: Placed[], marked: boolean): THREE.BufferGeometry {
   let points = 0;
   let corners = 0;
   for (const { geometry, at } of groups) {
@@ -422,14 +487,16 @@ function placed(groups: Placed[]): THREE.BufferGeometry {
   const positions = new Float32Array(points * 3);
   const normals = new Float32Array(points * 3);
   const index = new Uint32Array(corners);
+  const owners = marked ? new Float32Array(points * 3) : null;
   let p = 0;
   let c = 0;
-  for (const { geometry, at } of groups) {
+  for (const { geometry, at, pieces } of groups) {
     const from = geometry.getAttribute('position').array;
     const normal = geometry.getAttribute('normal').array;
     const order = geometry.index!.array;
-    for (const { elements: m } of at) {
+    for (const [n, { elements: m }] of at.entries()) {
       const first = p / 3;
+      if (owners) for (let i = 0; i < from.length; i += 3) owners.set(pieces[n], p + i);
       for (let i = 0; i < from.length; i += 3, p += 3) {
         const [x, y, z] = [from[i], from[i + 1], from[i + 2]];
         positions[p] = m[0] * x + m[4] * y + m[8] * z + m[12];
@@ -448,6 +515,7 @@ function placed(groups: Placed[]): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  if (owners) g.setAttribute(PIECE, new THREE.BufferAttribute(owners, 3));
   g.setIndex(new THREE.BufferAttribute(index, 1));
   return g;
 }
@@ -466,6 +534,8 @@ export interface Built {
   /** Height of every tile's shape above its underside, in world units. */
   heights: number[];
   moving: Moving[];
+  /** Outlines of hidden pieces, in a course that can be cut. */
+  outline: THREE.LineSegments | null;
 }
 
 /** Builds the static course model, in the save format's coordinates. */
@@ -487,15 +557,34 @@ export function buildCourse(
   outlines = false
 ): Built {
   const group = new THREE.Group();
-  const batch = new Batch();
+  const batch = new Batch(mats.slice);
   const crowd = models
-    ? new Crowd(models, scene.tiles.length > DETAILED_PIECES ? 1 : 0, outlines ? batch : null)
+    ? new Crowd(
+        models,
+        scene.tiles.length > DETAILED_PIECES ? 1 : 0,
+        outlines ? batch : null,
+        mats.slice
+      )
     : null;
-  const edgeMat = new THREE.LineBasicMaterial({
-    color: mats.c.edge,
-    transparent: true,
-    opacity: mats.c.edgeOpacity
-  });
+  /** Everything added from here on is part of this piece. */
+  const partOf = (piece: Piece) => {
+    batch.piece = piece;
+    if (crowd) crowd.piece = piece;
+  };
+  const ghosts = new Batch(mats.slice);
+  const hexagon = new THREE.BufferGeometry().setFromPoints(
+    Array.from({ length: 12 }, (_, i) => {
+      const a = (Math.PI / 3) * Math.ceil(i / 2);
+      return new THREE.Vector3(TILE_RADIUS * Math.cos(a), 0, TILE_RADIUS * Math.sin(a));
+    })
+  );
+  const edgeMat = mats.sliced(
+    new THREE.LineBasicMaterial({
+      color: mats.c.edge,
+      transparent: true,
+      opacity: mats.c.edgeOpacity
+    })
+  );
 
   // Base plates are one dark sheet with recessed slots. Plates nothing stands
   // on are faded so a small course on many plates still reads.
@@ -535,6 +624,7 @@ export function buildCourse(
       const rim = empty ? fadedPlate : rimMat;
       for (const c of cells) {
         const [x, z] = pos(c);
+        partOf([x, z, layer.upper]);
         if (crowd?.has('PlateCell')) {
           crowd.add('PlateCell', at(x, y, z), (role) => (role === 'dark' ? seat : rim), {
             shadow: false,
@@ -547,11 +637,14 @@ export function buildCourse(
       }
       for (const c of halves) {
         const [x, z] = pos(c);
+        partOf([x, z, layer.upper]);
         batch.add(half, empty ? fadedPlate : plateMat, at(x, y, z), false);
       }
     } else {
       for (const c of cells) {
         const [x, z] = pos(c);
+        // A layer goes with what stands on it.
+        partOf([x, z, layer.upper]);
         if (crowd?.has('LayerCell')) {
           crowd.add('LayerCell', at(x, y, z), (role) => (role === 'dark' ? glassMat : glassEdge), {
             shadow: false,
@@ -587,12 +680,14 @@ export function buildCourse(
     if (crowd?.has('Stacker') && crowd.has('StackerSmall') && stackers <= DETAILED_STACKERS) {
       for (let h = from; h < to;) {
         const small = (to - h) % 2 === 1;
+        partOf([x, z, h + (small ? 1 : 2)]);
         crowd.add(small ? 'StackerSmall' : 'Stacker', at(x, levelHeight(h), z), () => columnMat);
         h += small ? 1 : 2;
       }
       return;
     }
     const height = levelHeight(to - from) - 0.04;
+    partOf(standingAt(x, z, from));
     batch.add(hexPrism(1.15, height), crowd ? columnMat : stackerMat, at(x, levelHeight(from), z));
     const seams: number[] = [];
     let h = from + ((to - from) % 2 === 1 ? 1 : 2);
@@ -616,9 +711,15 @@ export function buildCourse(
   const heights: number[] = [];
   scene.tiles.forEach((tile, i) => {
     if (only && !only.tiles.has(i)) return;
+    const [x, z] = cellCentre(tile.cell);
+    // A tower holds up others like a column of stackers.
+    partOf(isTower(tile.kind) ? standingAt(x, z, tile.level) : [x, z, tile.level]);
     const height = addTile(scene, i, mats, batch, crowd);
     heights[i] = height;
-    const [x, z] = cellCentre(tile.cell);
+    if (mats.slice) {
+      ghosts.piece = [x, z, tile.level];
+      ghosts.outline(hexagon, at(x, levelHeight(tile.level), z));
+    }
     pick.setMatrixAt(
       i,
       at(x, levelHeight(tile.level), z).multiply(new THREE.Matrix4().makeScale(1, height, 1))
@@ -648,10 +749,12 @@ export function buildCourse(
     const m = at((ax + bx) / 2, bottom + height / 2, (az + bz) / 2).multiply(
       new THREE.Matrix4().makeRotationY(-Math.atan2(bz - az, bx - ax))
     );
+    partOf(standingAt((ax + bx) / 2, (az + bz) / 2, wall.base));
     batch.add(geo, wallMat, m, false);
     batch.edges(geo, m);
     for (const b of wall.balconies) {
       const [x, z] = cellCentre(b.cell);
+      partOf([x, z, b.level]);
       if (crowd?.has('Balcony')) {
         // Its arm goes the shortest way to the wall.
         const along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / length ** 2;
@@ -673,7 +776,15 @@ export function buildCourse(
   for (const [ri, rail] of scene.rails.entries()) {
     if (only && !only.rails.has(ri)) continue;
     const [a, b] = rail.ends.map((e) => e.point);
-    if (a && b) addRail(rail.kind, a, b, mats, batch, crowd);
+    if (!a || !b) continue;
+    if (mats.slice) {
+      partOf([(a[0] + b[0]) / 2, (a[2] + b[2]) / 2, railHeight(scene, rail)]);
+      ghosts.piece = batch.piece;
+      ghosts.outline(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)])
+      );
+    }
+    addRail(rail.kind, a, b, mats, batch, crowd);
   }
 
   // Bridges without a model, drawn fully unfolded: a deck with rails from the bridge piece
@@ -682,6 +793,7 @@ export function buildCourse(
     if (only && !only.tiles.has(span.tile)) continue;
     const [a, b] = span.ends.map((e) => e.point);
     if (!a || !b) continue;
+    partOf([(a[0] + b[0]) / 2, (a[2] + b[2]) / 2, scene.tiles[span.tile].level]);
     addRail('Straight', a, b, mats, batch, null);
     const deckMat = mats.standard(FAMILY_COLOURS.mechanism, {
       roughness: 0.45,
@@ -709,6 +821,8 @@ export function buildCourse(
     const a = zipMastTop(scene, scene.tiles[rope.start]);
     const b = zipMastTop(scene, scene.tiles[rope.end]);
     const curve = new THREE.LineCurve3(new THREE.Vector3(...a), new THREE.Vector3(...b));
+    const highest = Math.max(scene.tiles[rope.start].level, scene.tiles[rope.end].level);
+    partOf([(a[0] + b[0]) / 2, (a[2] + b[2]) / 2, highest]);
     batch.add(
       new THREE.TubeGeometry(curve, 1, 0.06, 6),
       mats.standard(0xd8d2c4, { roughness: 0.6 }),
@@ -718,8 +832,10 @@ export function buildCourse(
   }
 
   const moving = crowd?.flush(group) ?? [];
-  batch.flush(group, edgeMat);
-  return { group, pick, heights, moving };
+  batch.flush(group, edgeMat, mats.seam);
+  const outline = ghosts.outlined(mats.outline);
+  if (outline) group.add(outline);
+  return { group, pick, heights, moving, outline };
 }
 
 /** Adds a tile and returns its height above its underside, in world units. */
@@ -1297,6 +1413,30 @@ function idSprite(id: number): THREE.Sprite {
   return sprite;
 }
 
+/** A white ring around a marble, always facing the camera and in front of everything. */
+function ringSprite(): THREE.Sprite {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, size / 2 - 14, 0, Math.PI * 2);
+  ctx.lineWidth = 22;
+  ctx.strokeStyle = '#142a20';
+  ctx.stroke();
+  ctx.lineWidth = 13;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map, depthTest: false, toneMapped: false })
+  );
+  sprite.scale.setScalar(MARBLE_RADIUS * 4);
+  sprite.renderOrder = 25;
+  return sprite;
+}
+
 const dimmed = new WeakMap<THREE.Material, THREE.Material>();
 
 /**
@@ -1316,6 +1456,8 @@ function setDimmed(group: THREE.Group, on: boolean, print = false) {
     let faded = dimmed.get(original);
     if (!faded) {
       faded = original.clone();
+      faded.onBeforeCompile = original.onBeforeCompile;
+      faded.customProgramCacheKey = original.customProgramCacheKey;
       if (print) {
         if ('color' in faded && faded.color instanceof THREE.Color) {
           faded.color.lerp(new THREE.Color(0xffffff), 0.55);
@@ -1335,7 +1477,11 @@ function setDimmed(group: THREE.Group, on: boolean, print = false) {
 }
 
 interface Track {
+  /** Index of the marble. */
+  marble: number;
   mesh: THREE.Mesh;
+  /** Height of the piece the marble is on at each point. */
+  heights: number[];
   points: THREE.Vector3[];
   lengths: number[];
   total: number;
@@ -1378,6 +1524,12 @@ export interface CourseView {
   restart(): void;
   /** Emphasises the route of marble `index` and fades the others, or resets for null. */
   highlightRoute(index: number | null): void;
+  /** How many levels the course can be cut at, 0 when it cannot. */
+  readonly levels: number;
+  /** Shows only the lowest `level` levels, and stops following a marble. */
+  setLevel(level: number): void;
+  /** Clears the way to marble `index` as it rolls, or stops that for null. */
+  follow(index: number | null): void;
   /** Points out places, each a cell from one height to another, or none. */
   pointOut(spots: { cell: [number, number]; lower: number; upper: number }[]): void;
   pause(): void;
@@ -1450,6 +1602,12 @@ export function createCourseView(
     steps?: BuildStep[];
     /** The view fills the screen, with no page to scroll behind it. */
     fullscreen?: boolean;
+    /** Lets the course be cut, if it has levels. */
+    slice?: boolean;
+    /** The level shown or the marble followed has changed. */
+    onSlice?: (level: number, following: number | null) => void;
+    /** A marble was clicked. */
+    onMarble?: (index: number) => void;
     onPlayingChange?: (playing: boolean) => void;
     onHover?: (info: HoverInfo | null) => void;
     /** Called when the wheel scrolls past the model instead of zooming it. */
@@ -1470,7 +1628,10 @@ export function createCourseView(
   container.appendChild(renderer.domElement);
 
   const scene3 = new THREE.Scene();
-  const mats = new Materials(options.light ? LIGHT_COLOURS : COLOURS);
+  const levels = options.slice ? levelsOf(data.scene) : [];
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const slice = levels.length ? new Slice(reducedMotion) : null;
+  const mats = new Materials(options.light ? LIGHT_COLOURS : COLOURS, slice);
   scene3.background = options.transparent ? null : new THREE.Color(mats.c.table);
 
   // A plain room for steel and coloured plastic to reflect. The other pieces
@@ -1740,12 +1901,12 @@ export function createCourseView(
   // starts send theirs one after another, each once the one before has run
   // its way or waits in a piece.
   const rolling: Rolling[] = [];
-  const pending: (Omit<Track, 'timing'> & { index: number })[] = [];
+  const pending: Omit<Track, 'timing'>[] = [];
   const rides: (Move & { tile: number })[][] = [];
   const releasesAtOnce = (start: number) =>
     /^(Starter|KstStarter|Spinner)$/.test(data.scene.tiles[start]?.kind ?? '');
   data.marbles.forEach((marble, i) => {
-    const { points: path, waiting, rides: own } = marbleWay(data.scene, marble);
+    const { points: path, waiting, rides: own, begins } = marbleWay(data.scene, marble);
     rolling[i] = {
       start: marble.start,
       releasedBy: marble.run.released_by ?? null,
@@ -1756,25 +1917,40 @@ export function createCourseView(
     if (path.length < 2) return;
     const colour = MARBLE_COLOURS[i % MARBLE_COLOURS.length];
     const points = path.map((p) => new THREE.Vector3(...p));
+    const heights = wayHeights(data.scene, marble.run.steps, begins, points.length);
+    const lengths = [0];
+    for (let k = 1; k < points.length; k++)
+      lengths.push(lengths[k - 1] + points[k].distanceTo(points[k - 1]));
+    let total = lengths[lengths.length - 1];
+    const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.1);
+    const tube = (radius: number, sides: number) => {
+      const rings = points.length * 3;
+      const g = new THREE.TubeGeometry(curve, rings, radius, sides);
+      if (!slice) return g;
+      const corners = g.getAttribute('position');
+      const pieces = new Float32Array(corners.count * 3);
+      let k = 1;
+      for (let i = 0; i < corners.count; i++) {
+        const along = (Math.floor(i / (sides + 1)) / rings) * total;
+        while (k < lengths.length - 1 && lengths[k] < along) k++;
+        const height = Math.max(heights[k - 1], heights[k]);
+        pieces.set([corners.getX(i), corners.getZ(i), height], i * 3);
+      }
+      g.setAttribute(PIECE, new THREE.BufferAttribute(pieces, 3));
+      return g;
+    };
     const route = new THREE.Mesh(
-      new THREE.TubeGeometry(
-        new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.1),
-        points.length * 3,
-        0.11,
-        8
-      ),
-      new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.75 })
+      tube(0.11, 8),
+      mats.sliced(
+        new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.75 }),
+        'route'
+      )
     );
     world.add(route);
     // A thicker copy shown while this marble's route is highlighted.
     const strong = new THREE.Mesh(
-      new THREE.TubeGeometry(
-        new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.1),
-        points.length * 3,
-        0.24,
-        10
-      ),
-      new THREE.MeshBasicMaterial({ color: colour })
+      tube(0.24, 10),
+      mats.sliced(new THREE.MeshBasicMaterial({ color: colour, transparent: !!slice }), 'highlight')
     );
     strong.visible = false;
     strong.renderOrder = 5;
@@ -1792,10 +1968,6 @@ export function createCourseView(
     mesh.castShadow = true;
     mesh.position.copy(points[0]);
     world.add(mesh);
-    const lengths = [0];
-    for (let k = 1; k < points.length; k++)
-      lengths.push(lengths[k - 1] + points[k].distanceTo(points[k - 1]));
-    let total = lengths[lengths.length - 1];
     // Marbles that wait in one piece queue up behind each other.
     const stays = waiting.map(({ point, step }) => {
       const { tile, time = 0, waits } = marble.run.steps[step];
@@ -1805,7 +1977,7 @@ export function createCourseView(
     const last = stays[stays.length - 1];
     if (last?.until === null) total = last.at;
     Object.assign(rolling[i], { total, stays });
-    pending.push({ index: i, mesh, points, lengths, total });
+    pending.push({ marble: i, mesh, points, heights, lengths, total });
     rides[i] = own.map(({ tile, from, to, entered, left }) => {
       const local = (side: number | null) =>
         side === null ? null : localSide(side, data.scene.tiles[tile].rotation);
@@ -1819,9 +1991,9 @@ export function createCourseView(
     });
   });
   const timings = timing(rolling, MARBLE_GAP);
-  for (const { index, ...track } of pending) {
-    track.mesh.visible = timings[index].delay === 0;
-    tracks.push({ ...track, timing: timings[index] });
+  for (const track of pending) {
+    track.mesh.visible = timings[track.marble].delay === 0;
+    tracks.push({ ...track, timing: timings[track.marble] });
   }
 
   // When the moving part of each piece has something to do.
@@ -1854,9 +2026,83 @@ export function createCourseView(
       while (k < t.lengths.length - 1 && t.lengths[k] < d) k++;
       const span = t.lengths[k] - t.lengths[k - 1] || 1;
       t.mesh.position.lerpVectors(t.points[k - 1], t.points[k], (d - t.lengths[k - 1]) / span);
+      const { x, z } = t.mesh.position;
+      t.mesh.userData.piece = [x, z, Math.max(t.heights[k - 1], t.heights[k])] satisfies Piece;
     }
   };
 
+  // Cutting and following
+  const highest = levels[levels.length - 1] ?? 0;
+  // Seconds in which the cut goes most of the way to a new level.
+  const EASE = 0.09;
+  let level = levels.length;
+  let followed: number | null = null;
+  const cut: Cut = { height: highest, band: 1 };
+  // Tells the followed marble from its route, which has its colour.
+  const rim = ringSprite();
+  const follow: Follow = { amount: 0, marble: [0, 0, 0], height: 0, eye: [0, 0, 0] };
+
+  /** Moves cut and followed place on by `dt` seconds. True until they rest. */
+  const slide = (dt: number): boolean => {
+    if (!slice) return false;
+    const ease = reducedMotion ? 1 : 1 - Math.exp(-dt / EASE);
+    const near = (now: number, to: number, close: number) =>
+      Math.abs(to - now) < close ? to : now + (to - now) * ease;
+    const target = levels[level - 1];
+    cut.height = near(cut.height, target, 0.02);
+    cut.band = 1 + Math.abs(target - cut.height) * 0.6;
+
+    const track = tracks.find((t) => t.marble === followed);
+    if (track) {
+      const { position } = track.mesh;
+      const [x, y, z] = follow.marble;
+      const height = (track.mesh.userData.piece as Piece)[2];
+      // A jump in time fades in anew at the other place.
+      if (position.distanceTo(new THREE.Vector3(x, y, z)) > 3) {
+        follow.amount = 0;
+        follow.height = height;
+      }
+      follow.marble = position.toArray();
+      follow.height = near(follow.height, height, 0.02);
+    }
+    follow.amount = near(follow.amount, track ? 1 : 0, 0.01);
+    follow.eye = [camera.position.x, camera.position.y, -camera.position.z];
+    slice.set(cut, follow);
+
+    const hides = follow.amount > 0 || cut.height < highest;
+    for (const o of [built.outline, ...(stepGroups ?? []).map((g) => g.outline)])
+      if (o) o.visible = hides;
+    for (const o of stepGroups?.[shownStep ?? -1]?.mark.children ?? [])
+      o.visible = slice.hidden([0, 0, o.userData.height]) < 0.5;
+    for (const t of tracks) {
+      const hidden = slice.hidden(t.mesh.userData.piece);
+      t.mesh.scale.setScalar(t.marble === followed ? 1.25 : 1 - 0.55 * hidden);
+      t.mesh.castShadow = hidden < 0.5;
+    }
+    const settled = track ? (track.mesh.userData.piece as Piece)[2] : follow.height;
+    return cut.height !== target || follow.amount !== (track ? 1 : 0) || follow.height !== settled;
+  };
+
+  const setLevel = (to: number) => {
+    level = Math.max(1, Math.min(levels.length, to));
+    followed = null;
+    rim.removeFromParent();
+    options.onSlice?.(level, followed);
+    requestRender();
+  };
+
+  // Build steps are built on first use, one merged group per step, plus a
+  // brass outline on the tiles each step adds.
+  let stepGroups:
+    | {
+        model: THREE.Group;
+        outline: THREE.LineSegments | null;
+        mark: THREE.Group;
+        around: THREE.Box3 | null;
+      }[]
+    | null = null;
+
+  let shownStep: number | null = null;
   let inSight = true;
   // Frames are drawn only while something moves: the marble, or the camera
   // while it settles after a drag.
@@ -1879,6 +2125,7 @@ export function createCourseView(
       again = true;
     }
     if (controls.update()) again = true;
+    if (slide(dt)) again = true;
     renderer.render(scene3, camera);
     if (options.onStats) recordStats(now, again);
     if (again) requestRender();
@@ -2042,7 +2289,11 @@ export function createCourseView(
       -((clientY - rect.top) / rect.height) * 2 + 1
     );
     raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObject(built.pick, false)[0];
+    const hit = raycaster.intersectObject(built.pick, false).find(({ instanceId }) => {
+      if (!slice || instanceId === undefined) return true;
+      const { cell, level } = data.scene.tiles[instanceId];
+      return slice.hidden([...cellCentre(cell), level]) < 0.5;
+    });
     if (hit?.instanceId === undefined) {
       highlightTile(null);
       return options.onHover?.(null);
@@ -2059,13 +2310,33 @@ export function createCourseView(
       y: clientY - rect.top
     });
   };
+  /** The marble within a fingertip of a place on the screen. */
+  const marbleAt = (clientX: number, clientY: number, reach: number): number | null => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    let found: number | null = null;
+    let nearest = reach;
+    for (const t of tracks) {
+      if (!t.mesh.visible) continue;
+      const p = t.mesh.getWorldPosition(new THREE.Vector3()).project(camera);
+      const away = Math.hypot(
+        rect.left + ((p.x + 1) / 2) * rect.width - clientX,
+        rect.top + ((1 - p.y) / 2) * rect.height - clientY
+      );
+      if (away < nearest) [found, nearest] = [t.marble, away];
+    }
+    return found;
+  };
   const onMove = (e: PointerEvent) => {
     if (e.pointerType === 'mouse' && e.buttons === 0) pickAt(e.clientX, e.clientY);
   };
   const onDown = (e: PointerEvent) => (down = { x: e.clientX, y: e.clientY });
   const onUp = (e: PointerEvent) => {
-    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6)
-      pickAt(e.clientX, e.clientY);
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) {
+      const reach = e.pointerType === 'mouse' ? 14 : 26;
+      const marble = options.onMarble ? marbleAt(down.x, down.y, reach) : null;
+      if (marble === null) pickAt(e.clientX, e.clientY);
+      else options.onMarble?.(marble);
+    }
     down = null;
   };
   const onLeave = () => {
@@ -2078,10 +2349,6 @@ export function createCourseView(
   el.addEventListener('pointerup', onUp);
   el.addEventListener('pointerleave', onLeave);
 
-  // Build steps are built on first use, one merged group per step, plus a
-  // brass outline on the tiles each step adds.
-  let stepGroups: { model: THREE.Group; mark: THREE.Group; around: THREE.Box3 | null }[] | null =
-    null;
   // Print badges of each step, so a picture can move them apart.
   const stepBadges: { label: THREE.Sprite; leader: THREE.Line; base: THREE.Vector3 }[][] = [];
   const print = !!options.light;
@@ -2106,8 +2373,7 @@ export function createCourseView(
       },
       models,
       print
-    ).group;
-  let shownStep: number | null = null;
+    );
   /** Shows and fades the pieces for the current step. */
   const showPieces = () => {
     const step = shownStep;
@@ -2122,7 +2388,7 @@ export function createCourseView(
     shownStep = step;
     if (step !== null && !stepGroups) {
       stepGroups = (options.steps ?? []).map((s) => {
-        const model = stepModel(s);
+        const { group: model, outline } = stepModel(s);
         const mark = new THREE.Group();
         for (const i of s.tiles) {
           const t = data.scene.tiles[i];
@@ -2132,6 +2398,7 @@ export function createCourseView(
             markMat
           );
           // On top of the tile, but under a mechanism standing on it.
+          ring.userData.height = t.level;
           ring.position.set(
             x,
             levelHeight(t.level) +
@@ -2165,6 +2432,7 @@ export function createCourseView(
           // the badges of neighbouring pieces do not cover each other.
           const lift = print ? Math.max(3, radius * 0.12) * (1 + (n % 3) * 0.5) : 1.6;
           label.position.set(x, top + lift, z);
+          label.userData.height = base / SMALL_STACKER;
           mark.add(label);
           if (print) {
             const leader = new THREE.Line(
@@ -2183,10 +2451,16 @@ export function createCourseView(
           around.expandByPoint(new THREE.Vector3(x + CELL_RADIUS, top + 2, -z + CELL_RADIUS));
         });
         world.add(model, mark);
-        return { model, mark, around: s.placements.length ? around : null };
+        return { model, outline, mark, around: s.placements.length ? around : null };
       });
     }
     showPieces();
+    if (slice && step !== null) {
+      // What the step adds is never cut away.
+      const added = (options.steps ?? [])[step]?.tiles.map((i) => data.scene.tiles[i].level) ?? [];
+      const needed = levelFor(levels, Math.max(0, ...added));
+      if (needed > level || followed !== null) setLevel(Math.max(needed, level));
+    }
     for (const o of routes()) o.visible = step === null;
     // Released marbles stay hidden until their trigger arrives.
     if (step === null) place();
@@ -2263,7 +2537,7 @@ export function createCourseView(
         if (shownStep === null) place();
         stepGroups?.forEach((g, i) => {
           discard(g.model);
-          g.model = stepModel((options.steps ?? [])[i]);
+          ({ group: g.model, outline: g.outline } = stepModel((options.steps ?? [])[i]));
           world.add(g.model);
         });
         showPieces();
@@ -2280,6 +2554,16 @@ export function createCourseView(
     highlightRoute(index: number | null) {
       highlighted = index;
       applyHighlight(index);
+    },
+    levels: levels.length,
+    setLevel,
+    follow(index: number | null) {
+      followed = slice ? index : null;
+      rim.removeFromParent();
+      tracks.find((t) => t.marble === followed)?.mesh.add(rim);
+      if (followed !== null) level = levels.length;
+      options.onSlice?.(level, followed);
+      requestRender();
     },
     play: () => setPlaying(true),
     restart: () => {

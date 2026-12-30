@@ -3,6 +3,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { pushState, replaceState } from '$app/navigation';
   import { page } from '$app/state';
+  import SliceSlider from '$lib/components/SliceSlider.svelte';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
   import { buildMode, keepAwake } from '$lib/build-mode.svelte';
   import { clearProgress, loadProgress, saveProgress, stepsHash } from '$lib/build-progress';
@@ -57,6 +58,8 @@
   let host = $state<HTMLDivElement | null>(null);
   let list = $state<HTMLElement | null>(null);
   let view = $state.raw<CourseView | null>(null);
+  let level = $state(0);
+  let following = $state<number | null>(null);
   let noModel = $state(false);
   let plan = $state(false);
   let playing = $state(false);
@@ -163,8 +166,18 @@
           autoplay: false,
           fullscreen: true,
           steps,
+          slice: true,
+          onSlice: (shown, marble) => {
+            level = shown;
+            following = marble;
+            // No list here to switch the route off again.
+            if (marble === null) view?.highlightRoute(null);
+          },
+          onMarble: (marble) => follow(marble),
           onPlayingChange: (p) => (playing = p)
         });
+        level = created.levels;
+        following = null;
         view = created;
         showInModel();
       });
@@ -175,6 +188,12 @@
       };
     });
   });
+
+  function follow(marble: number) {
+    const next = following === marble ? null : marble;
+    view?.highlightRoute(next);
+    view?.follow(next);
+  }
 
   function showInModel() {
     view?.pointOut([]);
@@ -238,8 +257,8 @@
 
   function onKey(e: KeyboardEvent) {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
-    // The model moves with the arrow keys while it has the focus.
-    if ((e.target as Element).tagName === 'CANVAS') return;
+    // The model and its slider move with the arrow keys while they have the focus.
+    if ((e.target as Element).matches('canvas, input[type="range"]')) return;
     if (screen === 'step' && e.key === 'ArrowRight') next();
     else if (screen === 'step' && e.key === 'ArrowLeft') back();
     else return;
@@ -299,6 +318,14 @@
           />
           {#if noModel}<p>{m.mode.noModel}</p>{/if}
         </div>
+      {/if}
+      {#if view?.levels && !plan}
+        <SliceSlider
+          {view}
+          {level}
+          {following}
+          onunfollow={() => following !== null && follow(following)}
+        />
       {/if}
       {#if !noModel}
         <div class="switch" role="group" aria-label={m.mode.viewLabel}>
