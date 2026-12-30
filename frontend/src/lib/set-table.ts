@@ -80,6 +80,8 @@ export interface TableFilter {
   /** Also show pieces that none of the shown sets has. */
   every: boolean;
   piece: string;
+  /** Numbers only, without pictures; on phones a table and no list. */
+  compact: boolean;
 }
 
 export const NO_FILTER: TableFilter = {
@@ -87,7 +89,8 @@ export const NO_FILTER: TableFilter = {
   line: '',
   mine: false,
   every: false,
-  piece: ''
+  piece: '',
+  compact: false
 };
 
 export function readFilter(params: URLSearchParams): TableFilter {
@@ -103,7 +106,8 @@ export function readFilter(params: URLSearchParams): TableFilter {
     line: known('line', TABLE_LINES),
     mine: params.get('mine') === '1',
     every: params.get('every') === '1',
-    piece: (params.get('piece') ?? '').slice(0, 60)
+    piece: (params.get('piece') ?? '').slice(0, 60),
+    compact: params.get('view') === 'compact'
   };
 }
 
@@ -114,6 +118,7 @@ export function filterQuery(f: TableFilter): string {
   if (f.mine) params.set('mine', '1');
   if (f.every) params.set('every', '1');
   if (f.piece.trim()) params.set('piece', f.piece.trim());
+  if (f.compact) params.set('view', 'compact');
   const query = params.toString();
   return query && `?${query}`;
 }
@@ -157,6 +162,28 @@ export function shownRows(
 export function namesPiece(row: TableRow, words: string): boolean {
   const q = fold(words);
   return q !== '' && fold(`${row.label} ${localPieceName(row.label, 'de')}`).includes(q);
+}
+
+/** How dark a number is in the compact table, from 1 to 5. */
+export const shade = (n: number) => [2, 4, 8, 16].filter((from) => n >= from).length + 1;
+
+const VIEW_KEY = 'murmelbahn.table';
+
+/** Whether this browser was last left on the compact table. */
+export function prefersCompact(): boolean {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'compact';
+  } catch {
+    return false;
+  }
+}
+
+export function rememberView(compact: boolean): void {
+  try {
+    localStorage.setItem(VIEW_KEY, compact ? 'compact' : 'pictures');
+  } catch {
+    // Without storage the choice lives in the address only.
+  }
 }
 
 /** The table as text for spreadsheets, which in German separate by semicolon. */

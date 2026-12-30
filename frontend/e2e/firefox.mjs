@@ -86,6 +86,17 @@ for (const [width, height] of [
     await low('table: sets of a piece', '.list li', 80);
   }
   await shot('table');
+  await page.click('.views div button:nth-child(2)');
+  await low('compact table: rows', '.compact tbody tr:not(.group)', width > 760 ? 25 : 33);
+  await low('compact table: head', '.compact thead', 135);
+  await fits('compact table');
+  const cut = await page.$$eval('.compact thead a', (els) =>
+    els
+      .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
+      .map((e) => e.textContent)
+  );
+  check(`compact table @${width}: whole names`, cut.length === 0, cut.join());
+  await shot('compact');
   await context.close();
 }
 await browser.close();

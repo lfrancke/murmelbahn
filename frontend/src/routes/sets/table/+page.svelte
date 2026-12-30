@@ -1,11 +1,12 @@
 <!--
   Every piece in every set. Wide screens get one table. Phones get a list of
   the pieces, each of which opens to the sets that have it. The server sends
-  both and the browser keeps the one that fits.
+  both and the browser keeps the one that fits. The compact table is the same
+  table without its pictures, on phones too, and is made in the browser only.
 -->
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { replaceState } from '$app/navigation';
+  import { afterNavigate, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import SectionNav from '$lib/components/SectionNav.svelte';
   import SetPicture from '$lib/components/SetPicture.svelte';
@@ -24,7 +25,10 @@
     namesPiece,
     NO_FILTER,
     ownedOf,
+    prefersCompact,
     readFilter,
+    rememberView,
+    shade,
     shortSetName,
     shownRows,
     shownSets,
@@ -45,6 +49,10 @@
   /** Whether the table fits this screen, once that is known. */
   let wide = $state<boolean | null>(null);
   let scroller = $state<HTMLElement>();
+  /** The row and the column followed with the eye in the compact table. */
+  let marked = $state<{ row?: string; set?: string }>({});
+  /** Whether a phone shows the filters above the table. */
+  let unfolded = $state(false);
 
   const noBoxes = $derived(!Object.values(inv.sets).some((n) => n > 0));
   const sets = $derived(shownSets(data.sets, filter, inv.sets));
@@ -66,10 +74,15 @@
     );
   const groups = $derived(byGroup(rows));
   const listed = $derived(byGroup(searching ? rows.filter((r) => hits.has(r.label)) : rows));
+  const markedColumn = $derived(sets.findIndex((s) => s.id === marked.set));
+  const filtersOn = $derived(
+    [filter.piece.trim(), filter.family, filter.line, filter.mine].filter(Boolean).length
+  );
   const ownedTotal = $derived(filter.mine ? rows.reduce((n, r) => n + ownedOf(r, inv), 0) : 0);
 
   onMount(() => {
     filter = readFilter(new URLSearchParams(window.location.search));
+    filter.compact ||= prefersCompact();
     inv = loadInventory();
     const query = window.matchMedia('(min-width: 761px)');
     const measure = () => (wide = query.matches);
@@ -80,10 +93,57 @@
     return () => query.removeEventListener('change', measure);
   });
 
+  function writeAddress() {
+    replaceState(window.location.pathname + filterQuery(filter) + window.location.hash, page.state);
+  }
+
+  // The view this browser remembers belongs in the address as well.
+  afterNavigate(() => {
+    if (filter.compact) writeAddress();
+  });
+
   function change(next: Partial<TableFilter>) {
     filter = { ...filter, ...next };
-    replaceState(window.location.pathname + filterQuery(filter) + window.location.hash, page.state);
+    writeAddress();
     if ('piece' in next) showHit();
+  }
+
+  function show(compact: boolean) {
+    rememberView(compact);
+    change({ compact });
+    if (searching) showHit();
+  }
+
+  /** A number marks its row and its column, a heading its own line. */
+  function mark(e: MouseEvent) {
+    const target = e.target as HTMLElement;
+    const cell = target.closest<HTMLTableCellElement>('td, th');
+    if (!filter.compact || !cell || target.closest('a')) return;
+    const { row, set } = lineOf(cell);
+    if (!row && !set) return;
+    const again = (!row || row === marked.row) && (!set || set === marked.set);
+    marked = {
+      row: row ? (again ? undefined : row) : marked.row,
+      set: set ? (again ? undefined : set) : marked.set
+    };
+  }
+
+  /** With the keyboard, the line of the name that has the focus is marked. */
+  function markFocused(e: FocusEvent) {
+    const link = e.target as HTMLElement;
+    const cell = link.closest<HTMLTableCellElement>('th');
+    if (filter.compact && cell && link.matches(':focus-visible')) marked = lineOf(cell);
+  }
+
+  function lineOf(cell: HTMLTableCellElement): { row?: string; set?: string } {
+    const tr = cell.parentElement as HTMLTableRowElement;
+    if (tr.matches('.group, .families')) return {};
+    const lines = [...(scroller?.querySelectorAll('tbody tr:not(.group)') ?? [])];
+    const all = groups.flatMap((g) => g.rows);
+    return {
+      row: all[lines.indexOf(tr)]?.label,
+      set: sets[cell.cellIndex - (filter.mine ? 2 : 1)]?.id
+    };
   }
 
   /** Brings the first marked row under the head of the table. */
@@ -101,7 +161,13 @@
    * as elements of their own they would make the page five times as big.
    */
   const cells = (row: TableRow) =>
-    sets.map((s) => `<td>${Number(row.counts[s.id]) || ''}</td>`).join('');
+    sets
+      .map((s) => {
+        const n = Number(row.counts[s.id]) || 0;
+        if (!n) return '<td></td>';
+        return filter.compact ? `<td class="n${shade(n)}">${n}</td>` : `<td>${n}</td>`;
+      })
+      .join('');
 
   const inSets = (row: TableRow) =>
     sets.filter((s) => row.counts[s.id]).sort((a, b) => row.counts[b.id] - row.counts[a.id]);
@@ -134,7 +200,31 @@
   </p>
 </header>
 
-<div class="filters">
+<div class="views">
+  <div role="group" aria-label={m.sets.tableView}>
+    <button type="button" class="pill" aria-pressed={!filter.compact} onclick={() => show(false)}>
+      <span class="wide">{m.sets.tablePictures}</span>
+      <span class="narrow">{m.sets.tableAsList}</span>
+    </button>
+    <button type="button" class="pill" aria-pressed={filter.compact} onclick={() => show(true)}>
+      <span class="wide">{m.sets.tableCompact}</span>
+      <span class="narrow">{m.sets.tableAsTable}</span>
+    </button>
+  </div>
+  {#if filter.compact}
+    <button
+      type="button"
+      class="pill fold"
+      aria-expanded={unfolded}
+      aria-controls="table-filters"
+      onclick={() => (unfolded = !unfolded)}
+    >
+      {m.sets.tableFilters(filtersOn)}
+    </button>
+  {/if}
+</div>
+
+<div class="filters" id="table-filters" class:folded={filter.compact && !unfolded}>
   <label class="find">
     <span>{m.pieces.find}</span>
     <input
@@ -206,8 +296,9 @@
   {/if}
 </div>
 
-{#if sets.length && wide !== false}
+{#if sets.length && (filter.compact || wide !== false)}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users have to be able to scroll it) -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (marking a line only helps the eye, and the focus on a name does it too) -->
   <div
     class="scroller"
     role="region"
@@ -216,75 +307,87 @@
     bind:this={scroller}
     style:--columns={sets.length}
     class:mine={filter.mine}
+    class:compact={filter.compact}
+    onclick={mark}
+    onfocusin={markFocused}
   >
-    <table>
-      <colgroup>
-        <col class="name-column" />
-        {#if filter.mine}<col class="have-column" />{/if}
-        <col span={sets.length} />
-      </colgroup>
-      <thead>
-        <tr class="families">
-          <td></td>
-          {#if filter.mine}<td></td>{/if}
-          {#each families as f (f.name)}
-            <th scope="colgroup" colspan={f.size}><span>{f.name}</span></th>
-          {/each}
-        </tr>
-        <tr>
-          <th scope="col">{m.sets.piece}</th>
-          {#if filter.mine}<th scope="col" class="have">{m.sets.tableHave}</th>{/if}
-          {#each sets as s, i (s.id)}
-            <th
-              scope="col"
-              class:first={i > 0 && setCategory(s.id) !== setCategory(sets[i - 1].id)}
-            >
-              <SetPicture id={s.id} kinds={s.pictures} />
-              <a href={localPath(`/sets/${s.id}`, lang)} title={s.name}>{shortSetName(s.name)}</a>
-              {#if filter.mine && inv.sets[s.id] > 1}<b>{inv.sets[s.id]}×</b>{/if}
-            </th>
-          {/each}
-        </tr>
-      </thead>
-      {#each groups as g (g.group)}
-        <tbody>
-          <tr class="group">
-            <th scope="rowgroup" colspan={sets.length + (filter.mine ? 2 : 1)}>
-              <span>{m.pieces.groups[g.group]}</span>
-            </th>
+    <div class="whole">
+      <table>
+        <colgroup>
+          <col class="name-column" />
+          {#if filter.mine}<col class="have-column" />{/if}
+          <col span={sets.length} />
+        </colgroup>
+        <thead>
+          <tr class="families">
+            <td></td>
+            {#if filter.mine}<td></td>{/if}
+            {#each families as f (f.name)}
+              <th scope="colgroup" colspan={f.size}><span>{f.name}</span></th>
+            {/each}
           </tr>
-          {#each g.rows as row (row.label)}
-            {@const path = piecePath(row.label)}
-            <tr class:hit={hits.has(row.label)}>
-              <th scope="row">
-                <div>
-                  <SmallPiece label={row.label} />
-                  {#if path}
-                    <a href={localPath(path, lang)}>{localPieceName(row.label, lang)}</a>
-                  {:else}
-                    <span>{localPieceName(row.label, lang)}</span>
-                  {/if}
-                </div>
+          <tr>
+            <th scope="col">{m.sets.piece}</th>
+            {#if filter.mine}<th scope="col" class="have">{m.sets.tableHave}</th>{/if}
+            {#each sets as s, i (s.id)}
+              <th
+                scope="col"
+                class:marked={filter.compact && s.id === marked.set}
+                class:first={i > 0 && setCategory(s.id) !== setCategory(sets[i - 1].id)}
+              >
+                {#if !filter.compact}<SetPicture id={s.id} kinds={s.pictures} />{/if}
+                <a href={localPath(`/sets/${s.id}`, lang)} title={s.name}>{shortSetName(s.name)}</a>
+                {#if filter.mine && inv.sets[s.id] > 1}<b>{inv.sets[s.id]}×</b>{/if}
               </th>
-              {#if filter.mine}<td class="have">{ownedOf(row, inv)}</td>{/if}
-              <!-- eslint-disable-next-line svelte/no-at-html-tags -- numbers only -->
-              {@html cells(row)}
+            {/each}
+          </tr>
+        </thead>
+        {#each groups as g (g.group)}
+          <tbody>
+            <tr class="group">
+              <th scope="rowgroup" colspan={sets.length + (filter.mine ? 2 : 1)}>
+                <span>{m.pieces.groups[g.group]}</span>
+              </th>
             </tr>
-          {/each}
-        </tbody>
-      {/each}
-      <tfoot>
-        <tr>
-          <th scope="row">{m.sets.tableTotal}</th>
-          {#if filter.mine}<td class="have">{ownedTotal}</td>{/if}
-          {#each sets as s (s.id)}<td>{s.total}</td>{/each}
-        </tr>
-      </tfoot>
-    </table>
+            {#each g.rows as row (row.label)}
+              {@const path = piecePath(row.label)}
+              <tr
+                class:hit={hits.has(row.label)}
+                class:marked={filter.compact && row.label === marked.row}
+              >
+                <th scope="row">
+                  <div>
+                    {#if !filter.compact}<SmallPiece label={row.label} />{/if}
+                    {#if path}
+                      <a href={localPath(path, lang)}>{localPieceName(row.label, lang)}</a>
+                    {:else}
+                      <span>{localPieceName(row.label, lang)}</span>
+                    {/if}
+                  </div>
+                </th>
+                {#if filter.mine}<td class="have">{ownedOf(row, inv)}</td>{/if}
+                <!-- eslint-disable-next-line svelte/no-at-html-tags -- numbers only -->
+                {@html cells(row)}
+              </tr>
+            {/each}
+          </tbody>
+        {/each}
+        <tfoot>
+          <tr>
+            <th scope="row">{m.sets.tableTotal}</th>
+            {#if filter.mine}<td class="have">{ownedTotal}</td>{/if}
+            {#each sets as s (s.id)}<td>{s.total}</td>{/each}
+          </tr>
+        </tfoot>
+      </table>
+      {#if filter.compact && markedColumn >= 0}
+        <div class="column" style:--at={markedColumn} aria-hidden="true"></div>
+      {/if}
+    </div>
   </div>
 {/if}
 
-{#if sets.length && wide !== true}
+{#if sets.length && !filter.compact && wide !== true}
   <div class="list">
     {#each listed as g (g.group)}
       <h2>{m.pieces.groups[g.group]}</h2>
@@ -322,12 +425,37 @@
 {/if}
 
 <style>
+  .views {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 1.25rem;
+  }
+  .views div {
+    display: flex;
+  }
+  .views div .pill:first-child {
+    border-radius: var(--radius-control) 0 0 var(--radius-control);
+  }
+  .views div .pill:last-child {
+    margin-left: -1.5px;
+    border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  }
+  .views .pill[aria-pressed='true'] {
+    z-index: 1;
+    font-weight: 800;
+  }
+  .narrow,
+  .fold {
+    display: none;
+  }
   .filters {
     display: flex;
     flex-wrap: wrap;
     align-items: end;
     gap: 0.75rem 1rem;
-    margin-top: 1.5rem;
+    margin-top: 1rem;
   }
   .filters label {
     display: grid;
@@ -390,6 +518,10 @@
   }
   .scroller.mine {
     --have: 5rem;
+  }
+  .whole {
+    position: relative;
+    width: max-content;
   }
   /* The same width for every set, so the browser never has to measure all cells. */
   table {
@@ -525,6 +657,12 @@
   tbody tr.hit:not(.group) > :global(:not(:empty)) {
     background: var(--color-brass);
   }
+  /* The color of links is too faint on brass. */
+  .marked th a,
+  th.marked a,
+  .hit th a {
+    color: var(--color-ink);
+  }
   /* Firefox lets go of a fixed cell that is a flex box itself. */
   tbody th div {
     --small-piece: 3.2rem;
@@ -535,11 +673,165 @@
     overflow-wrap: anywhere;
   }
 
+  .compact {
+    --name: 14rem;
+    --column: 2rem;
+    max-height: calc(100vh - 0.25rem);
+    scroll-padding: 9rem 0.5rem 2rem calc(var(--name) + var(--have) + 0.5rem);
+  }
+  .compact.mine {
+    --have: 3.2rem;
+  }
+  .compact table {
+    font-size: 0.85rem;
+  }
+  .compact :is(th, td),
+  .compact tbody :global(td) {
+    height: 1.5rem;
+    padding: 0;
+  }
+  .compact tr > :first-child {
+    padding-left: 0.6rem;
+  }
+  .compact .families :is(th, td) {
+    height: 1.15rem;
+    padding: 0 0 0 0.25rem;
+    line-height: 1.15rem;
+  }
+  .compact .families th span {
+    left: calc(var(--name) + var(--have) + 0.25rem);
+    font-size: 0.85rem;
+  }
+  .compact thead tr:last-child th {
+    padding: 0.1rem 0;
+    font-size: 0.75rem;
+    line-height: 1.2;
+    vertical-align: bottom;
+  }
+  .compact thead tr:last-child th:first-child {
+    padding-left: 0.6rem;
+  }
+  .compact thead tr:last-child th:is(:first-child, .have) {
+    font-size: 0.85rem;
+  }
+  .compact tfoot :is(th, td) {
+    height: 1.25rem;
+  }
+  /* Reads from the bottom up, like the back of a book. */
+  .compact thead a {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: 1.95rem;
+    height: 5.7rem;
+    margin: 0 auto;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    text-align: left;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 1px;
+  }
+  .compact .group th {
+    height: 1.25rem;
+    padding: 0 0.6rem;
+    font-size: 0.9rem;
+    line-height: 1.25rem;
+  }
+  .compact .group span {
+    left: 0.6rem;
+  }
+  /* The link is as high as the whole row, with the line above it. */
+  .compact tbody th div {
+    margin-top: -1px;
+    line-height: 1.15;
+  }
+  .compact tbody th div :is(a, span) {
+    display: flex;
+    align-items: center;
+    min-height: 1.5rem;
+  }
+  /* The number says how many; the shade lets much and little be seen from afar. */
+  .compact tbody tr > :global(td.n1:not(.have)) {
+    background: #e6f4f5;
+  }
+  .compact tbody tr > :global(td.n2:not(.have)) {
+    background: #bfe0e3;
+  }
+  .compact tbody tr > :global(td.n3:not(.have)) {
+    background: #86c2c8;
+  }
+  .compact tbody tr > :global(td.n4:not(.have)) {
+    background: #0f7282;
+    color: #ffffff;
+  }
+  .compact tbody tr > :global(td.n5:not(.have)) {
+    background: #083f49;
+    color: #ffffff;
+  }
+  .compact tbody tr.marked > :global(td:empty) {
+    background: var(--color-brass-soft);
+  }
+  .compact tbody tr.marked > :global(*) {
+    box-shadow:
+      inset 0 2px var(--color-accent-strong),
+      inset 0 -2px var(--color-accent-strong);
+  }
+  /* Forced colors drop shadows and backgrounds. */
+  @media (forced-colors: active) {
+    .compact tbody tr.marked > :global(*) {
+      border-block: 2px solid;
+    }
+    .compact thead th.marked {
+      border-inline: 2px solid;
+    }
+  }
+  .compact thead tr:last-child th.marked,
+  .compact tbody tr.marked > th {
+    background: var(--color-brass);
+  }
+  /* Lies over the numbers and under the fixed rows and columns. */
+  .column {
+    position: absolute;
+    z-index: 0;
+    top: 0;
+    left: calc(var(--name) + var(--have) + var(--at) * var(--column));
+    width: var(--column);
+    height: 100%;
+    border: solid var(--color-accent-strong);
+    border-width: 0 2px;
+    background: #fdf2d5;
+    mix-blend-mode: multiply;
+    pointer-events: none;
+  }
+
   .list {
     display: none;
   }
   @media (max-width: 760px) {
-    .filters {
+    .wide {
+      display: none;
+    }
+    .narrow {
+      display: inline;
+    }
+    .fold {
+      display: inline-flex;
+    }
+    .filters.folded {
+      display: none;
+    }
+    .compact {
+      --name: 7.5rem;
+      max-height: calc(100vh - var(--tab-bar) - 4rem);
+      max-height: calc(100svh - var(--tab-bar) - 4rem);
+    }
+    .compact table {
+      font-size: 0.8rem;
+    }
+    .compact tbody th div :is(a, span) {
+      min-height: 1.8rem;
+    }
+    .filters:not(.folded) {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       margin-top: 1rem;
@@ -558,7 +850,7 @@
     }
   }
   @media (max-width: 760px) and (scripting: enabled) {
-    .scroller {
+    .scroller:not(.compact) {
       display: none;
     }
     .list {
@@ -567,6 +859,7 @@
   }
   /* The filters work in the browser only. */
   @media (scripting: none) {
+    .views,
     .filters,
     .csv {
       display: none;

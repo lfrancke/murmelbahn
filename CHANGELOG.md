@@ -1,5 +1,11 @@
 # Murmelbahn Changelog
 
+## 2026-12-31
+
+- The table of all sets and pieces has a compact view: numbers only, shaded by how many there are, with more than
+  30 sets and 30 pieces on a computer screen at once. A click marks a row or a column. Phones can switch
+  from the list to this table
+
 ## 2026-12-30
 
 - One page for "What can I build?": count your boxes and see below what you can build, what is nearly possible,
