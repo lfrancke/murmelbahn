@@ -598,7 +598,7 @@ console.log('Pieces');
     const boxes = await page.$$eval('.boxes a', (els) => els.map((e) => e.getAttribute('href')));
     check(
       'piece: links its boxes',
-      boxes.some((h) => h.startsWith('/sets#set-')),
+      boxes.some((h) => h.startsWith('/sets/')),
       boxes.join()
     );
     const own = await text(page, '.owned');
@@ -637,6 +637,42 @@ console.log('comparing sets');
   await bothWidths('compare, nothing chosen', empty, {}, async (page) => {
     check('compare: two empty choices', (await page.$$('select')).length === 2);
     check('compare: no table yet', (await page.$('table')) === null);
+  });
+}
+
+console.log('a set');
+{
+  check('sets: unknown set is 404', (await respond('/sets/nonsense')).status === 404);
+  check('sets: no page for a built-in name', (await respond('/sets/constructor')).status === 404);
+  const german = await (await respond('/de/sets/action_volcano')).text();
+  check('sets: German page', german.includes('Im Kasten') && german.includes('lang="de"'));
+  const map = await (await respond('/sitemap.xml')).text();
+  check('sitemap: sets', map.includes('/de/sets/action_volcano<'));
+
+  const cascade = await render('/sets/action_cascade', 'set');
+  await bothWidths('set', cascade, {}, async (page) => {
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: 'networkidle0' });
+    const rows = await page.$$eval('.pieces li', (els) => els.length);
+    check('set: its pieces', rows > 0 && rows <= Object.keys(sets.action_cascade.content).length);
+    check('set: nothing personal without boxes', (await page.$('.gains .mine')) === null);
+    await page.click('.own .stepper button:last-child');
+    const stored = await page.evaluate(
+      () => JSON.parse(localStorage.getItem('murmelbahn.inventory')).sets
+    );
+    check('set: counting stores the box', stored.action_cascade === 1, JSON.stringify(stored));
+    await page.evaluate(() => localStorage.clear());
+  });
+  await bothWidths('set, with boxes', cascade, { inventory: INVENTORY }, async (page) => {
+    await page.waitForSelector('.gains .mine');
+    check('set: pieces in the other boxes', (await page.$$('.pieces small')).length > 0);
+    const link = await page.$eval('.ways .primary', (e) => e.href);
+    const p = JSON.parse(Buffer.from(new URL(link).searchParams.get('p'), 'base64url').toString());
+    check(
+      'set: generates with the stored boxes and this one',
+      p.inventory.sets.starter_xxl === 2 && p.inventory.sets.action_cascade === 1,
+      JSON.stringify(p)
+    );
   });
 }
 

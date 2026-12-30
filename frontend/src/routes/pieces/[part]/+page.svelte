@@ -114,7 +114,7 @@
     <ul class="boxes">
       {#each boxes as b (b.id)}
         <li>
-          <a href={localPath(`/sets#set-${b.id}`, lang)}>{b.name}</a>
+          <a href={localPath(`/sets/${b.id}`, lang)}>{b.name}</a>
           <span class="n">{m.pieces.times(b.count)}</span>
         </li>
       {/each}
