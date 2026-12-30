@@ -234,7 +234,15 @@ await bothWidths(
       /reach(es)? the finish in our simulation/.test(status),
       status
     );
-    check('course finish: marble list', (await page.$('.marbles li')) !== null);
+    const open = () => page.$eval('.marbles', (e) => e.open);
+    check('course finish: marble list is closed', !(await open()));
+    await page.waitForSelector('.marbles button:not(:disabled)');
+    await page.focus('.marbles > summary');
+    await page.keyboard.press('Enter');
+    check('course finish: marble list opens by keyboard', await open());
+    await page.click('.marbles li button');
+    const pressed = await page.$eval('.marbles li button', (e) => e.getAttribute('aria-pressed'));
+    check('course finish: a marble shows its path', pressed === 'true', pressed);
     check('course finish: model is drawn', await drawn(page, '.course-view canvas'));
   }
 );
@@ -249,7 +257,7 @@ await bothWidths(
     const marbles = await text(page, '.marbles');
     check(
       'course lost: lost wording',
-      /our simulation loses this marble/.test(marbles),
+      /our simulation loses this marble/i.test(marbles),
       marbles.slice(0, 160)
     );
   }

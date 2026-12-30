@@ -198,6 +198,7 @@ const en = {
     releasedByUnknown: 'Released by the piece it waited in,',
     marbleN: (n: number) => `Marble ${n}`,
     reachesFinish: 'reaches the finish',
+    reachFinish: (n: number) => `${n} marbles reach the finish`,
     setsFree: (piece: string) => `drops into the ${piece} and releases its marbles`,
     comesToRest: (piece: string) => `comes to rest in the ${piece}`,
     waitsIn: (piece: string) => `waits in the ${piece} for more marbles`,
@@ -205,8 +206,7 @@ const en = {
     losesHere: (reason: string) => `our simulation loses this marble here: ${reason}`,
     losesAt: (piece: string) => `our simulation loses this marble at the ${piece}`,
     doesNotMove: 'does not move',
-    piece: 'piece',
-    start: (n: number) => `Start ${n}`
+    piece: 'piece'
   },
   steps: {
     platesTitle: 'Lay out the base plates',
@@ -815,6 +815,7 @@ const de: Messages = {
     releasedByUnknown: 'Vom Bauteil freigegeben, in dem sie wartete:',
     marbleN: (n) => `Kugel ${n}`,
     reachesFinish: 'erreicht das Ziel',
+    reachFinish: (n) => `${n} Kugeln erreichen das Ziel`,
     setsFree: (piece) => `fällt in den Baustein „${piece}“ und löst seine Kugeln aus`,
     comesToRest: (piece) => `bleibt im Baustein „${piece}“ liegen`,
     waitsIn: (piece) => `wartet im Baustein „${piece}“ auf weitere Kugeln`,
@@ -822,8 +823,7 @@ const de: Messages = {
     losesHere: (reason) => `unsere Simulation verliert diese Kugel hier: ${reason}`,
     losesAt: (piece) => `unsere Simulation verliert diese Kugel am Baustein „${piece}“`,
     doesNotMove: 'bewegt sich nicht',
-    piece: 'Bauteil',
-    start: (n) => `Start ${n}`
+    piece: 'Bauteil'
   },
   steps: {
     platesTitle: 'Grundplatten auslegen',

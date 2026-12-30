@@ -3,7 +3,7 @@
   import { untrack } from 'svelte';
   import type { SceneResponse } from '$lib/scene/types';
   import type { CourseView, HoverInfo, RenderStats } from '$lib/scene/render';
-  import { marbleGroups, routeSummary, statusText } from '$lib/scene/route';
+  import { marbleResults, routeSummary, statusText } from '$lib/scene/route';
   import { MARBLE_COLOURS, css } from '$lib/scene/palette';
   import { pieceLabel } from '$lib/scene/names';
   import { buildMode } from '$lib/build-mode.svelte';
@@ -33,7 +33,7 @@
   const route = $derived(routeSummary(data, lang));
   const status = $derived(statusText(route, lang));
   const hasMarbles = $derived(route.rollable);
-  const groups = $derived(marbleGroups(data, lang));
+  const results = $derived(marbleResults(data, lang));
   let highlighted = $state<number | null>(null);
   let zoomHint = $state(false);
   let zoomHintTimer: ReturnType<typeof setTimeout> | undefined;
@@ -107,6 +107,13 @@
   }
 </script>
 
+{#snippet verdict()}
+  <span class="route-status">
+    <span class="dot" class:ok={status?.result === 'all'} class:some={status?.result === 'some'}
+    ></span>{status?.text ?? m.view.marbles}
+  </span>
+{/snippet}
+
 <figure class="course-view" class:featured={hero} class:demo>
   <div
     class="stage"
@@ -171,11 +178,43 @@
   {/if}
   <div class="bar">
     {#if !hero && !demo}
-      {#if status}
-        <p class="route-status">
-          <span class="dot" class:ok={status.result === 'all'} class:some={status.result === 'some'}
-          ></span>{status.text}
-        </p>
+      {#if results.length > 0}
+        <details class="marbles">
+          <summary>{@render verdict()}</summary>
+          <ul class="results">
+            {#each results as result (result.text)}
+              <li>
+                <span class="text">{result.text}</span>
+                <span class="chips">
+                  {#each result.marbles as i (i)}
+                    <button
+                      type="button"
+                      aria-label={m.route.marbleN(i + 1)}
+                      aria-pressed={highlighted === i}
+                      disabled={!view}
+                      onclick={() => toggleRoute(i)}
+                    >
+                      <span
+                        class="swatch"
+                        aria-hidden="true"
+                        style:background={css(MARBLE_COLOURS[i % MARBLE_COLOURS.length])}
+                      ></span>{i + 1}
+                    </button>
+                  {/each}
+                </span>
+                {#if debug}
+                  <details class="route-debug">
+                    <summary>{m.view.routeById}</summary>
+                    {#each result.marbles as i (i)}<p>{i + 1}: {routeText(i)}</p>{/each}
+                  </details>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+          {#if view}<p class="list-hint">{m.view.listHint}</p>{/if}
+        </details>
+      {:else if status}
+        <p class="alone">{@render verdict()}</p>
       {/if}
     {/if}
     {#if view}
@@ -214,44 +253,6 @@
     {/if}
   </div>
 </figure>
-
-{#if !hero && !demo && groups.length > 0}
-  <section class="marbles" aria-labelledby="marbles-title">
-    <h3 id="marbles-title">{m.view.marbles}</h3>
-    {#each groups as group (group.title)}
-      {#if groups.length > 1}<h4>{group.title}</h4>{/if}
-      <ul>
-        {#each group.lines as line (line.index)}
-          <li>
-            <button
-              type="button"
-              aria-pressed={highlighted === line.index}
-              disabled={!view}
-              onclick={() => toggleRoute(line.index)}
-            >
-              <span
-                class="swatch"
-                aria-hidden="true"
-                style:background={css(MARBLE_COLOURS[line.index % MARBLE_COLOURS.length])}
-              ></span>
-              <span class="text">
-                <strong>{line.label}</strong>
-                <span class:ok={line.ok} class:lost={!line.ok}>{line.outcome}</span>
-              </span>
-            </button>
-            {#if debug}
-              <details class="route-debug">
-                <summary>{m.view.routeById}</summary>
-                <p>{routeText(line.index)}</p>
-              </details>
-            {/if}
-          </li>
-        {/each}
-      </ul>
-    {/each}
-    <p class="list-hint">{m.view.listHint}</p>
-  </section>
-{/if}
 
 <style>
   .perf {
@@ -296,12 +297,12 @@
     text-transform: uppercase;
   }
   .route-debug {
-    margin: 0.25rem 0 0.5rem 2.2rem;
+    margin: 0.4rem 0 0;
     font-size: 0.85rem;
   }
   .route-debug summary {
     cursor: pointer;
-    color: var(--color-ink-soft, #4f565c);
+    color: var(--color-table-soft);
   }
   .route-debug p {
     margin: 0.3rem 0 0;
@@ -394,16 +395,15 @@
   .tip span {
     color: var(--color-ink-soft);
   }
+  /* The controls sit on the line of the result, and its list opens below both. */
   .bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
     gap: 0.5rem 1rem;
     padding: 0.6rem 0.75rem 0.6rem 1rem;
   }
   .route-status {
-    margin: 0;
     color: var(--color-table-soft);
     font-size: 0.92rem;
   }
@@ -427,9 +427,29 @@
     color: var(--color-table-ink);
   }
   .controls {
+    grid-area: 1 / 2;
     display: flex;
     gap: 0.5rem;
-    margin-left: auto;
+  }
+  .alone {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin: 0;
+  }
+  @media (min-width: 761px) {
+    .marbles > summary {
+      max-width: calc(100% - 27rem);
+    }
+  }
+  @media (max-width: 760px) {
+    .bar {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .controls {
+      grid-area: auto;
+      justify-self: end;
+    }
   }
   .controls button {
     white-space: nowrap;
@@ -490,50 +510,81 @@
   }
 
   .marbles {
-    margin-top: 1.75rem;
-    padding-inline: max(clamp(1rem, 4vw, 3rem), calc(50vw - 46rem + clamp(1rem, 4vw, 3rem)));
+    grid-area: 1 / 1 / auto / -1;
   }
-  .marbles h3 {
-    margin: 0;
-    padding-top: 0.7rem;
-    border-top: 1px solid var(--color-line);
-    font-size: 1.25rem;
-    color: var(--color-ink);
-  }
-  .marbles ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-  }
-  .marbles button {
+  .marbles > summary {
     display: flex;
     align-items: center;
-    gap: 0.7rem;
-    width: 100%;
+    gap: 0.6rem;
+    width: fit-content;
     min-height: 44px;
-    padding: 0.5rem 0.25rem;
-    text-align: left;
-    background: transparent;
-    color: var(--color-ink);
-    border: 0;
-    border-bottom: 1px solid var(--color-line);
-    border-radius: 0;
     cursor: pointer;
-    font: inherit;
+    list-style: none;
   }
-  .marbles button:hover:not(:disabled) {
+  .marbles > summary::-webkit-details-marker {
+    display: none;
+  }
+  .marbles > summary::after {
+    content: '';
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin: -0.25rem 0.3rem 0;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  .marbles[open] > summary::after {
+    margin-top: 0.25rem;
+    transform: rotate(225deg);
+  }
+  .marbles > summary:hover .route-status {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .marbles > summary:focus-visible,
+  .chips button:focus-visible {
+    outline: 3px solid var(--color-table-ink);
+    outline-offset: 2px;
+  }
+  .results {
+    list-style: none;
+    margin: 0.4rem 0 0;
+    padding: 0;
+  }
+  .results li {
+    padding: 0.6rem 0;
+    border-top: 1px solid rgb(255 255 255 / 0.25);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.4rem;
+  }
+  .chips button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 0.7rem;
+    border: 0;
+    border-radius: var(--radius-control);
     background: var(--color-card);
+    color: var(--color-ink);
+    font: 650 0.95rem/1 var(--font-sans);
+    cursor: pointer;
   }
-  .marbles button[aria-pressed='true'] {
+  .chips button:hover:not(:disabled) {
     background: var(--color-brass-soft);
   }
-  .marbles button:disabled {
-    cursor: default;
+  .chips button[aria-pressed='true'] {
+    background: var(--color-brass);
   }
-  .marbles button:focus-visible {
-    outline: 3px solid var(--color-accent-strong);
-    outline-offset: 2px;
+  .chips button:disabled {
+    cursor: default;
   }
   .swatch {
     flex-shrink: 0;
@@ -542,29 +593,9 @@
     border-radius: 50%;
     box-shadow: inset 0 -2px 3px rgb(0 0 0 / 0.25);
   }
-  .marbles .text {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 0.4rem;
-  }
-  .marbles .text span {
-    color: var(--color-ink-soft);
-  }
-  .marbles .text span.ok {
-    color: var(--color-ink);
-    font-weight: 650;
-  }
-  .marbles .text span.lost {
-    color: var(--color-ink-soft);
-  }
-  .marbles .list-hint {
-    margin: 0.4rem 0 0;
-    font-size: 0.85rem;
-    color: var(--color-ink-soft);
-  }
-  .marbles h4 {
-    margin: 0.9rem 0 0.1rem;
-    font: 700 1rem var(--font-sans);
-    color: var(--color-ink);
+  .list-hint {
+    margin: 0 0 0.4rem;
+    color: var(--color-table-soft);
+    font-size: 0.9rem;
   }
 </style>
