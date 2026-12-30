@@ -994,6 +994,94 @@ console.log('all sets and pieces');
   }));
   const twice = 2 * Object.values(sets.starter_xxl.content).reduce((a, b) => a + b, 0);
   check('table: own boxes count', own.sets === 1 && own.have === twice, JSON.stringify(own));
+
+  // Counts what is whole between the fixed rows and columns.
+  const inSight = (p) =>
+    p.evaluate(() => {
+      const box = document.querySelector('.scroller');
+      window.scrollTo(0, box.getBoundingClientRect().top + scrollY - 2);
+      const at = (e) => e.getBoundingClientRect();
+      const [top, bottom] = [
+        at(box.querySelector('thead')).bottom,
+        at(box.querySelector('tfoot')).top
+      ];
+      const left = at(box.querySelector('tbody tr:not(.group) th')).right;
+      const right = at(box).left + box.clientWidth + 2;
+      return {
+        sets: [...box.querySelectorAll('thead a')].filter((e) => {
+          const cell = at(e.closest('th'));
+          return cell.left > left - 2 && cell.right < right;
+        }).length,
+        rows: [...box.querySelectorAll('tbody tr:not(.group)')].filter(
+          (e) => at(e).top > top - 2 && at(e).bottom < bottom + 2
+        ).length
+      };
+    });
+  const press = (p, n) => p.click(`.views div button:nth-child(${n})`);
+  await press(page, 2);
+  check('compact table: in the address', page.url().includes('view=compact'), page.url());
+  const own2 = await page.$eval('tfoot .have', (e) => Number(e.innerText));
+  check('compact table: own boxes count the same', own2 === twice, String(own2));
+  await page.click('.tick input');
+  await page.$eval('.find input', (e) => {
+    e.value = '';
+    e.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.setViewport({ width: 1440, height: 900 });
+  const many = await inSight(page);
+  check(
+    'compact table: 30 sets by 30 pieces',
+    many.sets >= 30 && many.rows >= 30,
+    JSON.stringify(many)
+  );
+  const bare = await page.evaluate(() => ({
+    pictures: document.querySelectorAll('.scroller img').length,
+    total: [...document.querySelectorAll('tbody td')].reduce((n, e) => n + Number(e.innerText), 0)
+  }));
+  check(
+    'compact table: every number, no picture',
+    bare.pictures === 0 && bare.total === filled,
+    JSON.stringify(bare)
+  );
+  const marks = () =>
+    page.evaluate(() => [
+      document.querySelectorAll('tr.marked').length,
+      document.querySelectorAll('thead th.marked').length,
+      document.querySelector('.column')
+        ? Math.round(
+            document.querySelector('.column').getBoundingClientRect().left -
+              document.querySelector('thead th.marked').getBoundingClientRect().left
+          )
+        : null
+    ]);
+  const cell = 'tbody tr:nth-child(3) td:nth-child(4)';
+  await page.click(cell);
+  const on = (await marks()).join();
+  await page.click(cell);
+  const off = (await marks()).join();
+  check(
+    'compact table: a number marks its row and column',
+    on === '1,1,0' && off === '0,0,',
+    `${on} ${off}`
+  );
+  await page.focus('.scroller');
+  await page.keyboard.press('Tab');
+  check(
+    'compact table: focus on a set marks it',
+    (await marks()).join() === '0,1,0',
+    (await marks()).join()
+  );
+  await page.goto(page.url().split('?')[0], { waitUntil: 'networkidle0' });
+  check(
+    'compact table: remembered',
+    (await page.$('.scroller.compact')) !== null && page.url().includes('view=compact'),
+    page.url()
+  );
+  await press(page, 1);
+  check(
+    'compact table: and left again',
+    !page.url().includes('view') && (await page.$('.scroller img')) !== null
+  );
   check('table: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await page.close();
 
@@ -1005,6 +1093,22 @@ console.log('all sets and pieces');
     const first = await phone.page.$eval('.list li', (e) => e.innerText);
     check(`table @${width}: a piece opens to its sets`, /\d+×/.test(first), first);
     check(`table @${width}: no horizontal scroll`, (await overflow(phone.page)) <= 0);
+    await press(phone.page, 2);
+    const small = await inSight(phone.page);
+    const most = width === 390 ? 7 : 5;
+    check(`compact table @${width}: sets in sight`, small.sets >= most, JSON.stringify(small));
+    const above = () =>
+      phone.page.$eval('.scroller', (e) => e.getBoundingClientRect().top + scrollY);
+    const folded = await above();
+    await phone.page.$eval('.fold', (e) => e.click());
+    check(
+      `compact table @${width}: the filters are folded away`,
+      folded < 420 && (await above()) > folded + 100,
+      `${folded}`
+    );
+    check(`compact table @${width}: no horizontal scroll`, (await overflow(phone.page)) <= 0);
+    // The choice is remembered, and the next page starts with the list.
+    await press(phone.page, 1);
     check(`table @${width}: no page errors`, phone.errors.length === 0, phone.errors.join(' | '));
     await phone.page.close();
   }
