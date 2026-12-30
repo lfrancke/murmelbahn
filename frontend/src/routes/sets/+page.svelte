@@ -5,6 +5,7 @@
   import { groupSets } from '$lib/sets';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
+  import { setTexts } from '$lib/i18n/set-page';
   import { localPieceName } from '$lib/scene/names';
   let { data } = $props();
   const m = $derived(t(page.data.lang));
@@ -62,6 +63,9 @@
               {/each}
             </tbody>
           </table>
+          <a class="compare" href={localPath(`/sets/${set.id}`, page.data.lang)}>
+            {setTexts(page.data.lang).about}
+          </a>
           <a class="compare" href={localPath(`/sets/compare?s=${set.id}`, page.data.lang)}>
             {m.sets.compareWith}
           </a>
@@ -133,6 +137,7 @@
     margin-top: 1.25rem;
   }
   .compare {
+    margin-right: 1.5rem;
     display: inline-flex;
     align-items: center;
     min-height: 44px;

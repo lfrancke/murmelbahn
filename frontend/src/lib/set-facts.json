@@ -1,0 +1,472 @@
+{
+  "action_adapter_set": {
+    "articles": ["27532"],
+    "shop": "germany",
+    "manual": 664959
+  },
+  "action_ball_box": {
+    "articles": ["27468"],
+    "shop": "germany",
+    "pieces": 17,
+    "manual": 664993
+  },
+  "action_cannon": {
+    "articles": ["22413", "27594", "27600"],
+    "shop": "germany",
+    "pieces": 5,
+    "manual": 663369
+  },
+  "action_cascade": {
+    "articles": ["27620", "27612"],
+    "manual": 664925
+  },
+  "action_cascade_22418": {
+    "articles": ["22418"],
+    "manual": 663363,
+    "shop": "germany"
+  },
+  "action_catapult": {
+    "articles": ["22411"],
+    "shop": "germany",
+    "manual": 663373
+  },
+  "action_colorswap": {
+    "articles": ["22437", "26815"],
+    "manual": 663334
+  },
+  "action_connect": {
+    "articles": ["27469"],
+    "shop": "germany",
+    "manual": 664991
+  },
+  "action_death_star": {
+    "articles": ["23860"],
+    "shop": "germany",
+    "pieces": 201,
+    "manual": 664351
+  },
+  "action_dipper": {
+    "articles": ["22430"],
+    "manual": 663342
+  },
+  "action_drop_n_roll": {
+    "articles": ["27463"],
+    "shop": "abroad",
+    "manual": 665001
+  },
+  "action_dynamo": {
+    "articles": ["12020019"],
+    "shop": "germany",
+    "manual": 714336
+  },
+  "action_electric_cannon": {
+    "articles": ["23745"],
+    "shop": "germany",
+    "pieces": 5,
+    "manual": 664353
+  },
+  "action_elevation": {
+    "articles": ["12020011", "12020032"],
+    "shop": "germany",
+    "pieces": 102,
+    "manual": 707762
+  },
+  "action_flextube": {
+    "articles": ["26978"],
+    "manual": 663343
+  },
+  "action_flip": {
+    "articles": ["26060"],
+    "manual": 664053
+  },
+  "action_flip_n_dip": {
+    "articles": ["27485"],
+    "manual": 664982
+  },
+  "action_focus": {
+    "articles": ["26812"],
+    "pieces": 65,
+    "manual": 664546
+  },
+  "action_fusion": {
+    "articles": ["12020018"],
+    "shop": "germany",
+    "pieces": 161,
+    "manual": 711876
+  },
+  "action_hammer": {
+    "articles": ["27598"],
+    "shop": "abroad",
+    "manual": 664929
+  },
+  "action_jumper": {
+    "manual": 664027
+  },
+  "action_jumper_22421": {
+    "articles": ["22421"],
+    "manual": 663359,
+    "shop": "germany"
+  },
+  "action_kinetic_blast": {
+    "pieces": 159
+  },
+  "action_light": {
+    "articles": ["27467"],
+    "shop": "germany",
+    "pieces": 23,
+    "manual": 664994
+  },
+  "action_looping": {
+    "articles": ["27599"],
+    "manual": 664928
+  },
+  "action_looping_22412": {
+    "articles": ["22412"],
+    "manual": 663371,
+    "shop": "germany"
+  },
+  "action_m_skytrax": {
+    "articles": ["25959"],
+    "shop": "germany",
+    "pieces": 122,
+    "manual": 704416
+  },
+  "action_m_spiderman": {
+    "articles": ["12020017"],
+    "year": 2026,
+    "shop": "germany",
+    "pieces": 102,
+    "manual": 767261
+  },
+  "action_magnetic_stick": {
+    "articles": ["27478"],
+    "shop": "abroad",
+    "manual": 664984
+  },
+  "action_releaser": {
+    "articles": ["27486"],
+    "shop": "germany",
+    "pieces": 2,
+    "manual": 664981
+  },
+  "action_sound": {
+    "articles": ["27466"],
+    "manual": 664997
+  },
+  "action_spinner": {
+    "articles": ["26979"]
+  },
+  "action_spiral": {
+    "articles": ["22424", "26838"],
+    "shop": "germany",
+    "pieces": 3,
+    "manual": 663354
+  },
+  "action_tiptube": {
+    "articles": ["26062"],
+    "shop": "abroad",
+    "manual": 664052
+  },
+  "action_trampoline": {
+    "articles": ["22417", "27621", "27613"],
+    "shop": "germany",
+    "pieces": 5,
+    "manual": 663365
+  },
+  "action_transfer": {
+    "articles": ["26159"],
+    "manual": 664025
+  },
+  "action_transfer_22422": {
+    "articles": ["22422"],
+    "manual": 663357,
+    "shop": "germany"
+  },
+  "action_turbo_lift": {
+    "articles": ["12020010"],
+    "shop": "germany",
+    "manual": 690059
+  },
+  "action_twist": {
+    "articles": ["22576", "23689"],
+    "shop": "abroad",
+    "manual": 669111
+  },
+  "action_vertical_cannon": {
+    "articles": ["27465"],
+    "shop": "germany",
+    "manual": 664998
+  },
+  "action_volcano": {
+    "articles": ["26059"],
+    "manual": 664054
+  },
+  "action_xxl_skytrax": {
+    "articles": ["25960"],
+    "shop": "germany",
+    "pieces": 237,
+    "manual": 686484
+  },
+  "action_xxl_spiderman": {
+    "articles": ["12020013"],
+    "year": 2026,
+    "shop": "germany",
+    "pieces": 181,
+    "manual": 762951
+  },
+  "action_zipline": {
+    "articles": ["26158"],
+    "manual": 664026
+  },
+  "action_zipline_27472": {
+    "articles": ["27472"],
+    "manual": 664988,
+    "shop": "germany"
+  },
+  "advent_2021": {
+    "articles": ["27031"],
+    "year": 2021
+  },
+  "advent_2022": {
+    "articles": ["27273"],
+    "year": 2022
+  },
+  "advent_2025_slopes": {
+    "articles": ["24729"],
+    "shop": "germany",
+    "manual": 664208,
+    "year": 2025
+  },
+  "ext_bridges": {
+    "articles": ["22423", "26169"],
+    "shop": "germany",
+    "pieces": 14,
+    "manual": 663356
+  },
+  "ext_buildings": {
+    "articles": ["22415", "27602", "27610"],
+    "shop": "abroad",
+    "manual": 663367
+  },
+  "ext_impulse": {
+    "articles": ["27287"]
+  },
+  "ext_lifter": {
+    "articles": ["22419", "27622", "27611"],
+    "shop": "germany",
+    "pieces": 28,
+    "manual": 663362
+  },
+  "ext_push": {
+    "articles": ["27286"]
+  },
+  "ext_skytrax": {
+    "articles": ["27483"],
+    "shop": "germany",
+    "manual": 682134
+  },
+  "ext_trax": {
+    "articles": ["22414", "27601", "27609"],
+    "shop": "germany",
+    "pieces": 45,
+    "manual": 663368
+  },
+  "ext_tunnel": {
+    "articles": ["27614", "27623", "26820"],
+    "pieces": 27,
+    "manual": 663361
+  },
+  "ext_twirl": {
+    "articles": ["22435"],
+    "shop": "abroad",
+    "manual": 663336
+  },
+  "game_course": {
+    "articles": ["27018"],
+    "shop": "abroad",
+    "manual": 664396
+  },
+  "game_flow": {
+    "articles": ["27017"],
+    "shop": "abroad",
+    "manual": 664397
+  },
+  "game_impact": {
+    "articles": ["27016"],
+    "manual": 664399
+  },
+  "game_multiform": {
+    "articles": ["27477"],
+    "shop": "abroad",
+    "manual": 664986
+  },
+  "game_switch": {
+    "articles": ["25572"],
+    "shop": "germany",
+    "manual": 664085
+  },
+  "go_explosive": {
+    "articles": ["23704"],
+    "manual": 664356
+  },
+  "go_flexible": {
+    "articles": ["23705"],
+    "shop": "abroad",
+    "manual": 664354
+  },
+  "go_impulsion": {
+    "articles": ["12020015"],
+    "shop": "germany",
+    "pieces": 43,
+    "manual": 687144
+  },
+  "go_rotative": {
+    "articles": ["23703"],
+    "shop": "germany",
+    "manual": 664357
+  },
+  "power_action_controller": {
+    "articles": ["26813"],
+    "shop": "germany",
+    "manual": 664545
+  },
+  "power_action_elevator": {
+    "articles": ["26200"],
+    "shop": "germany",
+    "pieces": 4,
+    "manual": 664014
+  },
+  "power_action_lever": {
+    "articles": ["26186"],
+    "shop": "germany",
+    "manual": 664016
+  },
+  "power_action_starterfinish": {
+    "articles": ["26810"],
+    "shop": "abroad",
+    "manual": 664549
+  },
+  "power_action_switchtrigger": {
+    "articles": ["26214"],
+    "shop": "abroad",
+    "manual": 664011
+  },
+  "power_action_trigger": {
+    "articles": ["26202"],
+    "shop": "germany",
+    "manual": 664013
+  },
+  "power_ext_interaction": {
+    "articles": ["26188"],
+    "shop": "germany",
+    "pieces": 13,
+    "manual": 664015
+  },
+  "power_starter_launch": {
+    "articles": ["27013"],
+    "pieces": 124,
+    "manual": 664402
+  },
+  "power_starter_xxl": {
+    "articles": ["27014"],
+    "manual": 664401
+  },
+  "pro_action_carousel": {
+    "articles": ["22436"],
+    "shop": "abroad",
+    "manual": 663335
+  },
+  "pro_action_helix": {
+    "articles": ["22434"],
+    "shop": "germany",
+    "pieces": 2,
+    "manual": 663338
+  },
+  "pro_action_mixer": {
+    "articles": ["26175"],
+    "shop": "abroad",
+    "manual": 664019
+  },
+  "pro_action_splitter": {
+    "articles": ["26170"],
+    "manual": 664020
+  },
+  "pro_action_turntable": {
+    "articles": ["22433"],
+    "shop": "germany",
+    "pieces": 2,
+    "manual": 663339
+  },
+  "pro_ext_vertical": {
+    "articles": ["22427", "26816"],
+    "shop": "germany",
+    "pieces": 33,
+    "manual": 663345
+  },
+  "pro_game_splitter": {
+    "articles": ["27464"],
+    "shop": "abroad",
+    "manual": 664999
+  },
+  "pro_starter_extreme": {
+    "articles": ["22432", "27019"],
+    "shop": "abroad",
+    "pieces": 185,
+    "manual": 663341
+  },
+  "pro_starter_giant": {
+    "articles": ["27023"],
+    "shop": "abroad",
+    "pieces": 409,
+    "manual": 664392
+  },
+  "pro_starter_vertical": {
+    "articles": ["22426", "26832"],
+    "shop": "germany",
+    "pieces": 152,
+    "manual": 663347
+  },
+  "starter": {
+    "articles": ["22410", "27597", "27590", "27604"],
+    "shop": "germany",
+    "pieces": 124,
+    "manual": 663376
+  },
+  "starter_balance": {
+    "articles": ["27470"],
+    "shop": "abroad",
+    "manual": 664990
+  },
+  "starter_energy": {
+    "articles": ["27482"],
+    "shop": "germany",
+    "manual": 664983
+  },
+  "starter_lite": {
+    "articles": ["27454"],
+    "pieces": 97
+  },
+  "starter_obstacle": {
+    "articles": ["22425", "26866"],
+    "shop": "abroad",
+    "manual": 663351
+  },
+  "starter_race": {
+    "articles": ["22439"],
+    "shop": "abroad",
+    "pieces": 180,
+    "manual": 663333
+  },
+  "starter_speed": {
+    "articles": ["22428", "27412"],
+    "shop": "abroad",
+    "pieces": 185,
+    "manual": 663344
+  },
+  "starter_xxl": {
+    "articles": ["22416"],
+    "shop": "abroad",
+    "pieces": 242,
+    "manual": 663366
+  }
+}

@@ -11,6 +11,8 @@ export interface Name {
 export interface SetInfo {
   id: string;
   names: Name[];
+  /** Where the list differs from what is in the box. */
+  notes?: { language_code: string; text: string }[];
   content: Record<string, number>;
 }
 export type SetList = Record<string, SetInfo>;

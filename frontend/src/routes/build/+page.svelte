@@ -289,7 +289,7 @@
         {@const n = inv.sets[s.id] ?? 0}
         <li class:owned={n > 0}>
           <div class="set-name">
-            <span>{s.name}</span>
+            <a href={localPath(`/sets/${s.id}`, lang)}>{s.name}</a>
             <small>{m.common.pieces(s.pieces)}</small>
           </div>
           <div class="stepper" role="group" aria-label={m.build.howMany(s.name)}>
@@ -497,7 +497,7 @@
         <ol class="courses">
           {#each next as n (n.id)}
             <li>
-              <strong>{names[n.id]}</strong>
+              <a href={localPath(`/sets/${n.id}`, lang)}>{names[n.id]}</a>
               <small
                 >{m.build.gained(n.gained)}{inv.sets[n.id] ? m.build.extraCopy : ''}</small
               >
@@ -617,7 +617,10 @@
   .set-list li.owned {
     background: var(--color-brass-soft);
   }
-  .set-list li.owned .set-name span {
+  .set-name a {
+    color: var(--color-ink);
+  }
+  .set-list li.owned .set-name a {
     font-weight: 700;
   }
   .set-name {

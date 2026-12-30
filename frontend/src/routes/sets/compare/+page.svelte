@@ -82,7 +82,7 @@
           <th scope="col">{m.sets.piece}</th>
           {#each data.compared as s (s.id)}
             <th scope="col">
-              {s.name}
+              <a href={localPath(`/sets/${s.id}`, lang)}>{s.name}</a>
               <small>{m.common.pieces(s.total)}</small>
             </th>
           {/each}
@@ -210,7 +210,7 @@
     font-size: 0.85rem;
     font-weight: 400;
   }
-  tbody a {
+  th a {
     color: var(--color-ink);
   }
   td {
