@@ -18,7 +18,11 @@ use crate::app::scene::{CELL_RADIUS, EXIT_DISTANCE, SMALL_STACKER_HEIGHT, Scene}
 use crate::generate::flow::{Run, world_side};
 
 /// Bumped when the same course gives a different picture.
-pub const PICTURE_VERSION: u32 = 1;
+pub const PICTURE_VERSION: u32 = 2;
+
+/// JPEG quality. The pictures are about a fifth of the size of a PNG, and thin
+/// lines still look clean.
+const QUALITY: u8 = 82;
 
 /// Text next to the picture.
 pub struct Caption<'a> {
@@ -642,7 +646,7 @@ fn wrap(font: &FontRef, size: f32, text: &str, limit: f32) -> Vec<String> {
     lines
 }
 
-/// The course as a PNG of the given size. With a caption the picture shares
+/// The course as a JPEG of the given size. With a caption the picture shares
 /// the space with the text on its left.
 pub fn picture(
     scene: &Scene,
@@ -669,7 +673,22 @@ pub fn picture(
         );
         captioned(&mut pixels, &caption, edge, h);
     }
-    pixels.encode_png().ok()
+    // The table fills the picture, so there is no transparency to lose.
+    let rgb: Vec<u8> = pixels
+        .pixels()
+        .iter()
+        .flat_map(|p| [p.red(), p.green(), p.blue()])
+        .collect();
+    let mut jpeg = Vec::new();
+    jpeg_encoder::Encoder::new(&mut jpeg, QUALITY)
+        .encode(
+            &rgb,
+            u16::try_from(size.0).ok()?,
+            u16::try_from(size.1).ok()?,
+            jpeg_encoder::ColorType::Rgb,
+        )
+        .ok()?;
+    Some(jpeg)
 }
 
 fn captioned(pixels: &mut Pixmap, caption: &Caption, edge: f32, h: f32) {

@@ -49,7 +49,7 @@ export const load: PageServerLoad = async ({ params, fetch, locals }) => {
     seo: {
       title,
       description: m.description(title, code),
-      image: `/course/${encodeURIComponent(code)}/preview.png?lang=${locals.lang}`
+      image: `/course/${encodeURIComponent(code)}/preview.jpg?lang=${locals.lang}`
     }
   };
 };

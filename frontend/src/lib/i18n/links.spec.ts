@@ -20,7 +20,7 @@ describe('localPath', () => {
   it('leaves data, files, anchors and other sites alone', () => {
     for (const p of [
       '/api/course/X/bom',
-      '/course/X/preview.png?size=card',
+      '/course/X/preview.jpg?size=card',
       '/sitemap.xml',
       '/lang?set=de',
       '#build',

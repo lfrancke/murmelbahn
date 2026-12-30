@@ -142,7 +142,7 @@
         <li>
           <a href={localPath(`/course/${c.code}`, lang)}>
             <img
-              src={`/course/${c.code}/preview.png?size=card`}
+              src={`/course/${c.code}/preview.jpg?size=card`}
               alt=""
               width="480"
               height="300"

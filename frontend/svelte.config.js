@@ -6,7 +6,8 @@ const config = {
     adapter: adapter(),
     // Svelte sets style attributes at runtime, so styles need 'unsafe-inline'.
     csp: {
-      mode: 'auto',
+      // Hashes instead of a nonce per answer, because finished pages are kept.
+      mode: 'hash',
       directives: {
         'default-src': ['self'],
         'script-src': ['self'],

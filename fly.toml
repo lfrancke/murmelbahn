@@ -12,7 +12,7 @@ kill_timeout = "5s"
   auto_rollback = true
 
 [env]
-  RUST_LOG = "murmelbahn_lib=debug,murmelbahn_web=debug,sqlx=warn,info"
+  RUST_LOG = "sqlx=warn,info"
   SETS_DIRECTORY = "data/sets"
 
 [[services]]
@@ -28,9 +28,11 @@ kill_timeout = "5s"
     port = 443
     handlers = ["tls", "http"]
   [services.concurrency]
-    type = "connections"
-    hard_limit = 25
-    soft_limit = 20
+    # Most answers come from memory in about a millisecond. The app itself
+    # turns requests away when too many have to be worked out at once.
+    type = "requests"
+    hard_limit = 250
+    soft_limit = 200
 
   [[services.tcp_checks]]
     interval = "15s"

@@ -49,7 +49,7 @@ pub struct PreviewParams {
     lang: Lang,
 }
 
-/// A PNG of a stored course. Codes that are not stored answer 404 without
+/// A JPEG of a stored course. Codes that are not stored answer 404 without
 /// asking Ravensburger, so nobody can spend lookups through pictures.
 pub(crate) async fn course_preview(
     Path(code): Path<String>,
@@ -76,15 +76,15 @@ pub(crate) async fn course_preview(
         return Ok((StatusCode::NOT_FOUND, "No picture of this course").into_response());
     };
     let _slot = DRAWING.acquire().await.expect("never closed");
-    let png = tokio::task::spawn_blocking(move || draw(&code, &bytes, params))
+    let jpeg = tokio::task::spawn_blocking(move || draw(&code, &bytes, params))
         .await
         .ok()
         .flatten();
-    Ok(match png {
-        Some(png) => (
+    Ok(match jpeg {
+        Some(jpeg) => (
             cache,
-            [(header::CONTENT_TYPE, "image/png".to_string())],
-            Bytes::from(png),
+            [(header::CONTENT_TYPE, "image/jpeg".to_string())],
+            Bytes::from(jpeg),
         )
             .into_response(),
         None => (

@@ -414,7 +414,7 @@ console.log('errors and addresses');
   const course = await (await respond('/course/TESTFINISH')).text();
   check(
     'course: link preview picture',
-    /property="og:image" content="[^"]+\/course\/TESTFINISH\/preview\.png/.test(course)
+    /property="og:image" content="[^"]+\/course\/TESTFINISH\/preview\.jpg/.test(course)
   );
   const ids = [...course.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
   const twice = ids.filter((id, n) => ids.indexOf(id) !== n);

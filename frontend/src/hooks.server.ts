@@ -1,8 +1,12 @@
 import type { Handle, HandleFetch, RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
-import { LANG_COOKIE, pickLang } from '$lib/i18n/lang';
+import { LANG_COOKIE, pickLang, type Lang } from '$lib/i18n/lang';
+import { t } from '$lib/i18n/messages';
 import { localPath, pathLang } from '$lib/i18n/links';
 import { withClientAddress } from '$lib/forward';
+import { barePath } from '$lib/i18n/links';
+import { dropTracking, freshFor, isPicture } from '$lib/server/cache-rules';
+import { OverloadedError, ResponseCache } from '$lib/server/response-cache';
 
 const BASE = env.INTERNAL_API ?? 'http://localhost:8080';
 
@@ -40,28 +44,84 @@ function clientAddress(event: RequestEvent): string {
   }
 }
 
+const MB = 1024 * 1024;
+const cacheMb = Number(env.CACHE_MB) || 56;
+
+/** Pages and data. Rendering waits for the backend, so several run at once. */
+const pages = new ResponseCache({ maxBytes: cacheMb * 0.55 * MB, slots: 12, queue: 80 });
+/** Course pictures, a list of courses asks for dozens at a time. */
+const pictures = new ResponseCache({ maxBytes: cacheMb * 0.45 * MB, slots: 3, queue: 300 });
+
 export const handle: Handle = async (input) => {
+  const { event } = input;
   const started = performance.now();
-  const response = compressed(input.event.request, secured(await route(input)));
-  logRequest(input.event, response.status, performance.now() - started);
+  dropTracking(event.url);
+  let state = '-';
+  let response = towardsGerman(event);
+  if (!response) {
+    try {
+      ({ response, state } = await kept(input));
+    } catch (e) {
+      if (!(e instanceof OverloadedError)) throw e;
+      response = overloaded();
+      state = 'full';
+    }
+  }
+  response = compressed(event.request, secured(response));
+  logRequest(event, response.status, performance.now() - started, state);
   return response;
 };
 
+/** The answer from memory where that is allowed, otherwise a new one. */
+async function kept(input: Parameters<Handle>[0]) {
+  const { event } = input;
+  const path = barePath(event.url.pathname);
+  const ttl = event.request.method === 'GET' ? freshFor(path, event.url.searchParams) : null;
+  if (ttl === null) return { response: await route(input), state: '-' };
+  const cache = isPicture(path) ? pictures : pages;
+  // Page data has its own address, and what it left out as unchanged.
+  const own = event.isDataRequest ? new URL(event.request.url) : event.url;
+  // Files and data exist once, but may still go by the visitor's language.
+  const key = `${visitorLang(event)} ${own.pathname}${own.search}`;
+  const { response, state } = await cache.respond(key, ttl, event.request, async () =>
+    route(input)
+  );
+  // Browsers ask whether their copy is current, which costs next to nothing.
+  if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'no-cache');
+  return { response, state };
+}
+
+function overloaded(): Response {
+  const line = (lang: Lang) => `<p lang="${lang}">${t(lang).common.overloaded}</p>`;
+  return new Response(
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="8"><title>Murmelbahn</title><body style="font:1.1rem/1.5 system-ui;margin:3rem auto;max-width:32rem;padding:0 1rem"><h1>Murmelbahn</h1>${line('de')}${line('en')}`,
+    {
+      status: 503,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'retry-after': '8',
+        'cache-control': 'no-store'
+      }
+    }
+  );
+}
+
 /** One line per request, so crawlers and slow pages show up in the logs. */
-function logRequest(event: RequestEvent, status: number, ms: number) {
+function logRequest(event: RequestEvent, status: number, ms: number, state: string) {
   const agent = (event.request.headers.get('user-agent') ?? '-').slice(0, 120);
   console.log(
-    `${status} ${Math.round(ms)}ms ${event.request.method} ${event.url.pathname} ua="${agent}"`
+    `${status} ${Math.round(ms)}ms ${state} ${event.request.method} ${event.url.pathname} ua="${agent}"`
   );
 }
 
 /**
- * adapter-node serves prebuilt files compressed but not rendered pages, and a
- * big course page is about 1 MB of HTML, the sitemap about as much.
+ * adapter-node serves prebuilt files compressed but not rendered pages or the
+ * backend's JSON, which Node's fetch has unpacked. Kept answers are packed
+ * already.
  */
 function compressed(request: Request, response: Response): Response {
   const type = response.headers.get('content-type') ?? '';
-  const text = type.startsWith('text/html') || type.startsWith('application/xml');
+  const text = /^(text\/html|application\/(xml|json))/.test(type);
   const gzip = request.headers.get('accept-encoding')?.includes('gzip');
   if (!text || !gzip || !response.body || response.headers.has('content-encoding')) {
     return response;
@@ -124,47 +184,44 @@ const route: Handle = async ({ event, resolve }) => {
     if (upstream.status === 304 || !upstream.body) {
       return new Response(null, { status: upstream.status, headers: out });
     }
-    // Node's fetch unpacks the backend's gzip, so JSON is packed again here
-    // for clients that accept it; the parts index shrinks to about a sixth.
-    const json = out.get('content-type')?.includes('json');
-    const gzip = event.request.headers.get('accept-encoding')?.includes('gzip');
-    if (json && gzip) {
-      out.set('content-encoding', 'gzip');
-      out.append('vary', 'accept-encoding');
-      return new Response(upstream.body.pipeThrough(new CompressionStream('gzip')), {
-        status: upstream.status,
-        headers: out
-      });
-    }
     return new Response(upstream.body, { status: upstream.status, headers: out });
   }
-  const wanted = pickLang(
-    event.cookies.get(LANG_COOKIE),
-    event.request.headers.get('accept-language')
-  );
-  // A page's language is the one its address names. Files and actions that
-  // have no address per language go by the visitor.
-  const named = pathLang(path);
-  const german = localPath(path, 'de');
-  const shared = german === path && !named;
-  event.locals.lang = named ?? (shared ? wanted : 'en');
-
-  if (!named && !shared && wanted === 'de' && isNavigation(event)) {
-    return new Response(null, {
-      status: 302,
-      headers: {
-        location: german + event.url.search,
-        vary: PAGE_VARY,
-        'cache-control': 'private, no-store'
-      }
-    });
-  }
+  event.locals.lang = visitorLang(event);
   const response = await resolve(event, {
     transformPageChunk: ({ html }) => html.replace('%lang%', event.locals.lang)
   });
-  if (!named && !shared) response.headers.append('vary', PAGE_VARY);
+  if (hasGermanTwin(path)) response.headers.append('vary', PAGE_VARY);
   return response;
 };
+
+const preferred = (event: RequestEvent) =>
+  pickLang(event.cookies.get(LANG_COOKIE), event.request.headers.get('accept-language'));
+
+/** Whether a bare address has a German one next to it. */
+const hasGermanTwin = (path: string) => !pathLang(path) && localPath(path, 'de') !== path;
+
+/**
+ * A page's language is the one its address names. Files and actions that
+ * have no address per language go by the visitor.
+ */
+function visitorLang(event: RequestEvent): Lang {
+  const path = event.url.pathname;
+  return pathLang(path) ?? (hasGermanTwin(path) ? 'en' : preferred(event));
+}
+
+/** Sends a German visitor from a page's bare address to the German one. */
+function towardsGerman(event: RequestEvent): Response | null {
+  const path = event.url.pathname;
+  if (!hasGermanTwin(path) || !isNavigation(event) || preferred(event) !== 'de') return null;
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: localPath(path, 'de') + event.url.search,
+      vary: PAGE_VARY,
+      'cache-control': 'private, no-store'
+    }
+  });
+}
 
 /** What decides whether a page's bare address leads to its German one. */
 const PAGE_VARY = 'Accept-Language, Cookie';

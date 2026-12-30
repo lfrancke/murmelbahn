@@ -26,6 +26,8 @@ const en = {
     language: 'Language'
   },
   common: {
+    overloaded:
+      'A lot of people are here right now. This page tries again by itself in a few seconds.',
     pieces: (n: number) => `${n} ${plural(n, 'piece', 'pieces')}`,
     courses: (n: number) => `${n} ${plural(n, 'course', 'courses')}`,
     boxes: (n: number) => `${n} ${plural(n, 'box', 'boxes')}`,
@@ -589,6 +591,8 @@ const de: Messages = {
     language: 'Sprache'
   },
   common: {
+    overloaded:
+      'Gerade sind sehr viele Leute hier. Die Seite versucht es in ein paar Sekunden von selbst noch einmal.',
     pieces: (n) => `${n} ${plural(n, 'Teil', 'Teile')}`,
     courses: (n) => `${n} ${plural(n, 'Bahn', 'Bahnen')}`,
     boxes: (n) => `${n} ${plural(n, 'Kasten', 'Kästen')}`,
