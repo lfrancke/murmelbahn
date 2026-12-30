@@ -3,6 +3,10 @@
   import { onMount, tick, untrack } from 'svelte';
   import { pushState, replaceState } from '$app/navigation';
   import { page } from '$app/state';
+  import SmallPiece from '$lib/components/SmallPiece.svelte';
+  import { smallPiecePicture } from '$lib/pictures';
+  import { pieceKind } from '$lib/set-page';
+  import { pieceLabel } from '$lib/scene/names';
   import SliceSlider from '$lib/components/SliceSlider.svelte';
   import CoursePlan from '$lib/components/CoursePlan.svelte';
   import { buildMode, keepAwake } from '$lib/build-mode.svelte';
@@ -66,6 +70,8 @@
   let isOpen = $state(false);
   // Opened from the page, so going back in the browser returns to it.
   let pushed = false;
+  // Kept while the mode is open, so every step has its pictures without a network.
+  let pictures: HTMLImageElement[] = [];
 
   function remember() {
     saveProgress(course, hash, { step, placed: [...placed], gathered: [...gathered] });
@@ -94,11 +100,32 @@
     show();
   }
 
+  function openAt(tiles: number[], rails: number[]) {
+    open();
+    const at = steps.findIndex(
+      (s) => s.tiles.some((i) => tiles.includes(i)) || s.rails.some((i) => rails.includes(i))
+    );
+    if (at >= 0) go(at);
+  }
+
+  /** English name of the piece in a row, for its picture. */
+  function pictured(label: string): string | null {
+    const kind = steps[step].parts.find((p) => p.label === label)?.kind;
+    return kind ? pieceLabel(kind) : null;
+  }
+
   function show() {
     restore();
     screen = resumable ? 'step' : 'gather';
     plan = false;
     isOpen = true;
+    pictures = everything.flatMap((p) => {
+      const kind = p.kind && pieceKind(pieceLabel(p.kind));
+      if (!kind) return [];
+      const picture = new Image();
+      picture.src = smallPiecePicture(kind);
+      return [picture];
+    });
     buildMode.open = true;
     dialog.showModal();
   }
@@ -115,6 +142,7 @@
   function hide() {
     if (!isOpen) return;
     isOpen = false;
+    pictures = [];
     pushed = false;
     buildMode.open = false;
     dialog.close();
@@ -122,6 +150,7 @@
 
   onMount(() => {
     restore();
+    buildMode.openAt = openAt;
     // A reload keeps the address, and with it the mode.
     if (new URL(window.location.href).searchParams.has('build')) {
       // The router takes state changes only once it has started.
@@ -129,6 +158,7 @@
     }
     return () => {
       buildMode.open = false;
+      if (buildMode.openAt === openAt) buildMode.openAt = null;
     };
   });
 
@@ -273,6 +303,7 @@
 <dialog
   bind:this={dialog}
   class="mode"
+  class:gather={screen === 'gather'}
   aria-label={m.mode.dialog(title)}
   onkeydown={onKey}
   oncancel={(e) => {
@@ -360,6 +391,7 @@
                   onchange={() => toggleGathered(p.label)}
                 />
                 <span class="count">{p.count}×</span>
+                {#if p.kind}<SmallPiece label={pieceLabel(p.kind)} />{/if}
                 <strong>{p.label}</strong>
               </label>
             </li>
@@ -369,6 +401,7 @@
         <h2>{steps[step].title}</h2>
         <ul class="rows">
           {#each now as item (item.key)}
+            {@const piece = pictured(item.label)}
             <li>
               <label class:ticked={placed.includes(item.key)}>
                 <input
@@ -377,6 +410,7 @@
                   onchange={() => toggle(item)}
                 />
                 {#if item.number}<span class="badge">{item.number}</span>{/if}
+                {#if piece}<SmallPiece label={piece} />{/if}
                 <span class="what">
                   <strong>
                     {item.count > 1 && item.key === 'plates' ? `${item.count}× ` : ''}{item.label}
@@ -463,6 +497,14 @@
       'stage' minmax(9rem, 40%)
       'work' minmax(0, 1fr)
       'foot' auto / minmax(0, 1fr);
+  }
+  /* The step's few rows get what they need, the picture all the rest. Its
+     height stays the same from step to step, so the model does not jump. */
+  .mode[open]:not(.gather) {
+    grid-template-rows: auto minmax(9rem, 1fr) clamp(8rem, 30dvh, 17rem) auto;
+  }
+  .rows {
+    --small-piece: 2.7rem;
   }
   :global(html:has(dialog.mode[open])) {
     overflow: hidden;
@@ -715,9 +757,24 @@
     border-color: var(--color-accent);
   }
 
+  @media (max-width: 859px) and (min-height: 561px) {
+    .mode:not(.gather) h2 {
+      margin: 0;
+      font-size: 1rem;
+    }
+    .mode:not(.gather) .work {
+      padding-block: 0.45rem 0.6rem;
+    }
+    .mode:not(.gather) .rows label {
+      min-height: 44px;
+      padding: 0.1rem 0;
+    }
+  }
+
   /* Beside each other wherever the screen is wide enough, or too low. */
   @media (min-width: 860px), (orientation: landscape) and (max-height: 560px) {
-    .mode[open] {
+    .mode[open],
+    .mode[open]:not(.gather) {
       grid-template:
         'head head' auto
         'stage work' minmax(0, 1fr)

@@ -49,15 +49,16 @@
 
 {#snippet swaps()}
   <ul>
-    {#each lines as l (`${l.from}>${l.to}`)}
+    {#each lines as l (`${l.from.map(([p]) => p)}>${l.to}`)}
+      {@const out = l.from.map(([p, n]) => `${n}× ${partLabel(p, lang)}`).join(' + ')}
       <li>
         {#if l.to}
-          {l.counts[0]}× {partLabel(l.from, lang)}
+          {out}
           <span aria-hidden="true">→</span><span class="sr-only">{m.becomes}</span>
-          <strong>{l.counts[1]}× {partLabel(l.to, lang)}</strong>
+          <strong>{l.count}× {partLabel(l.to, lang)}</strong>
           {#if l.steps.length}<small>{m.steps(l.steps.length, l.steps.join(', '))}</small>{/if}
         {:else}
-          {l.counts[0]}× {partLabel(l.from, lang)}: <strong>{m.leaveOut}</strong>
+          {out}: <strong>{m.leaveOut}</strong>
           <small>{m.noMarble}</small>
         {/if}
       </li>

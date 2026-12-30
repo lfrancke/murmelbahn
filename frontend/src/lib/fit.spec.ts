@@ -18,6 +18,7 @@ const fit: Fit = {
     { from: 'Spiral', counts: [1, 0] },
     { from: 'Curve', to: 'Cross', counts: [1, 1], tile: 0 },
     { from: 'Curve', to: 'Cross', counts: [1, 1], tile: 1 },
+    { from: 'Transfer', also: [['Cross', 1]], to: 'StraightLarge', counts: [2, 1], rail: 0 },
     { from: 'FlexTube', to: 'StraightSmall', counts: [1, 1], rail: 0 }
   ]
 };
@@ -27,14 +28,22 @@ describe('swaps as lines', () => {
     const steps = buildSteps(scene);
     const stepOf = (tile: number) => steps.findIndex((s) => s.tiles.includes(tile)) + 1;
     const lines = swapLines(fit, 'en');
-    expect(lines.map((l) => [l.from, l.to, l.counts])).toEqual([
-      ['Curve', 'Cross', [2, 2]],
-      ['Spiral', undefined, [1, 0]],
-      ['FlexTube', 'StraightSmall', [1, 1]]
+    expect(lines.map((l) => [l.from, l.to, l.count])).toEqual([
+      [[['Curve', 2]], 'Cross', 2],
+      [
+        [
+          ['Transfer', 2],
+          ['Cross', 1]
+        ],
+        'StraightLarge',
+        1
+      ],
+      [[['Spiral', 1]], undefined, 0],
+      [[['FlexTube', 1]], 'StraightSmall', 1]
     ]);
     expect(lines[0].steps).toEqual([...new Set([stepOf(0), stepOf(1)])].sort((a, b) => a - b));
-    expect(lines[1].steps).toEqual([]);
-    expect(lines[2].steps).toEqual([steps.findIndex((s) => s.rails.includes(0)) + 1]);
+    expect(lines[2].steps).toEqual([]);
+    expect(lines[3].steps).toEqual([steps.findIndex((s) => s.rails.includes(0)) + 1]);
   });
 });
 

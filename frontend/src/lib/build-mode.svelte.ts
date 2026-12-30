@@ -2,7 +2,11 @@
  * Whether the full-screen build mode is open. The 3D views of the page behind
  * it give their WebGL contexts back meanwhile.
  */
-export const buildMode = $state({ open: false });
+export const buildMode = $state<{
+  open: boolean;
+  /** Opens it at the step that places one of these tiles or rails. */
+  openAt: ((tiles: number[], rails: number[]) => void) | null;
+}>({ open: false, openAt: null });
 
 /**
  * Keeps the screen on while something is shown next to the table. Returns a
