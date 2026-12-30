@@ -1,0 +1,58 @@
+{
+  "id": "action_xxl_spiderman",
+  "names": [
+    {
+      "language_code": "en",
+      "name": "XXL Spider-Man Action Set"
+    },
+    {
+      "language_code": "de",
+      "name": "Action-Set XXL Spider-Man"
+    }
+  ],
+  "content": {
+    "MarbleRed": 1,
+    "MarbleSilver": 3,
+    "Stacker": 9,
+    "StraightSmall": 9,
+    "StraightMedium": 6,
+    "StraightLarge": 3,
+    "Curve": 7,
+    "Cross": 1,
+    "Hammer": 1,
+    "SpiralBase": 1,
+    "SpiralEntrance": 1,
+    "SpiralCurve": 5,
+    "Kst2In1L": 1,
+    "Kst2In1R": 1,
+    "Kst120CatchDrop60L": 2,
+    "Kst120CatchDrop60R": 2,
+    "Kst180Catch6060": 2,
+    "KstCrossingCatchDrop": 1,
+    "KstCurveCatch": 8,
+    "KstCurveDrop": 8,
+    "KstFinish": 1,
+    "KstGtDrop": 1,
+    "KstHs5": 20,
+    "KstHs20": 20,
+    "KstMultiCatchDrop": 1,
+    "KstMultiCatcher": 1,
+    "KstSpiral120CatchDropCatchL": 2,
+    "KstSpiral120CatchDropCatchR": 2,
+    "KstSpiral180CatchDropL": 2,
+    "KstSpiral180CatchDropR": 2,
+    "KstSpiral240CatchL": 1,
+    "KstSpiral240CatchR": 1,
+    "KstSpiral300L": 1,
+    "KstSpiral300R": 1,
+    "KstStarter": 1,
+    "Kst3In1": 2,
+    "KstBernoulliL": 2,
+    "KstBernoulliR": 2,
+    "KstSlide60L": 2,
+    "KstSlide60R": 2,
+    "KstSlide120L": 2,
+    "KstSlide120R": 2,
+    "Connector": 24
+  }
+}
