@@ -629,8 +629,8 @@ export const PIECES: PieceInfo[] = [
     'KstCrossingCatchDrop',
     'skytrax',
     'KstCrossingCatchDrop',
-    'Two straight lanes that cross. Marbles can also drop through it to a piece below.',
-    'Zwei gerade Bahnen, die sich kreuzen. Kugeln können auch hindurch auf einen Stein darunter fallen.'
+    'Two straight lanes that cross. Beside them are a hole down to the piece below and a landing spot for marbles from above.',
+    'Zwei gerade Bahnen, die sich kreuzen. Daneben liegen ein Loch zum Stein darunter und eine Mulde für Kugeln von oben.'
   ),
   one(
     'KstCurveCatch',
@@ -657,8 +657,8 @@ export const PIECES: PieceInfo[] = [
     'KstMultiCatchDrop',
     'skytrax',
     'KstMultiCatchDrop',
-    'Takes marbles from all six sides and from above, and drops them to the piece below.',
-    'Nimmt Kugeln von allen sechs Seiten und von oben an und lässt sie auf den Stein darunter fallen.'
+    'Three ways in lead to holes, where marbles drop to the piece below. Three landing spots between them catch marbles from above and let them out.',
+    'Drei Eingänge führen zu Löchern, durch die Kugeln auf den Stein darunter fallen. Drei Mulden dazwischen fangen Kugeln von oben auf und lassen sie hinaus.'
   ),
   one(
     'KstMultiCatcher',
@@ -678,33 +678,46 @@ export const PIECES: PieceInfo[] = [
     'Kst120CatchDrop60L',
     'skytrax',
     'Kst120CatchDrop60L',
-    'Has a tight curve on the left. Our simulation does not know its other ways.',
-    'Hat links eine enge Kurve. Die anderen Wege kennt unsere Simulation nicht.'
+    'Has a tight curve on the left, a hole down to the piece below and a landing spot that catches marbles from above.',
+    'Hat links eine enge Kurve, ein Loch zum Stein darunter und eine Mulde, die Kugeln von oben auffängt.'
   ),
   one(
     'Kst120CatchDrop60R',
     'skytrax',
     'Kst120CatchDrop60R',
-    'Has a tight curve on the right. Our simulation does not know its other ways.',
-    'Hat rechts eine enge Kurve. Die anderen Wege kennt unsere Simulation nicht.'
+    'Has a tight curve on the right, a hole down to the piece below and a landing spot that catches marbles from above.',
+    'Hat rechts eine enge Kurve, ein Loch zum Stein darunter und eine Mulde, die Kugeln von oben auffängt.'
   ),
-  ...['L', 'R'].flatMap((d) =>
+  ...(
     [
-      'KstSpiral120CatchDropCatch',
-      'KstSpiral180CatchDrop',
-      'KstSpiral240Catch',
-      'KstSpiral300'
-    ].map((k): PieceInfo =>
-      k === 'KstSpiral240Catch'
-        ? one(
-            k + d,
-            'skytrax',
-            k + d,
-            'A spiral track that lets the marble out on a side next to the one it came in.',
-            'Eine Spiralbahn. Die Kugel kommt an der Seite neben dem Eingang heraus.'
-          )
-        : { parts: [k + d], group: 'skytrax', variants: [{ kind: k + d }], unknown: true }
-    )
+      ['L', 'left', 'links'],
+      ['R', 'right', 'rechts']
+    ] as const
+  ).flatMap(([d, en, de]) =>
+    (
+      [
+        [
+          'KstSpiral120CatchDropCatch',
+          `A short curve to the ${en} that ends in a hole. The marble drops through to the piece below. Next to it are a second hole with its own way in and two landing spots that catch marbles from above.`,
+          `Eine kurze Kurve nach ${de}, die in einem Loch endet. Die Kugel fällt hindurch auf den Stein darunter. Daneben liegen ein zweites Loch mit eigenem Eingang und zwei Mulden, die Kugeln von oben auffangen.`
+        ],
+        [
+          'KstSpiral180CatchDrop',
+          `Takes the marble half way round to the ${en} and drops it through a hole to the piece below. Next to it are a second hole with its own way in and a landing spot that catches marbles from above.`,
+          `Führt die Kugel ${de} herum bis zur anderen Seite und lässt sie durch ein Loch auf den Stein darunter fallen. Daneben liegen ein zweites Loch mit eigenem Eingang und eine Mulde, die Kugeln von oben auffängt.`
+        ],
+        [
+          'KstSpiral240Catch',
+          `Takes the marble a long way round to the ${en} and drops it through a hole to the piece below. A landing spot next to it catches marbles from above.`,
+          `Führt die Kugel in weitem Bogen ${de} herum und lässt sie durch ein Loch auf den Stein darunter fallen. Eine Mulde daneben fängt Kugeln von oben auf.`
+        ],
+        [
+          'KstSpiral300',
+          `Takes the marble almost all the way round to the ${en} and drops it through a hole to the piece below.`,
+          `Führt die Kugel ${de} herum fast einmal im Kreis und lässt sie durch ein Loch auf den Stein darunter fallen.`
+        ]
+      ] as const
+    ).map(([k, english, german]) => one(k + d, 'skytrax', k + d, english, german))
   ),
   one('Connector', 'skytrax', null),
   ...(

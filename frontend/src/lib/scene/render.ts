@@ -952,7 +952,7 @@ function addMechanism(
     vessel(1.25, 0.45, 0.9, false);
     return y + 0.9;
   }
-  if (/Spiral|Helix|ScrewSmall|ScrewMedium|ScrewLarge/.test(kind)) {
+  if (/^Spiral|Helix|ScrewSmall|ScrewMedium|ScrewLarge/.test(kind)) {
     const turns = /Large|300|Helix/.test(kind) ? 2.5 : 1.6;
     const rise = Math.max(base + high - y, 1.6);
     const pts: THREE.Vector3[] = [];

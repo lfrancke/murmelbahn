@@ -6,5 +6,6 @@
   "towerStackers": 14,
   "stackerRadius": 1.15,
   "tileTop": 0.72,
-  "grooveRadius": 0.47
+  "grooveRadius": 0.47,
+  "holeDistance": 1.15
 }

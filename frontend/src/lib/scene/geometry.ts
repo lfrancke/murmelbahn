@@ -4,6 +4,8 @@ export const CELL_RADIUS = 2.5;
 export const EXIT_DISTANCE = 2.1;
 export const SMALL_STACKER = 0.36;
 export const MARBLE_RADIUS = 0.42;
+/** How far the holes and landing spots of SkyTrax tiles are from the middle. */
+export const HOLE_DISTANCE = 1.15;
 /** A stacker tower is fourteen small stackers tall. */
 export const TOWER_STACKERS = 14;
 
@@ -230,6 +232,29 @@ function arc(a: Vec3, b: Vec3, rise: number): Vec3[] {
   return bezier(a, c, b, 14);
 }
 
+/** A point `out` from the tile's middle towards a side, or between two sides. */
+function towards(centre: Vec3, side: number, out: number): Vec3 {
+  const a = (side * Math.PI) / 3;
+  return [centre[0] + Math.sin(a) * out, centre[1], centre[2] - Math.cos(a) * out];
+}
+
+/**
+ * The way from the edge of a SkyTrax tile to its hole at side `hole`: straight
+ * in, or round the middle on tiles whose hole is further on.
+ */
+function wayToHole(kind: string, centre: Vec3, entered: number, hole: number): Vec3[] {
+  if (entered === hole) return [towards(centre, hole, HOLE_DISTANCE)];
+  const turn = kind.endsWith('R') ? -1 : 1;
+  const sides = (turn * (hole - entered) + 6) % 6;
+  const steps = Math.max(2, Math.round((sides - 0.8) * 4));
+  return [
+    towards(centre, entered, 1.8),
+    ...Array.from({ length: steps + 1 }, (_, i) =>
+      towards(centre, entered + turn * (0.8 + ((sides - 0.8) * i) / steps), HOLE_DISTANCE)
+    )
+  ];
+}
+
 /** Points a marble's centre passes through, in world units. */
 export function marblePath(scene: Scene, marble: Marble): Vec3[] {
   const points: Vec3[] = [];
@@ -238,6 +263,8 @@ export function marblePath(scene: Scene, marble: Marble): Vec3[] {
   // and how high it first climbs when a trampoline threw it.
   let launch: Vec3 | null = null;
   let rise = 0;
+  // Side of the hole a marble falls through onto the next piece.
+  let above: number | null = null;
   marble.run.steps.forEach((step, i) => {
     const tile = scene.tiles[step.tile];
     if (!tile) return;
@@ -259,10 +286,14 @@ export function marblePath(scene: Scene, marble: Marble): Vec3[] {
     if (step.entered !== null) {
       from = at(step.entered);
     } else {
-      from = centre;
+      from = above === null ? centre : towards(centre, above, HOLE_DISTANCE);
       const previous = points[points.length - 1];
-      if (i > 0 && previous) points.push([cx, previous[1], cz]);
+      if (i > 0 && previous) points.push([from[0], previous[1], from[2]]);
     }
+    const landed = above;
+    above = step.hole ?? null;
+    // Hole over hole: the marble falls on without touching the piece.
+    if (above !== null && step.entered === null) return;
     if (launch) {
       // Leaves level and falls, like a thrown marble.
       points.push(...arc(launch, from, rise));
@@ -270,11 +301,19 @@ export function marblePath(scene: Scene, marble: Marble): Vec3[] {
       rise = 0;
     }
     points.push(from);
+    if (above !== null && step.entered !== null) {
+      points.push(...wayToHole(tile.kind, centre, step.entered, above));
+      return;
+    }
     if (step.left === null) {
       points.push(...bezier(from, [(from[0] + cx) / 2, floor, (from[2] + cz) / 2], centre, 6));
       return;
     }
     const to = at(step.left);
+    if (landed !== null && landed === step.left) {
+      points.push(to);
+      return;
+    }
     const mid: Vec3 = [cx, (from[1] + to[1]) / 2, cz];
     const through = step.entered !== null && step.entered !== step.left;
     points.push(

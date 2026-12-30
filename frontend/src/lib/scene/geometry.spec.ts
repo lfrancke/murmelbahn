@@ -5,6 +5,7 @@ import {
   cellCentre,
   exitPoint,
   layerCells,
+  HOLE_DISTANCE,
   marblePath,
   sideDirection,
   worldSide
@@ -89,6 +90,38 @@ describe('geometry', () => {
     });
     expect(path.length).toBeGreaterThan(4);
     expect(path[0][1]).toBeGreaterThan(path[path.length - 1][1]);
+  });
+});
+
+describe('a marble in a SkyTrax spiral', () => {
+  const tile = (kind: string, level: number) => ({ kind, cell: [0, 0], level, exits: [] });
+  const scene = {
+    tiles: [tile('KstSpiral240CatchL', 8), tile('KstCurveCatch', 0)],
+    rails: [],
+    exits: {}
+  } as unknown as Scene;
+
+  it('rolls round to the hole, falls straight down and leaves by the landing spot', () => {
+    const path = marblePath(scene, {
+      start: 0,
+      run: {
+        outcome: 'Lost',
+        steps: [
+          { tile: 0, entered: 3, left: null, hole: 1 },
+          { tile: 1, entered: null, left: 1 }
+        ]
+      }
+    } as Parameters<typeof marblePath>[1]);
+    const [dx, dz] = sideDirection(1);
+    const spot = path.filter(
+      (p) => Math.hypot(p[0] - dx * HOLE_DISTANCE, p[2] - dz * HOLE_DISTANCE) < 1e-6
+    );
+    expect(new Set(spot.map((p) => p[1])).size).toBe(2);
+    // The way goes over the left, past sides 4, 5 and 0.
+    expect(Math.min(...path.map((p) => p[0]))).toBeLessThan(-1);
+    const end = exitPoint([0, 0], 1, 0);
+    expect(path[path.length - 1][0]).toBeCloseTo(end[0]);
+    expect(path[path.length - 1][2]).toBeCloseTo(end[2]);
   });
 });
 
@@ -359,7 +392,8 @@ describe('piece models', () => {
       exitDistance: geometry.EXIT_DISTANCE,
       smallStacker: geometry.SMALL_STACKER,
       marbleRadius: geometry.MARBLE_RADIUS,
-      towerStackers: geometry.TOWER_STACKERS
+      towerStackers: geometry.TOWER_STACKERS,
+      holeDistance: geometry.HOLE_DISTANCE
     });
   });
 

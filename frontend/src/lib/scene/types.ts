@@ -102,6 +102,8 @@ export interface MarbleStep {
   left: number | null;
   /** The marble leaves through `left` into the air and lands on the next step's tile. */
   flight?: boolean;
+  /** Side of the hole beside the middle that the marble falls through onto the next step's tile. */
+  hole?: number;
   /** Rough seconds since the first starter was pressed, when the marble is on this tile. */
   time?: number;
 }

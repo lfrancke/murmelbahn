@@ -390,6 +390,73 @@ def splash(kind):
     return [base, cone, collar(1.5, 1.74, TOP - 0.05, TOP + 0.4, sides, ACCENT)] + marbles
 
 
+# How far the holes and landing spots of SkyTrax tiles are from the middle.
+RING = DIM["holeDistance"]
+
+
+def ring_spot(sector, out=RING):
+    """The point `out` from the middle towards side `sector`, or between two."""
+    return side(sector) * out + Vector((0, 0, FLOOR))
+
+
+def smooth(points, steps):
+    """A line through all the points without corners."""
+    line = []
+    for i in range(1, len(points) - 2):
+        a, b, c, d = points[i - 1:i + 3]
+        for k in range(steps):
+            t = k / steps
+            line.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t ** 2
+                               + (3 * b - a - 3 * c + d) * t ** 3))
+    return line + [points[-2]]
+
+
+def spiral_line(entry, hole, turn):
+    """In from side `entry` and round the middle to the hole at side `hole`."""
+    far = ring_spot(entry, EXIT + 0.5)
+    if entry == hole:
+        return [far, ring_spot(hole)]
+    round_to = (turn * (hole - entry)) % 6
+    count = max(2, round((round_to - 0.8) * 2))
+    ring = [ring_spot(entry + turn * (0.8 + (round_to - 0.8) * k / count)) for k in range(count + 1)]
+    bend = [ring_spot(entry, EXIT + 1), far, ring_spot(entry, 1.8)]
+    after = ring_spot(entry + turn * (round_to + 0.4))
+    return smooth(bend + ring + [after], pick(3, 2))
+
+
+def landing_line(spot, out):
+    """From the landing spot at side `spot` out of side `out`."""
+    start, end = ring_spot(spot), ring_spot(out, EXIT)
+    n = pick(8, 4)
+    middle = Vector((0, 0, FLOOR))
+    line = [start * (1 - t) ** 2 + middle * 2 * t * (1 - t) + end * t ** 2 for t in (k / n for k in range(n + 1))]
+    return ([start] if spot == out else line) + [ring_spot(out, EXIT + 0.5)]
+
+
+def sky_tile(kind):
+    """A flat tile with grooves, holes the marble drops through, and landing
+    spots for a marble from above."""
+    moves = [(m["from"], m["to"]) for m in CATCHES[kind]["transitions"]]
+    beside = lambda p: isinstance(p, str) and p.startswith("H")
+    turn = -1 if kind.endswith("R") else 1
+    cutters = [channel(path(a, b)) for a, b in tracks(kind)]
+    for a, b in moves:
+        if isinstance(a, int) and beside(b):
+            cutters.append(channel(spiral_line(a, int(b[1]), turn)))
+        elif beside(a) and isinstance(b, int):
+            cutters.append(channel(landing_line(int(a[1]), b)))
+    for a, b in moves:
+        if beside(a):
+            spot = ring_spot(int(a[1]))
+            spot.z = 0
+            shape = ([(0, -1), (0.5, -1), (0.5, 6), (0, 6)] if beside(b) else
+                     [(0, FLOOR + 0.02), (0.36, FLOOR + 0.06), (0.6, FLOOR + 0.24), (0.66, TOP), (0.66, 6), (0, 6)])
+            cutter = lathe(shape, DARK if beside(b) else ACCENT, pick(20, 10))
+            cutter.data.transform(Matrix.Translation(spot))
+            cutters.append(cutter)
+    return [body(cutters)]
+
+
 def starter(kind):
     sides = sorted(exits(kind))
     base = body([channel(spoke(s)) for s in sides] + [pocket([(0.5, FLOOR), (0.72, FLOOR + 0.2), (0.75, TOP)])])
@@ -515,6 +582,8 @@ SPECIAL = {
     "Starter": starter, "KstStarter": starter, "DomeStarter": starter, "Spinner": spinner,
     "Cannon": cannon, "Volcano": volcano,
 }
+SPECIAL.update({kind: sky_tile for kind, entry in CATCHES.items() if kind.startswith("Kst") and any(
+    str(m["from"]).startswith("H") and m["to"] != "M" for m in entry.get("transitions", []))})
 PARTS = {
     "BasicOpen": basic, "BasicClosed": basic, "BasicStraight": basic,
     "Stacker": stacker, "StackerSmall": stacker,
