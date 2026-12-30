@@ -28,7 +28,15 @@ import { COLOURS, FAMILY_COLOURS, LIGHT_COLOURS, MARBLE_COLOURS, type Palette } 
 import { loadModels, loadedModels, STRAIGHT_RAILS, type Model, type Role } from './models';
 import { pieceLabel } from './names';
 import type { BuildStep } from './steps';
-import { movingParts, poseOf, type Move, type Part } from './movement';
+import {
+  LINK_LENGTH,
+  linkAngles,
+  linkTo,
+  movingParts,
+  poseOf,
+  type Move,
+  type Part
+} from './movement';
 import { progress, reached, timing, type Rolling, type Timing } from './timing';
 
 const TILE_RADIUS = CELL_RADIUS * 0.94;
@@ -330,8 +338,18 @@ class Crowd {
 
 /** Where a part stands on its piece at `now`. */
 function standing(part: Part, moves: Move[], now: number): THREE.Matrix4 {
-  const { angle, lift, stretch } = poseOf(part, moves, now);
   const [x, y, z] = part.pivot;
+  if (part.motion === 'link') {
+    const m = new THREE.Matrix4().makeTranslation(x, y, z);
+    linkAngles(part, moves, now)
+      .slice(0, part.index + 1)
+      .forEach((angle, i) => {
+        if (i) m.multiply(new THREE.Matrix4().makeTranslation(0, 0, -LINK_LENGTH * part.stretch));
+        m.multiply(new THREE.Matrix4().makeRotationX(angle));
+      });
+    return m.multiply(new THREE.Matrix4().makeScale(1, 1, part.stretch));
+  }
+  const { angle, lift, stretch } = poseOf(part, moves, now);
   const m = new THREE.Matrix4().makeTranslation(x, y + lift, z);
   if (part.motion !== 'arm')
     return m
@@ -612,6 +630,12 @@ export function buildCourse(
 
   // Walls and balconies
   const wallMat = mats.standard(mats.c.wall, { transparent: true, opacity: 0.55, roughness: 0.3 });
+  const ringMat = mats.standard(mats.c.glass, {
+    transparent: true,
+    opacity: 0.55,
+    roughness: 0.15
+  });
+  const clipMat = mats.standard(mats.c.clip, { roughness: 0.4 });
   for (const [wi, wall] of scene.walls.entries()) {
     if (only && !only.walls.has(wi)) continue;
     const [ax, az] = cellCentre(wall.from);
@@ -628,6 +652,16 @@ export function buildCourse(
     batch.edges(geo, m);
     for (const b of wall.balconies) {
       const [x, z] = cellCentre(b.cell);
+      if (crowd?.has('Balcony')) {
+        // Its arm goes the shortest way to the wall.
+        const along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / length ** 2;
+        const [dx, dz] = [ax + (bx - ax) * along - x, az + (bz - az) * along - z];
+        const turned = at(x, levelHeight(b.level - 1), z).multiply(
+          new THREE.Matrix4().makeRotationY(-Math.atan2(dz, dx))
+        );
+        crowd.add('Balcony', turned, (role) => (role === 'clear' ? ringMat : clipMat));
+        continue;
+      }
       const slab = hexPrism(TILE_RADIUS, SMALL_STACKER);
       const mm = at(x, levelHeight(b.level - 1), z);
       batch.add(slab, mats.standard(mats.c.balcony), mm);
@@ -642,9 +676,9 @@ export function buildCourse(
     if (a && b) addRail(rail.kind, a, b, mats, batch, crowd);
   }
 
-  // Bridges, drawn fully unfolded: a deck with rails from the bridge piece
+  // Bridges without a model, drawn fully unfolded: a deck with rails from the bridge piece
   // across to the piece it comes down on, held up at both ends.
-  for (const span of scene.spans ?? []) {
+  for (const span of crowd?.has('BridgeLink') ? [] : (scene.spans ?? [])) {
     if (only && !only.tiles.has(span.tile)) continue;
     const [a, b] = span.ends.map((e) => e.point);
     if (!a || !b) continue;
@@ -716,7 +750,11 @@ function addTile(
       steel: () => mats.shiny(0xaab0b6, { roughness: 0.22, metalness: 1, envMapIntensity: 0.7 }),
       post: () => mats.standard(mats.c.post, { roughness: 0.5 }),
       clear: () =>
-        mats.standard(mats.c.glass, { transparent: true, opacity: 0.4, roughness: 0.15 }),
+        mats.standard(mats.c.glass, {
+          transparent: true,
+          opacity: fam === 'holder' ? 0.55 : 0.4,
+          roughness: 0.15
+        }),
       red: () => mats.shiny(0xd8372f, { roughness: 0.3 }),
       green: () => mats.shiny(0x4bab3c, { roughness: 0.3 }),
       blue: () => mats.shiny(0x2f7fd6, { roughness: 0.3 })
@@ -725,12 +763,18 @@ function addTile(
       new THREE.Matrix4().makeRotationY((tile.rotation * Math.PI) / 3)
     );
     crowd.add(tile.kind, spot, (role) => looks[role]());
-    for (const part of movingParts(tile.kind))
-      if (crowd.has(part.model)) crowd.move(part, index, spot, looks);
-    // An unfolded bridge is drawn with the course.
-    const unfolded = scene.spans?.some((s) => s.tile === index && s.ends.every((e) => e.point));
-    if (tile.kind === 'Bridge' && !unfolded && crowd.has('BridgeLinks'))
-      crowd.add('BridgeLinks', spot, (role) => looks[role]());
+    const landing = scene.spans?.find((s) => s.tile === index)?.ends[1].point;
+    for (const part of movingParts(tile.kind)) {
+      if (!crowd.has(part.model)) continue;
+      const own =
+        part.motion === 'link' && landing
+          ? linkTo(part, {
+              distance: Math.hypot(landing[0] - cx, landing[2] - cz),
+              height: landing[1] - base
+            })
+          : part;
+      crowd.move(own, index, spot, looks);
+    }
     if (model.whole) return model.height;
     const highest = exits.length ? Math.max(...exits.map((e) => e.height)) : 0.27;
     const feature = tile.kind.startsWith('Zipline')

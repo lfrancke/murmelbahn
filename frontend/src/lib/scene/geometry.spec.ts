@@ -415,8 +415,9 @@ describe('piece models', () => {
         for (const p of parts) {
           expect(p.role, file).toBeDefined();
           expect(Math.max(...p.index), file).toBeLessThan(p.positions.length / 3);
-          // Rails lie along x, every other piece stays in its cell.
-          if (!file.startsWith('Rail'))
+          // Rails lie along x, balconies reach over their cell, every other
+          // piece stays in it.
+          if (!/^Rail|Balcony/.test(file))
             for (let i = 0; i < p.positions.length; i += 3)
               expect(Math.hypot(p.positions[i], p.positions[i + 2]), file).toBeLessThan(2.51);
         }

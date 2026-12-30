@@ -1127,31 +1127,73 @@ def carousel_wheel(kind):
 
 
 def bridge(kind):
-    """Two flaps with steel balls hold the links back, see `bridge_links`."""
-    parts = [body([channel(path(0, 3))])]
+    """A straight track between two steel balls in dips. The chain of links
+    hangs on the edge of side 0, see `bridge_link`."""
+    dips = [ball((t * 1.32, -0.25, TOP + 0.1), MARBLE + 0.07, BODY) for t in (-1, 1)]
+    parts = [body([channel(path(0, 3))] + dips)]
+    parts += [ball((t * 1.32, -0.25, TOP + 0.08)) for t in (-1, 1)]
+    x, y, z = PIVOTS["BridgeLink"]
     for t in (-1, 1):
-        parts.append(soften(slab([(t * 0.62, 1.7), (t * 0.74, 1.7), (t * 0.74, -1.5), (t * 0.62, -1.5)], TOP - 0.05, TOP + 0.3, PALE), 0.04))
-        parts.append(ball((t * 1.3, -0.85, TOP + 0.24), 0.4))
+        lug = upright([(1.95, z - 0.14), (y, z - 0.14), (y + 0.09, z), (y, z + 0.14), (1.95, z + 0.14)],
+                      t * 0.68 - 0.055, t * 0.68 + 0.055, ACCENT)
+        parts.append(soften(lug, 0.02))
     return parts
 
 
-def bridge_links(kind):
-    """The rolled-up links stand over the side the bridge leads to."""
-    parts = []
-    centre_y, centre_z, size = 0.75, 1.95, 1.22
-    for k, a in enumerate((-62, -5, 52, 109, 166)):
-        a = math.radians(a)
-        link = soften(box((0.98, 0.2, 1.02 if k < 4 else 0.8), (0, 0, 0), ACCENT), 0.07)
-        ribs = [soften(box((0.1, 0.34, 0.92 if k < 4 else 0.7), (t * 0.46, -0.08, 0), ACCENT), 0.03) for t in (-1, 1)]
-        for part in [link] + ribs:
-            moved(part, turn=a)
-            moved(part, (0, centre_y + size * math.cos(a), centre_z + size * math.sin(a)))
-            parts.append(part)
-        joint = math.radians(math.degrees(a) + 28.5)
-        if k < 4:
-            pin = moved(soften(lathe([(0.15, -0.62), (0.15, 0.62)], ACCENT, pick(12, 6)), 0.03), turn=math.pi / 2, axis="Y")
-            parts.append(moved(pin, (0, centre_y + size * 1.1 * math.cos(joint), centre_z + size * 1.1 * math.sin(joint))))
+def bridge_link(kind):
+    """A short trough from its hinge towards side 0. The walls slope at both
+    ends, so that the links can fold over their open side."""
+    long = DIM["bridgeLink"]
+    last = kind == "BridgeEnd"
+    outline = [(0.1, -0.13), (long - 0.1, -0.13), (long - 0.06, 0.04), (long - 0.42, 0.56), (0.42, 0.56), (0.06, 0.04)]
+    trough = upright(outline, -0.6, 0.6, ACCENT)
+    cut(trough, channel([Vector((0, -0.5, 0)), Vector((0, long + 0.5, 0))], ACCENT, GROOVE))
+    parts = [soften(trough, 0.045)]
+    for y in (0.62, long / 2, long - 0.62):
+        rib = lathe([(0.6, -0.05), (0.66, -0.05), (0.66, 0.05), (0.6, 0.05)], ACCENT, pick(24, 12), closed=True)
+        moved(rib, turn=math.pi / 2)
+        moved(rib, (0, y, GROOVE))
+        cut(rib, box((3, 3, 3), (0, y, GROOVE + 1.42), ACCENT))
+        if fine:
+            parts.append(rib)
+        else:
+            bpy.data.objects.remove(rib)
+    for t in (-1, 1):
+        eye = lathe([(0.15, -0.05), (0.15, 0.05)], ACCENT, pick(14, 6))
+        parts.append(soften(moved(moved(eye, turn=math.pi / 2, axis="Y"), (t * 0.55, 0, 0)), 0.02))
+        parts.append(soften(box((0.1, 0.34, 0.2), (t * 0.55, 0.15, 0), ACCENT), 0.02))
+        if last:
+            claw = upright([(long - 0.3, -0.1), (long, -0.1), (long + 0.24, 0.04), (long + 0.24, 0.3), (long + 0.1, 0.16), (long - 0.3, 0.2)],
+                           t * 0.5 - 0.06, t * 0.5 + 0.06, ACCENT)
+            parts.append(soften(claw, 0.03))
+        else:
+            eye = lathe([(0.15, -0.055), (0.15, 0.055)], ACCENT, pick(14, 6))
+            parts.append(soften(moved(moved(eye, turn=math.pi / 2, axis="Y"), (t * 0.68, long, 0)), 0.02))
+            parts.append(soften(box((0.18, 0.4, 0.2), (t * 0.64, long - 0.25, 0), ACCENT), 0.02))
     return parts
+
+
+def seat_ring():
+    """A clear open hexagon that a stacker or a tile sits in."""
+    r = DIM["stackerRadius"]
+    return soften(lathe([(r - 0.18, 0), (1.95, 0), (1.95, STACKER), (r + 0.08, STACKER), (r + 0.08, STACKER - 0.13),
+                         (r - 0.18, STACKER - 0.13)], CLEAR, 6, closed=True), 0.03)
+
+
+def double_balcony(kind):
+    """Two rings with a short neck. The second one is over side 0."""
+    apart = 2 * EDGE
+    neck = 1.95 * math.sqrt(3) / 2 - 0.03
+    return [seat_ring(), moved(seat_ring(), side(0) * apart),
+            soften(box((0.95, apart - 2 * neck, STACKER - 0.08), (0, apart / 2, STACKER / 2), CLEAR), 0.03)]
+
+
+def balcony(kind):
+    """A ring whose corner reaches to a wall and holds on with a clip."""
+    wall = 1.5 * DIM["cellRadius"] - 0.15
+    arm = slab([(1.85, -0.34), (wall - 0.3, -0.34), (wall, -0.2), (wall, 0.2), (wall - 0.3, 0.34), (1.85, 0.34)], 0.06, STACKER - 0.06, CLEAR)
+    hook = slab([(2.15, -0.2), (wall - 0.2, -0.2), (wall + 0.12, 0), (wall - 0.2, 0.2), (2.15, 0.2)], STACKER - 0.12, STACKER + 0.06, POST)
+    return [seat_ring(), soften(arm, 0.03), soften(hook, 0.04)]
 
 
 def zipline(kind):
@@ -1582,7 +1624,7 @@ SPECIAL = {
     "FinishArena": finish_arena, "Trigger": trigger, "FinishTrigger": trigger, "SwitchTunnel": roofed_switch,
     "DropdownSwitchLeft": dropdown_switch, "DropdownSwitchRight": dropdown_switch,
     "SpaceTubeAligned": space_tube, "SpaceTubeUnaligned": space_tube,
-    "KstHs5": crown, "KstHs20": crown, "LightBase": light_base,
+    "DoubleBalcony": double_balcony, "KstHs5": crown, "KstHs20": crown, "LightBase": light_base,
 }
 SPECIAL.update({f"VerticalCannon{turn}": vertical_cannon for turn in range(0, 360, 60)})
 SPECIAL.update({f"Releaser{setting}": releaser for setting in range(1, 5)})
@@ -1593,7 +1635,7 @@ PARTS = {
     "HammerArm": hammer_arm, "FlipArm": flip_arm, "CascadeArm": cascade_arm, "LeverArm": lever_arm,
     "TransferArm": transfer_arm, "JumperTop": jumper_top, "JumperLegs": jumper_legs,
     "TurntableDisc": turntable_disc, "MixerWheel": mixer_wheel, "CarouselWheel": carousel_wheel,
-    "ElevatorDrum": elevator_drum, "SwitchBlade": switch_blade, "TipTubeShell": tip_tube_shell, "BridgeLinks": bridge_links, "ColorSwapShell": color_swap_shell,
+    "ElevatorDrum": elevator_drum, "SwitchBlade": switch_blade, "TipTubeShell": tip_tube_shell, "BridgeLink": bridge_link, "BridgeEnd": bridge_link, "Balcony": balcony, "ColorSwapShell": color_swap_shell,
     "Connect": connect, "Sound": sound, "Controller": controller, "Dynamo": dynamo, "TurboLift": turbo_lift,
     "StackerAngled": stacker_angled, "Connector": connector,
     "KstBernoulliL": sky_slide, "KstBernoulliR": sky_slide, "KstSlide60L": sky_slide, "KstSlide60R": sky_slide,
@@ -1605,7 +1647,7 @@ PARTS = {
     "RailShort": rail, "RailMedium": rail, "RailLong": rail,
 }
 # Tile kinds that are holders or stackers, drawn by the site itself.
-SKIP = ("LightStacker", "StackerBatch", "DoubleBalcony")
+SKIP = ("LightStacker", "StackerBatch")
 # Tiles that are nothing but track, so the site adds no mechanism to them.
 TRACK_ONLY = ("Curve", "Cross", "Threeway", "TwoWay", "DoubleSmallCurve", "DoubleBigCurve", "TripleSmallCurve",
               "MultiJunction", "StraightCurve", "CurveCrossing", "FlexibleTwoInOne", "TwoInOneSmallCurve", "RibbonCurve",
@@ -1639,10 +1681,11 @@ def join(parts):
 
 
 def drop_hidden(obj, kind):
-    """Takes off the underside, which the camera never sees."""
+    """Takes off the underside, which the camera never sees unless the part
+    turns."""
     import bmesh
 
-    if kind.startswith("Rail"):
+    if kind.startswith("Rail") or kind in PIVOTS or kind == "BridgeEnd":
         return
     bm = bmesh.new()
     bm.from_mesh(obj.data)

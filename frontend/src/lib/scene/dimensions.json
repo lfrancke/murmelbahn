@@ -11,6 +11,7 @@
   "loopRadius": 1.5,
   "coilRadius": 1.45,
   "coils": { "ScrewSmall": 3, "ScrewMedium": 13, "ScrewLarge": 21, "Elevator": 5 },
+  "bridgeLink": 2.13,
   "zipMasts": [3.1, 2.7],
   "zipMastOut": 0.9,
   "arms": {
@@ -33,6 +34,7 @@
     "TransferArm": [0, 0.87, 0],
     "TipTubeShell": [0, 1.29, 0.45],
     "SwitchBlade": [0, 0, 1],
-    "ColorSwapShell": [0, 0.7, 0]
+    "ColorSwapShell": [0, 0.7, 0],
+    "BridgeLink": [0, 0.27, -2.3]
   }
 }

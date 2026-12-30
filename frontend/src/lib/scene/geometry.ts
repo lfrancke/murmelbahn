@@ -489,6 +489,12 @@ export function marbleWay(
     points.push(
       ...(through ? arcPoints(from, to, centre, 12).slice(1) : bezier(from, mid, to, 12))
     );
+    const next = marble.run.steps[i + 1];
+    if (tile.kind === 'Bridge') {
+      if (step.entered !== null && localSide(step.left, tile.rotation) === 0 && next)
+        rides.push({ ...ride, from: points.length - 1, to: points.length });
+      return;
+    }
     // What this marble moves, it moves on the first half of its way out. One
     // that waits is moved by the marble that comes after it.
     if (!step.waits) rides.push({ ...ride, from: first + 3, to: first + 7 });

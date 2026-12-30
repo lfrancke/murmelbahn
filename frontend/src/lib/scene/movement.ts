@@ -77,7 +77,20 @@ interface Jump {
   rise: number;
 }
 
-export type Part = Arm | Wheel | Chute | Flipper | Button | Jump;
+/** A link of a chain that a marble unrolls ahead of itself. */
+export interface Link {
+  motion: 'link';
+  model: string;
+  /** Where the first link is hinged. */
+  pivot: Vec3;
+  /** Its place in the chain, from 0. */
+  index: number;
+  /** How far the unrolled chain leans down, in radians, and how much longer it is than when level. */
+  lean: number;
+  stretch: number;
+}
+
+export type Part = Arm | Wheel | Chute | Flipper | Button | Jump | Link;
 
 const pivotOf = (model: keyof typeof dimensions.pivots) => dimensions.pivots[model] as Vec3;
 const armReach = (model: keyof typeof dimensions.arms) => dimensions.arms[model];
@@ -133,7 +146,47 @@ const flipper = (rest: number): Flipper => ({
   rest: degrees(rest)
 });
 
+/** How far each link of a rolled-up bridge is turned against the one before. */
+const FOLDS = [72, 48, 60, 52].map(degrees);
+export const LINK_LENGTH = dimensions.bridgeLink;
+const BRIDGE = FOLDS.map((_, index): Link => ({
+  motion: 'link',
+  model: index === FOLDS.length - 1 ? 'BridgeEnd' : 'BridgeLink',
+  pivot: pivotOf('BridgeLink'),
+  index,
+  lean: 0,
+  stretch: 1
+}));
+
+/** The link of an unrolled bridge that comes down at `end`, seen from the middle of its underside. */
+export function linkTo(link: Link, end: { distance: number; height: number }): Link {
+  const along = end.distance + link.pivot[2];
+  const up = end.height - link.pivot[1];
+  return {
+    ...link,
+    lean: Math.atan2(up, along),
+    stretch: Math.hypot(up, along) / (FOLDS.length * LINK_LENGTH)
+  };
+}
+
+/**
+ * Angles between the links of a bridge at `now`. The first marble turns each
+ * link down before it gets there, and they stay down.
+ */
+export function linkAngles(link: Link, moves: Move[], now: number): number[] {
+  const first = moves[0];
+  // Which link the marble is on.
+  const on = first
+    ? (FOLDS.length * (now - first.from)) / Math.max(first.to - first.from, 0.01)
+    : -Infinity;
+  return FOLDS.map((fold, i) => {
+    const open = i ? 0 : link.lean;
+    return fold + (open - fold) * ease(on - i + 1);
+  });
+}
+
 const PARTS: Record<string, Part[]> = {
+  Bridge: BRIDGE,
   Starter: [{ motion: 'button', model: 'StarterKnob', pivot: pivotOf('StarterKnob'), travel: 0.4 }],
   Catapult: [arm('CatapultArm', 0, [0, 125, 165], 'throw')],
   DipperLeft: [DIPPER],
@@ -284,6 +337,8 @@ export function poseOf(part: Part, moves: Move[], now: number): Pose {
     }
     case 'jump':
       return { ...pose, lift: moves.length ? part.rise * share(moves[0], now) : 0 };
+    case 'link':
+      return pose;
     case 'legs':
       return { ...pose, stretch: 0.01 + (moves.length ? part.rise * share(moves[0], now) : 0) };
   }
