@@ -5,8 +5,8 @@ import { fetchCourseIndex, fetchScene, fetchSets } from '$lib/api';
 import { goodCourses } from '$lib/pieces';
 import { setCategory, setLine, setPictures } from '$lib/sets';
 
-/** Course shown on the home page; its marble rolls from start to finish. */
-const DEFAULT_FEATURED = 'EGIUAEOZS6';
+/** Course shown on the home page; all its marbles reach the finish. */
+const DEFAULT_FEATURED = 'KCQY6RDJV9';
 
 export const load: PageServerLoad = async ({ fetch, locals }) => {
   const featured = env.FEATURED_COURSE ?? DEFAULT_FEATURED;
