@@ -740,7 +740,6 @@
   }
   .hint a {
     margin-right: 0.6rem;
-    color: var(--color-ink);
   }
   .cards {
     list-style: none;
@@ -792,15 +791,10 @@
     color: var(--color-ink-soft);
   }
   .title {
-    color: var(--color-ink);
     font: 750 1.2rem var(--font-display);
     letter-spacing: -0.01em;
     line-height: 1.15;
-    text-decoration: none;
     overflow-wrap: anywhere;
-  }
-  .title:hover {
-    text-decoration: underline;
   }
   .meta {
     margin: 0;

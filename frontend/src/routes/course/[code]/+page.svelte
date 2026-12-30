@@ -300,13 +300,6 @@
     padding: 0.3rem 0;
     border-bottom: 1px solid var(--color-line);
   }
-  .parts-card li a {
-    color: var(--color-ink);
-    text-decoration: none;
-  }
-  .parts-card li a:hover {
-    text-decoration: underline;
-  }
   .n {
     display: inline-block;
     min-width: 3rem;
@@ -322,8 +315,5 @@
     margin-top: 0.5rem;
     color: var(--color-ink-soft);
     font-size: 0.9rem;
-  }
-  .downloads a {
-    color: var(--color-ink);
   }
 </style>

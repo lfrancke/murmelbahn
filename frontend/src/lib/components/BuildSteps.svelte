@@ -141,7 +141,7 @@
       </ul>
     </details>
     {#if !showList}
-      <button type="button" class="text-button" onclick={start}>{m.steps.showAll}</button>
+      <button type="button" class="pill show-all" onclick={start}>{m.steps.showAll}</button>
     {/if}
   </div>
 </div>
@@ -304,15 +304,8 @@
     font-weight: 600;
     color: var(--color-accent-strong);
   }
-  .text-button {
+  .show-all {
     margin-top: 1rem;
-    background: none;
-    border: 0;
-    padding: 0;
-    color: var(--color-ink);
-    text-decoration: underline;
-    cursor: pointer;
-    min-height: 44px;
   }
   .all {
     margin: 1.25rem 0 0;
@@ -322,12 +315,16 @@
     gap: 0.5rem;
   }
   .step-link {
-    background: none;
+    min-height: 32px;
     border: 0;
     padding: 0;
-    color: var(--color-ink);
-    cursor: pointer;
+    background: none;
+    color: var(--color-link);
+    font-weight: 650;
     text-align: left;
+    text-decoration: underline 1.5px;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
   }
   .step-parts {
     display: block;
@@ -341,7 +338,7 @@
   }
   @media print {
     .stage-wrap,
-    .text-button {
+    .show-all {
       display: none;
     }
   }

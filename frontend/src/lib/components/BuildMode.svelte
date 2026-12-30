@@ -272,9 +272,9 @@
         <span>{m.mode.placed(placedCount, total)}</span>
       </p>
       {#if screen === 'step'}
-        <button type="button" class="tool" onclick={openGather}>{m.mode.parts}</button>
+        <button type="button" class="pill tool" onclick={openGather}>{m.mode.parts}</button>
       {/if}
-      <button type="button" class="tool" onclick={close}>{m.mode.close}</button>
+      <button type="button" class="pill tool" onclick={close}>{m.mode.close}</button>
       <div class="bar" aria-hidden="true">
         <span style:width={`${(100 * placedCount) / Math.max(total, 1)}%`}></span>
       </div>
@@ -369,7 +369,7 @@
         {#if openStep >= 0}
           <p class="lead">
             {m.mode.left(openCount)}
-            <button type="button" class="inline" onclick={() => go(openStep)}>
+            <button type="button" class="pill inline" onclick={() => go(openStep)}>
               {m.mode.toStep(openStep + 1)}
             </button>
           </p>
@@ -467,15 +467,7 @@
     font-size: 0.85rem;
   }
   .tool {
-    min-height: 48px;
     padding: 0 0.7rem;
-    border: 0;
-    background: none;
-    color: var(--color-ink);
-    font: 650 0.98rem var(--font-sans);
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-    cursor: pointer;
   }
   .bar {
     position: absolute;
@@ -657,14 +649,7 @@
     min-height: 48px;
   }
   .inline {
-    border: 0;
-    padding: 0.4rem 0.2rem;
-    background: none;
-    color: var(--color-ink);
-    font: inherit;
-    font-weight: 650;
-    text-decoration: underline;
-    cursor: pointer;
+    margin-top: 0.4rem;
   }
 
   footer {

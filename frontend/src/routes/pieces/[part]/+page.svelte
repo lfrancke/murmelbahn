@@ -185,9 +185,6 @@
     margin: 0 0 0.6rem;
     font-size: 0.95rem;
   }
-  .back a {
-    color: var(--color-ink);
-  }
   .head {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
@@ -239,10 +236,6 @@
     gap: 1rem;
     min-height: 44px;
     border-bottom: 1px solid var(--color-line);
-  }
-  .boxes a,
-  .cards a {
-    color: var(--color-ink);
   }
   .cards {
     list-style: none;

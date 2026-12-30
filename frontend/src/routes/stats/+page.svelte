@@ -67,11 +67,6 @@
   }
   .bar-label {
     grid-area: label;
-    color: var(--color-ink);
-    text-decoration: none;
-  }
-  .bar-label:hover {
-    text-decoration: underline;
   }
   .bar {
     grid-area: bar;
@@ -107,7 +102,6 @@
   }
   .biggest a {
     font-weight: 650;
-    color: var(--color-ink);
   }
   .biggest small {
     display: block;

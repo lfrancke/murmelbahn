@@ -48,6 +48,7 @@
   --color-card: #ffffff;
   --color-ink: #14252a;
   --color-ink-soft: #4a5c61;
+  --color-link: #0b5c69;
   --color-line: #d3e0e1;
   --color-accent: #ec5a24;
   --color-accent-strong: #b23c12;
@@ -111,13 +112,23 @@ h3 {
   font-weight: 800;
 }
 
-a {
+/* Links look like links before anyone hovers: a colour of their own and a line. */
+a,
+.link-name {
+  color: var(--color-link);
+  text-decoration: underline 1.5px;
   text-underline-offset: 0.2em;
-  text-decoration-thickness: 1px;
 }
 
-a:hover {
-  text-decoration-thickness: 2px;
+a:hover,
+a:hover .link-name {
+  text-decoration-thickness: 3px;
+}
+
+/* A link around a picture and several lines. The line .link-name carries its look. */
+.link-card {
+  color: var(--color-ink);
+  text-decoration: none;
 }
 
 ::selection {

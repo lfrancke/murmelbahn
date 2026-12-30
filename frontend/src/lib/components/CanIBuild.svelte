@@ -65,7 +65,7 @@
         .join(', ')}{state.check.missing.length > 6
         ? m.can.more(state.check.missing.length - 6)
         : ''}.
-      <a href={localPath('/build', page.data.lang)}>{m.can.help}</a>
+      <a href={localPath('/build#next', page.data.lang)}>{m.can.help}</a>
     </p>
   {/if}
 </div>
@@ -73,9 +73,6 @@
 <style>
   .can p {
     margin: 0;
-    color: var(--color-ink);
-  }
-  .can a {
     color: var(--color-ink);
   }
   .dot {
