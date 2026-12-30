@@ -35,6 +35,13 @@ pub struct Name {
     pub name: String,
 }
 
+#[derive(Clone, Serialize, Deserialize, JsonSchema, TS)]
+#[ts(export)]
+pub struct Note {
+    pub language_code: String,
+    pub text: String,
+}
+
 #[derive(Clone, Serialize, Default, Deserialize, JsonSchema, TS)]
 #[ts(export)]
 pub struct Set {
@@ -43,6 +50,13 @@ pub struct Set {
     #[serde(default)]
     pub names: Vec<Name>,
 
+    /// Where the list differs from what is in the box, one entry per language.
+    #[serde(default)]
+    pub notes: Vec<Note>,
+
+    /// Marbles count only when they lie loose in the box. Marbles that work
+    /// as weights inside a piece (Bridge, Catapult, Hammer, Cascade, Dipper,
+    /// TipTube, Zipline) belong to that piece.
     #[serde(default)]
     pub content: HashMap<Element, i32>,
 }
@@ -133,6 +147,10 @@ mod tests {
             "expected the full set catalogue, got {}",
             repo.sets.len()
         );
+        for set in repo.sets.values().filter(|s| !s.notes.is_empty()) {
+            let languages: Vec<_> = set.notes.iter().map(|n| n.language_code.as_str()).collect();
+            assert_eq!(languages, ["en", "de"], "{}", set.id);
+        }
     }
 
     /// A box holds what its own inserts need: a tile from the box can be

@@ -10,6 +10,16 @@
       "name": "Action-Set Death Star"
     }
   ],
+  "notes": [
+    {
+      "language_code": "en",
+      "text": "The box holds one round plate in several parts, not four base plates. We list four base plates in its place so that you can build with this set here."
+    },
+    {
+      "language_code": "de",
+      "text": "In der Schachtel liegt eine runde Platte aus mehreren Teilen und keine vier Grundplatten. Wir führen hier stattdessen vier Grundplatten, damit du mit dem Set bauen kannst."
+    }
+  ],
   "content": {
     "BaseLayer": 4,
     "MarbleRed": 1,

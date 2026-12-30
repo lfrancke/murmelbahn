@@ -9,6 +9,7 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
     .map((s) => ({
       id: s.id,
       name: localName(s, locals.lang),
+      note: s.notes?.find((n) => n.language_code === locals.lang)?.text,
       pieces: setPieces(s.content)
     }))
     .sort((a, b) => a.name.localeCompare(b.name));

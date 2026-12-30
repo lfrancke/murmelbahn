@@ -43,6 +43,7 @@
           <span class="n">{m.common.pieces(set.pieces.reduce((n, p) => n + p.count, 0))}</span>
         </summary>
         <div class="set-contents">
+          {#if set.note}<p class="note">{set.note}</p>{/if}
           <table>
             <thead><tr><th>{m.sets.piece}</th><th>{m.sets.count}</th></tr></thead>
             <tbody>
@@ -128,6 +129,10 @@
   }
   .set-contents {
     padding: 0 0 1rem 2rem;
+  }
+  .note {
+    max-width: 60ch;
+    margin: 0 0 0.75rem;
   }
   header .pill {
     margin-top: 1.25rem;
