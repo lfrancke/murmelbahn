@@ -583,11 +583,11 @@ export const PIECES: PieceInfo[] = [
       { kind: 'Releaser4', name: ['Setting 4', 'Stellung 4'] }
     ]
   },
-  one('Controller', 'power', null),
-  one('Connect', 'power', null),
-  one('Sound', 'power', null),
-  one('Dynamo', 'power', null),
-  one('TurboLift', 'action', null),
+  one('Controller', 'power', 'Controller'),
+  one('Connect', 'power', 'Connect'),
+  one('Sound', 'power', 'Sound'),
+  one('Dynamo', 'power', 'Dynamo'),
+  one('TurboLift', 'action', 'TurboLift'),
 
   // SkyTrax
   one(
@@ -719,7 +719,7 @@ export const PIECES: PieceInfo[] = [
       ] as const
     ).map(([k, english, german]) => one(k + d, 'skytrax', k + d, english, german))
   ),
-  one('Connector', 'skytrax', null),
+  one('Connector', 'skytrax', 'Connector'),
   ...(
     [
       ['KstBernoulliL', 'left', 'links', 30],
@@ -733,7 +733,7 @@ export const PIECES: PieceInfo[] = [
     one(
       part,
       'skytrax',
-      null,
+      part,
       `A SkyTrax slide that turns ${degrees}° to the ${en} on its way down.`,
       `Eine SkyTrax-Rutsche, die auf dem Weg nach unten ${degrees}° nach ${de} dreht.`
     )
@@ -853,7 +853,7 @@ export const PIECES: PieceInfo[] = [
   one(
     'StackerAngled',
     'height',
-    null,
+    'StackerAngled',
     'A slanted stacker that tilts a trampoline.',
     'Ein schräger Höhenstein, der ein Trampolin neigt.'
   ),

@@ -42,13 +42,9 @@ describe('set pictures', () => {
     ).toEqual({ a: ['Cascade', 'Curve', 'Stacker'], b: ['Curve'], c: ['Stacker'], d: [] });
   });
 
-  it('has a picture file for every set but those with nothing to show', () => {
+  it('has a picture file for every set', () => {
     for (const kind of Object.values(pictures).flat())
       expect(existsSync(`${root}frontend/static/pieces/small/${kind}.webp`), kind).toBe(true);
-    expect(sets.map((s) => s.id).filter((id) => !pictures[id].length)).toEqual([
-      'action_connect',
-      'action_sound',
-      'power_action_controller'
-    ]);
+    expect(sets.map((s) => s.id).filter((id) => !pictures[id].length)).toEqual([]);
   });
 });

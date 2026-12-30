@@ -5,7 +5,7 @@
 //   npm run pieces:pictures [KIND]...
 //
 // Needs Chrome, see CHROME_PATH.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
@@ -13,6 +13,7 @@ import { createServer } from 'vite';
 
 const FE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(FE, 'static', 'pieces');
+const MODELS = join(FE, 'src', 'lib', 'scene', 'models');
 const CHROME = process.env.CHROME_PATH ?? '/opt/google/chrome/chrome';
 const data = (name) => JSON.parse(readFileSync(join(FE, '..', 'data', name), 'utf8'));
 const tiles = data('tiles.json');
@@ -89,6 +90,9 @@ const PARTS = {
   BasicStraight: { ...empty, tiles: [tile('BasicStraight')] }
 };
 
+/** Pieces with a high back, turned so that their front is seen. */
+const TURNED = /^(Lever|Dynamo|TurboLift|VerticalCannon.*)$/;
+
 function sceneOf(kind) {
   let scene;
   const demo = demos[kind];
@@ -114,7 +118,8 @@ function sceneOf(kind) {
       .slice(0, 2)
       .map((t) => tile(t.kind, { cell: t.cell, rotation: t.rotation }));
     scene = { ...empty, tiles: placed, ropes: [{ start: 0, end: 1 }] };
-  } else if (tiles[kind]) scene = { ...empty, tiles: [tile(kind)] };
+  } else if (tiles[kind] || existsSync(join(MODELS, `${kind}.bin`)))
+    scene = { ...empty, tiles: [tile(kind, { rotation: TURNED.test(kind) ? 3 : 0 })] };
   else return null;
   const kinds = [...new Set(scene.tiles.map((t) => t.kind))];
   return {

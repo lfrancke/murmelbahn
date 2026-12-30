@@ -32,10 +32,18 @@ describe('piece pages', () => {
   it('have a picture for every version, and a demo unless the simulation has none', () => {
     const demos = json('data/piece_demos.json');
     const still = new Set(['height', 'plates']);
+    // Pieces a saved course cannot have.
+    const never =
+      /^(Controller|Connect|Sound|Dynamo|TurboLift|Connector|KstBernoulli[LR]|KstSlide\d+[LR])$/;
     for (const info of PIECES)
       for (const v of info.variants) {
         expect(existsSync(`${root}frontend/static/pieces/${v.kind}.webp`), v.kind).toBe(true);
-        if (!info.unknown && !still.has(info.group) && !/^(Basic|KstHs)/.test(v.kind))
+        if (
+          !info.unknown &&
+          !still.has(info.group) &&
+          !/^(Basic|KstHs)/.test(v.kind) &&
+          !never.test(v.kind)
+        )
           if (v.kind !== 'VerticalCannon180' && v.kind !== 'KstMultiCatcher')
             expect(demos[v.kind], v.kind).toBeDefined();
       }

@@ -19,7 +19,7 @@ use crate::generate::flow::{Run, world_side};
 
 /// Bumped when the same course gives a different picture, together with
 /// `VERSION` in `frontend/src/lib/pictures.ts`.
-pub const PICTURE_VERSION: u32 = 3;
+pub const PICTURE_VERSION: u32 = 4;
 
 /// JPEG quality. The pictures are about a fifth of the size of a PNG, and thin
 /// lines still look clean.
@@ -42,11 +42,11 @@ const PLATE_EDGE: u32 = 0x2a8494;
 const GLASS: u32 = 0xc9f0f6;
 const STACKER: u32 = 0xd3e3e6;
 const STACKER_DARK: u32 = 0x93b5bb;
-const TILE: u32 = 0xffffff;
-const TILE_SHADE: u32 = 0xd3d3dd;
-const TILE_DARK: u32 = 0xa9a9b9;
-const GROOVE: u32 = 0xa3a1b4;
-const GROOVE_LIGHT: u32 = 0xcfcddb;
+const TILE: u32 = 0xfffdf6;
+const TILE_SHADE: u32 = 0xd9dbd6;
+const TILE_DARK: u32 = 0xaeb8b8;
+const GROOVE: u32 = 0x7fa4ab;
+const GROOVE_LIGHT: u32 = 0xb4ccd1;
 const LIP: u32 = 0xffffff;
 const RAIL: u32 = 0xf4fbfc;
 const WALL: u32 = 0x9dbcc4;
@@ -101,15 +101,15 @@ fn rim(kind: &TileKind) -> u32 {
             | TileKind::ZiplineStart
             | TileKind::Spinner
     ) {
-        0xe8572a
-    } else if starts(&["Goal", "KstFinish", "FinishTrigger", "FinishArena"]) {
-        0xf0b33c
+        0xec5a24
+    } else if starts(&["Goal", "KstFinish", "Finish"]) {
+        0xf4b53a
     } else if starts(&["Kst"]) {
         0x5fb3e3
     } else if name.contains("Tunnel") {
         0x6b7f8c
-    } else if starts(&["Switch", "TwoWay", "Trigger", "Bridge", "Splitter"]) {
-        0x2f9e8f
+    } else if starts(&["Switch", "DropdownSwitch", "TwoWay", "Trigger", "Splitter"]) {
+        0x6246c6
     } else if starts(&[
         "Curve",
         "Cross",
@@ -117,7 +117,6 @@ fn rim(kind: &TileKind) -> u32 {
         "Straight",
         "Double",
         "Triple",
-        "Loop",
         "Catch",
         "Drop",
         "Flexible",
@@ -125,9 +124,9 @@ fn rim(kind: &TileKind) -> u32 {
         "Ribbon",
         "MultiJunction",
     ]) {
-        0xb9b9c9
+        0xb4ccd1
     } else {
-        0x4a78c9
+        0x8258e0
     }
 }
 
