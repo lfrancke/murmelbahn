@@ -36,11 +36,21 @@
     </svg>
   </button>
 {/if}
-<div class="slice" style:--from-top={(view.levels - level) / (view.levels - 1)}>
+<div
+  class="slice"
+  style:--steps={view.levels - 1}
+  style:--from-top={(view.levels - level) / (view.levels - 1)}
+>
   {#if following === null && level < view.levels}
     <p class="note" aria-hidden="true">{text}</p>
   {/if}
-  <div class="rail" style:--levels={view.levels - 1}>
+  <div class="rail">
+    <!-- A tower with one height piece per level, the top one is the handle. -->
+    <div class="tower" aria-hidden="true">
+      {#each { length: view.levels }, i (i)}
+        <span class:off={i >= level} class:handle={i === level - 1} style:--at={i}></span>
+      {/each}
+    </div>
     <input
       type="range"
       min="1"
@@ -62,7 +72,7 @@
     top: 50%;
     right: calc(0.4rem + env(safe-area-inset-right));
     transform: translateY(-50%);
-    height: min(56%, 300px);
+    height: min(56%, calc(44px + 30px * var(--steps)));
     display: flex;
     align-items: flex-start;
     gap: 0.4rem;
@@ -72,25 +82,66 @@
     position: relative;
     height: 100%;
     width: 44px;
-    border-radius: 22px;
+    border-radius: 10px;
     background: var(--color-overlay);
+    box-shadow: 0 0 0 4px var(--color-overlay);
     pointer-events: auto;
-    /* The thumb is a background, which forced colours would take away. */
+    /* The pieces are backgrounds, which forced colours would take away. */
     forced-color-adjust: none;
   }
-  /* One notch per level, where the middle of the thumb comes to rest. */
-  .rail::before {
+  .tower {
+    --step: calc((100% - 44px) / var(--steps));
+    position: absolute;
+    inset: 0;
+  }
+  /* A hexagonal piece from above: three sides, and the top face over them. */
+  .tower span {
+    --top: #fbf7ec;
+    --left: #cfd8d6;
+    --front: #e6ebe7;
+    --right: #aebcba;
+    position: absolute;
+    left: 3px;
+    bottom: calc(var(--step) * var(--at) + 1px);
+    width: 38px;
+    height: calc(var(--step) + 12px);
+    background: linear-gradient(
+      to right,
+      var(--left) 0 9.5px,
+      var(--front) 9.5px 28.5px,
+      var(--right) 28.5px
+    );
+    clip-path: polygon(
+      0 6px,
+      9.5px 0,
+      28.5px 0,
+      100% 6px,
+      100% calc(100% - 7px),
+      28.5px calc(100% - 1px),
+      9.5px calc(100% - 1px),
+      0 calc(100% - 7px)
+    );
+    transition:
+      opacity 0.16s,
+      translate 0.16s;
+  }
+  .tower span::before {
     content: '';
     position: absolute;
-    inset: 21px 0;
-    margin: 0 auto;
-    width: 12px;
-    background: repeating-linear-gradient(
-      to top,
-      var(--color-overlay-ink) 0 2px,
-      transparent 2px calc((100% - 2px) / var(--levels))
-    );
-    opacity: 0.65;
+    inset: 0 0 auto;
+    height: 12px;
+    background: radial-gradient(ellipse 8px 3px at center, var(--right) 98%, transparent) var(--top);
+    clip-path: polygon(0 50%, 25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%);
+  }
+  .tower .handle {
+    --top: #ffa27c;
+    --left: #d64d1c;
+    --front: #f0602b;
+    --right: #b03c12;
+  }
+  .tower .off {
+    opacity: 0.18;
+    translate: 0 -4px;
   }
   input {
     appearance: none;
@@ -114,29 +165,24 @@
   input::-moz-range-track {
     background: none;
   }
+  /* The handle of the tower lies below the thumb. */
   input::-webkit-slider-thumb {
     appearance: none;
-    width: 36px;
+    width: 44px;
     height: 44px;
-    margin: 0 4px;
-    border: 10px solid transparent;
-    border-width: 11px 0;
-    border-radius: 18px;
-    background: var(--color-brass) padding-box;
+    background: none;
   }
   input::-moz-range-thumb {
     box-sizing: border-box;
-    width: 36px;
+    width: 44px;
     height: 44px;
-    border: 0 solid transparent;
-    border-width: 11px 0;
-    border-radius: 18px;
-    background: var(--color-brass) padding-box;
+    border: 0;
+    background: none;
   }
   input:focus-visible {
     outline: 3px solid var(--color-table-ink);
-    outline-offset: 2px;
-    border-radius: 22px;
+    outline-offset: 6px;
+    border-radius: 10px;
   }
   .note {
     display: inline-flex;
@@ -181,6 +227,11 @@
     width: 0.9rem;
     height: 0.9rem;
     border-radius: 50%;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tower span {
+      transition: none;
+    }
   }
   @media print {
     .slice,
