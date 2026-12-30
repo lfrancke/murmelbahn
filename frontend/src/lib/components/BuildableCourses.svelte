@@ -302,6 +302,10 @@
     .cards :global(.stage) {
       grid-row: 1 / span 5;
     }
+    /* Firefox makes the rows as high as the file's own 300 px if this is auto. */
+    .cards img {
+      height: 4.375rem;
+    }
     .cards li > span,
     .title {
       grid-column: 2;
