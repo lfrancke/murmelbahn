@@ -148,16 +148,37 @@ pub(crate) const EXTRA_PATH_TILES: [TileKind; 19] = [
     TileKind::Kst180Catch6060,
 ];
 
-/// SkyTrax pieces that drop the marble through their middle onto the piece
-/// they stand on, see [`Builder::place_column`].
-pub(crate) const COLUMN_TILES: [TileKind; 2] = [TileKind::KstGtDrop, TileKind::KstMultiCatchDrop];
+/// SkyTrax pieces that drop the marble through a hole onto the piece they
+/// stand on, see [`Builder::place_column`].
+pub(crate) const COLUMN_TILES: [TileKind; 10] = [
+    TileKind::KstGtDrop,
+    TileKind::KstMultiCatchDrop,
+    TileKind::KstSpiral120CatchDropCatchL,
+    TileKind::KstSpiral120CatchDropCatchR,
+    TileKind::KstSpiral180CatchDropL,
+    TileKind::KstSpiral180CatchDropR,
+    TileKind::KstSpiral240CatchL,
+    TileKind::KstSpiral240CatchR,
+    TileKind::KstSpiral300L,
+    TileKind::KstSpiral300R,
+];
 
 /// SkyTrax pieces that take a marble dropping in from above and roll it out
 /// of one side.
-pub(crate) const COLUMN_CATCHERS: [TileKind; 3] = [
+pub(crate) const COLUMN_CATCHERS: [TileKind; 13] = [
     TileKind::KstMultiCatcher,
     TileKind::KstCurveCatch,
     TileKind::Kst180Catch6060,
+    TileKind::Kst120CatchDrop60L,
+    TileKind::Kst120CatchDrop60R,
+    TileKind::KstCrossingCatchDrop,
+    TileKind::KstMultiCatchDrop,
+    TileKind::KstSpiral120CatchDropCatchL,
+    TileKind::KstSpiral120CatchDropCatchR,
+    TileKind::KstSpiral180CatchDropL,
+    TileKind::KstSpiral180CatchDropR,
+    TileKind::KstSpiral240CatchL,
+    TileKind::KstSpiral240CatchR,
 ];
 
 /// SkyTrax rails that lead a marble down one SkyTrax piece's height.
@@ -252,10 +273,7 @@ pub(crate) fn is_skytrax(kind: &TileKind) -> bool {
                 | TileKind::Kst2In1L
                 | TileKind::Kst2In1R
                 | TileKind::Kst3In1
-                | TileKind::KstCrossingCatchDrop
                 | TileKind::KstCurveDrop
-                | TileKind::Kst120CatchDrop60L
-                | TileKind::Kst120CatchDrop60R
         )
 }
 
@@ -1735,9 +1753,18 @@ impl Builder<'_> {
         Some(first)
     }
 
+    /// Whether the stock has a `kind` besides those already in `pieces`.
+    fn has_spare(&self, kind: &TileKind, pieces: &[(TileKind, i32)]) -> bool {
+        let used = pieces.iter().filter(|(k, _)| k == kind).count() as i32;
+        Element::elements_for_tilekind(kind)
+            .iter()
+            .all(|e| self.stock.get(e).copied().unwrap_or(0) > used)
+    }
+
     /// SkyTrax pieces for a marble entering `kind` through world side `entry`
-    /// and falling through its middle: `kind`, now and then another drop, and
-    /// a catcher that rolls the marble out to a free cell none of `blocked`.
+    /// and falling through its hole: `kind`, now and then another drop with a
+    /// hole under that one, and a catcher turned so that the marble hits its
+    /// landing spot and rolls out to a free cell none of `blocked`.
     /// Returns them top down with the side the marble leaves by.
     fn fall_pieces(
         &mut self,
@@ -1750,36 +1777,49 @@ impl Builder<'_> {
         let mut rotations: Vec<i32> = (0..6).collect();
         self.rng.shuffle(&mut rotations);
         let spec = self.cat.get(kind)?;
-        let rotation = *rotations.iter().find(|r| {
-            spec.next(Port::Side(local_side(entry, **r)), 0)
-                .first()
-                .is_some_and(|t| t.to == Port::Middle)
+        let (rotation, hole) = rotations.iter().find_map(|r| {
+            match spec.next(Port::Side(local_side(entry, *r)), 0).first()?.to {
+                Port::Middle => Some((*r, None)),
+                Port::Hole(s) => Some((*r, Some(world_side(s, *r)))),
+                _ => None,
+            }
         })?;
+        let arrive = |r: i32| hole.map_or(Port::Middle, |h| Port::Hole(local_side(h, r)));
         let mut pieces = vec![(kind.clone(), rotation)];
         let more = TileKind::KstMultiCatchDrop;
         let room = height - self.surface_at(cell, height);
         if room >= 2 * KST_HEIGHT
             && self.rng.below(3) == 0
-            && !self.available(std::slice::from_ref(&more)).is_empty()
+            && self.has_spare(&more, &pieces)
+            && let Some(r) = (0..6).find(|r| {
+                let port = arrive(*r);
+                self.cat
+                    .get(&more)
+                    .is_some_and(|s| s.next(port, 0).iter().any(|t| t.to == port))
+            })
         {
-            pieces.push((more, 0));
+            pieces.push((more, r));
         }
         let low = height - KST_HEIGHT * pieces.len() as i32;
-        let mut catchers = self.available(&COLUMN_CATCHERS);
+        let mut catchers = COLUMN_CATCHERS.to_vec();
+        catchers.retain(|k| self.has_spare(k, &pieces));
         self.rng.shuffle(&mut catchers);
         catchers.sort_by_key(|k| !self.required.contains(k));
-        let catcher = catchers.into_iter().next()?;
-        let Port::Side(out) = self.cat.get(&catcher)?.next(Port::Middle, 0).first()?.to else {
-            return None;
-        };
         self.rng.shuffle(&mut rotations);
-        let turned = rotations.into_iter().find(|r| {
-            let side = world_side(out, *r);
-            let next = neighbour(cell, side);
-            side != entry && !blocked.contains(&next) && self.free_at(next, low)
+        let (catcher, turned, side) = catchers.iter().find_map(|k| {
+            let spec = self.cat.get(k)?;
+            rotations.iter().find_map(|r| {
+                let Port::Side(out) = spec.next(arrive(*r), 0).first()?.to else {
+                    return None;
+                };
+                let side = world_side(out, *r);
+                let next = neighbour(cell, side);
+                (side != entry && !blocked.contains(&next) && self.free_at(next, low))
+                    .then(|| (k.clone(), *r, side))
+            })
         })?;
         pieces.push((catcher, turned));
-        Some((pieces, world_side(out, turned)))
+        Some((pieces, side))
     }
 
     /// Places a SkyTrax drop at `cell` on a catcher the marble falls into.

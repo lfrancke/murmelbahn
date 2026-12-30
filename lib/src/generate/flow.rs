@@ -113,12 +113,16 @@ enum Landing {
     Release(usize),
 }
 
-/// The tile a marble falling through `from` lands in: the highest one below it
-/// in the same cell that takes marbles from above.
+/// The tile a marble falling through `from` by its port `out` lands in: the
+/// highest one below it in the same cell that takes marbles from above. A
+/// marble that comes down there beside every hole and landing spot is lost.
+/// Over the saved courses a hole and the landing spot below it are on the
+/// same side, up to twelve small stackers apart.
 fn fall(
     board: &Board,
     cat: &Catalogue,
     from: usize,
+    out: Port,
     states: &mut HashMap<usize, i32>,
 ) -> Option<Landing> {
     let tile = &board.tiles[from];
@@ -127,7 +131,10 @@ fn fall(
         .filter(|(_, n)| n.height < tile.height)
         .filter(|(_, n)| {
             cat.get(&n.kind).is_some_and(|s| {
-                !s.releases.is_empty() || s.transitions.iter().any(|t| t.from == Port::Middle)
+                !s.releases.is_empty()
+                    || s.transitions
+                        .iter()
+                        .any(|t| matches!(t.from, Port::Middle | Port::Hole(_)))
             })
         })
         .max_by_key(|(_, n)| n.height)?;
@@ -139,7 +146,20 @@ fn fall(
         .get(&idx)
         .copied()
         .unwrap_or_else(|| start_state(cat, &board.tiles[idx].kind));
-    let chosen = spec.next(Port::Middle, state).into_iter().next()?;
+    // Pieces without holes or landing spots on their sides have one basin
+    // that is wide enough for a marble falling beside the middle.
+    let sided = spec
+        .transitions
+        .iter()
+        .any(|t| matches!(t.from, Port::Hole(_)));
+    let arrive = match out {
+        Port::Hole(s) if sided => Port::Hole(local_side(
+            world_side(s, tile.rotation),
+            board.tiles[idx].rotation,
+        )),
+        _ => Port::Middle,
+    };
+    let chosen = spec.next(arrive, state).into_iter().next()?;
     if let Some((_, new_state)) = chosen.switch {
         states.insert(idx, new_state);
     }
@@ -335,6 +355,10 @@ pub struct Step {
     /// step's tile.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flight: bool,
+    /// World side of the hole the marble falls through onto the next step's
+    /// tile, for a hole beside the middle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hole: Option<u8>,
     /// Rough seconds since the first starter was pressed, when the marble is
     /// on this step's tile.
     pub time: f32,
@@ -549,12 +573,13 @@ impl Marble {
                     entered,
                     left: None,
                     flight: false,
+                    hole: None,
                     time: rounded(time),
                 });
                 return Advance::Done(Run::ended(Outcome::Finished, steps, None));
             }
-            Port::Middle => {
-                let Some(landing) = fall(board, cat, current, states) else {
+            Port::Middle | Port::Hole(_) => {
+                let Some(landing) = fall(board, cat, current, out, states) else {
                     return Advance::Done(Run::ended(Outcome::Dropped, steps, Some(Stop::Fall)));
                 };
                 steps.push(Step {
@@ -562,6 +587,10 @@ impl Marble {
                     entered,
                     left: None,
                     flight: false,
+                    hole: match out {
+                        Port::Hole(s) => Some(world_side(s, t.rotation)),
+                        _ => None,
+                    },
                     time: rounded(time),
                 });
                 match landing {
@@ -580,6 +609,7 @@ impl Marble {
                             entered: None,
                             left: None,
                             flight: false,
+                            hole: None,
                             time: rounded(time),
                         });
                         return Advance::Done(Run::ended(Outcome::Released, steps, None));
@@ -603,6 +633,7 @@ impl Marble {
                 entered,
                 left: Some(side),
                 flight: true,
+                hole: None,
                 time: rounded(time),
             });
             let mat = cat
@@ -647,6 +678,7 @@ impl Marble {
             entered,
             left: Some(side),
             flight: false,
+            hole: None,
             time: rounded(time),
         });
 
@@ -831,6 +863,7 @@ impl Marble {
                             entered: over,
                             left: None,
                             flight: false,
+                            hole: None,
                             time: rounded(time),
                         });
                         return Advance::Done(Run::ended(
@@ -867,6 +900,7 @@ impl Marble {
                 entered: Some(in_side),
                 left: Some(side),
                 flight: true,
+                hole: None,
                 time: rounded(time),
             });
             // A catapult throws once per run; a later marble stays in it.
@@ -894,6 +928,7 @@ impl Marble {
                         entered: None,
                         left: None,
                         flight: false,
+                        hole: None,
                         time: rounded(time),
                     });
                     return Advance::Done(Run::ended(Outcome::Released, steps, None));
@@ -934,6 +969,7 @@ impl Marble {
                 entered: forced.is_none().then_some(in_side),
                 left: None,
                 flight: false,
+                hole: None,
                 time: rounded(time),
             });
             return Advance::Done(Run::ended(Outcome::Released, steps, None));
@@ -995,6 +1031,7 @@ impl Marble {
                 entered: Some(in_side),
                 left: None,
                 flight: false,
+                hole: None,
                 time: rounded(time),
             });
             if spec.rests.contains(&local_in) {
@@ -1627,6 +1664,7 @@ fn stop_in_collision(id: usize, m: Running, with: usize, time: f32, ended: &mut 
             entered: m.marble.entered,
             left: None,
             flight: false,
+            hole: None,
             time: rounded(m.marble.time),
         });
     }
@@ -2078,8 +2116,8 @@ mod tests {
         // to a goal basin.
         let b = board(vec![
             tile(TileKind::Starter, (0, -1), 1, 10),
-            tile(TileKind::KstMultiCatchDrop, (0, 0), 0, 10),
-            tile(TileKind::KstMultiCatchDrop, (0, 0), 0, 6),
+            tile(TileKind::KstMultiCatchDrop, (0, 0), 1, 10),
+            tile(TileKind::KstMultiCatchDrop, (0, 0), 3, 6),
             tile(TileKind::Catch, (0, 0), 0, 0),
             tile(TileKind::GoalBasin, (0, -1), 1, 0),
         ]);
@@ -2091,6 +2129,96 @@ mod tests {
         let tiles: Vec<usize> = run.steps.iter().map(|s| s.tile).collect();
         assert!(tiles.windows(3).any(|w| w == [1, 2, 3]), "{tiles:?}");
         assert_eq!(run.outcome, Outcome::Finished);
+    }
+
+    /// Side a marble leaves `kind` by, unrotated, after coming in at `from`.
+    fn way(kind: &TileKind, from: Port) -> Option<Port> {
+        let spec = Catalogue::shared().get(kind)?;
+        spec.next(from, 0).first().map(|t| t.to)
+    }
+
+    #[test]
+    fn spirals_lead_a_marble_round_to_their_hole() {
+        use Port::{Hole, Side};
+        use TileKind::*;
+        type Ways = [(Port, Port)];
+        let left: [(TileKind, TileKind, &Ways, &[u8]); 4] = [
+            (
+                KstSpiral120CatchDropCatchL,
+                KstSpiral120CatchDropCatchR,
+                &[
+                    (Side(1), Hole(1)),
+                    (Side(3), Hole(5)),
+                    (Hole(0), Side(0)),
+                    (Hole(2), Side(2)),
+                ],
+                &[0, 2, 4, 5],
+            ),
+            (
+                KstSpiral180CatchDropL,
+                KstSpiral180CatchDropR,
+                &[(Side(2), Hole(2)), (Side(3), Hole(0)), (Hole(1), Side(1))],
+                &[0, 1, 4, 5],
+            ),
+            (
+                KstSpiral240CatchL,
+                KstSpiral240CatchR,
+                &[(Side(3), Hole(1)), (Hole(2), Side(2))],
+                &[0, 1, 2, 4, 5],
+            ),
+            (
+                KstSpiral300L,
+                KstSpiral300R,
+                &[(Side(3), Hole(2))],
+                &[0, 1, 2, 4, 5],
+            ),
+        ];
+        let mirrored = |p: Port| match p {
+            Side(s) => Side((6 - s) % 6),
+            Hole(s) => Hole((6 - s) % 6),
+            p => p,
+        };
+        for (l, r, ways, closed) in left {
+            for (from, to) in ways {
+                assert_eq!(way(&l, *from), Some(*to), "{l:?}");
+                assert_eq!(way(&r, mirrored(*from)), Some(mirrored(*to)), "{r:?}");
+            }
+            for s in closed {
+                assert!(way(&l, Side(*s)).is_none(), "{l:?} {s}");
+                assert!(way(&r, mirrored(Side(*s))).is_none(), "{r:?} {s}");
+            }
+        }
+    }
+
+    /// A marble in a spiral over `below`, turned by `rotation`: the steps of
+    /// its way and how it ends.
+    fn spiral_over(below: TileKind, rotation: i32) -> Run {
+        let b = board(vec![
+            tile(TileKind::KstSpiral240CatchL, (0, 0), 0, 8),
+            tile(below, (0, 0), rotation, 4),
+            tile(TileKind::KstMultiCatcher, (0, 0), 0, 0),
+        ]);
+        let mut states = HashMap::new();
+        roll_from(&b, Catalogue::shared(), 0, Port::Hole(1), 1.0, &mut states)
+    }
+
+    #[test]
+    fn a_hole_has_to_be_over_a_landing_spot() {
+        // The hole is at world side 1, and so is the landing spot of a curve
+        // catch turned by five.
+        let run = spiral_over(TileKind::KstCurveCatch, 5);
+        assert_eq!(run.steps[0].hole, Some(1));
+        assert_eq!((run.steps[1].tile, run.steps[1].left), (1, Some(1)));
+        let run = spiral_over(TileKind::KstCurveCatch, 4);
+        assert_eq!(run.outcome, Outcome::Dropped);
+        // Hole over hole: on into the piece below.
+        let run = spiral_over(TileKind::KstMultiCatchDrop, 0);
+        let tiles: Vec<usize> = run.steps.iter().map(|s| s.tile).collect();
+        assert_eq!(tiles, [0, 1, 2]);
+        assert_eq!(run.steps[2].left, Some(3));
+        // One turn on, the marble hits a landing spot.
+        let run = spiral_over(TileKind::KstMultiCatchDrop, 1);
+        assert_eq!((run.steps[1].tile, run.steps[1].left), (1, Some(1)));
     }
 
     #[test]
@@ -2968,6 +3096,7 @@ mod tests {
             entered: None,
             left: Some(2),
             flight: false,
+            hole: None,
             time: 0.5,
         });
         let mut behind = running(1, Some(5), 1.5, 1.0);
@@ -2976,6 +3105,7 @@ mod tests {
             entered: None,
             left: Some(2),
             flight: false,
+            hole: None,
             time: 0.8,
         });
         let mut active = vec![(0, ahead), (1, behind)];
@@ -3014,6 +3144,7 @@ mod tests {
             entered: Some(5),
             left: Some(0),
             flight: false,
+            hole: None,
             time: 0.5,
         }];
         let mut resting = vec![Resting {
@@ -3040,6 +3171,7 @@ mod tests {
             entered: None,
             left: Some(2),
             flight: false,
+            hole: None,
             time: 0.7,
         });
         let mut active = vec![(1, arriving)];

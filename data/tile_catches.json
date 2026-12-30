@@ -250,32 +250,40 @@
   "KstMultiCatchDrop": {
     "transitions": [
       {
-        "from": 0,
-        "to": "M"
-      },
-      {
         "from": 1,
-        "to": "M"
-      },
-      {
-        "from": 2,
-        "to": "M"
+        "to": "H1"
       },
       {
         "from": 3,
-        "to": "M"
-      },
-      {
-        "from": 4,
-        "to": "M"
+        "to": "H3"
       },
       {
         "from": 5,
-        "to": "M"
+        "to": "H5"
       },
       {
-        "from": "M",
-        "to": "M"
+        "from": "H1",
+        "to": "H1"
+      },
+      {
+        "from": "H3",
+        "to": "H3"
+      },
+      {
+        "from": "H5",
+        "to": "H5"
+      },
+      {
+        "from": "H0",
+        "to": 0
+      },
+      {
+        "from": "H2",
+        "to": 2
+      },
+      {
+        "from": "H4",
+        "to": 4
       }
     ]
   },
@@ -294,6 +302,30 @@
         "to": "M"
       },
       {
+        "from": "H0",
+        "to": "M"
+      },
+      {
+        "from": "H1",
+        "to": "M"
+      },
+      {
+        "from": "H2",
+        "to": "M"
+      },
+      {
+        "from": "H3",
+        "to": "M"
+      },
+      {
+        "from": "H4",
+        "to": "M"
+      },
+      {
+        "from": "H5",
+        "to": "M"
+      },
+      {
         "from": "M",
         "to": "M"
       }
@@ -301,6 +333,14 @@
   },
   "KstMultiCatcher": {
     "transitions": [
+      {
+        "from": "H1",
+        "to": 3
+      },
+      {
+        "from": "H5",
+        "to": 3
+      },
       {
         "from": "M",
         "to": 3
@@ -326,7 +366,7 @@
         "to": 3
       },
       {
-        "from": "M",
+        "from": "H0",
         "to": 0
       }
     ]
@@ -348,6 +388,10 @@
       {
         "from": 5,
         "to": 4
+      },
+      {
+        "from": "H3",
+        "to": 0
       },
       {
         "from": "M",
@@ -936,6 +980,274 @@
       {
         "from": 1,
         "to": 0
+      }
+    ]
+  },
+  "Kst120CatchDrop60L": {
+    "transitions": [
+      {
+        "from": 4,
+        "to": 5
+      },
+      {
+        "from": 5,
+        "to": 4
+      },
+      {
+        "from": 0,
+        "to": "H0"
+      },
+      {
+        "from": "H0",
+        "to": "H0"
+      },
+      {
+        "from": "H3",
+        "to": 1
+      }
+    ]
+  },
+  "Kst120CatchDrop60R": {
+    "transitions": [
+      {
+        "from": 2,
+        "to": 1
+      },
+      {
+        "from": 1,
+        "to": 2
+      },
+      {
+        "from": 0,
+        "to": "H0"
+      },
+      {
+        "from": "H0",
+        "to": "H0"
+      },
+      {
+        "from": "H3",
+        "to": 5
+      }
+    ]
+  },
+  "KstCrossingCatchDrop": {
+    "transitions": [
+      {
+        "from": 0,
+        "to": 3
+      },
+      {
+        "from": 3,
+        "to": 0
+      },
+      {
+        "from": 2,
+        "to": 5
+      },
+      {
+        "from": 5,
+        "to": 2
+      },
+      {
+        "from": 1,
+        "to": "H1"
+      },
+      {
+        "from": "H1",
+        "to": "H1"
+      },
+      {
+        "from": "H4",
+        "to": 4
+      }
+    ]
+  },
+  "KstCurveDrop": {
+    "transitions": [
+      {
+        "from": 1,
+        "to": 2
+      },
+      {
+        "from": 2,
+        "to": 1
+      },
+      {
+        "from": 3,
+        "to": 5
+      },
+      {
+        "from": 5,
+        "to": 3
+      },
+      {
+        "from": 0,
+        "to": "H0"
+      },
+      {
+        "from": "H0",
+        "to": "H0"
+      }
+    ]
+  },
+  "KstSpiral120CatchDropCatchL": {
+    "transitions": [
+      {
+        "from": 1,
+        "to": "H1"
+      },
+      {
+        "from": 3,
+        "to": "H5"
+      },
+      {
+        "from": "H1",
+        "to": "H1"
+      },
+      {
+        "from": "H5",
+        "to": "H5"
+      },
+      {
+        "from": "H0",
+        "to": 0
+      },
+      {
+        "from": "H2",
+        "to": 2
+      }
+    ]
+  },
+  "KstSpiral120CatchDropCatchR": {
+    "transitions": [
+      {
+        "from": 5,
+        "to": "H5"
+      },
+      {
+        "from": 3,
+        "to": "H1"
+      },
+      {
+        "from": "H5",
+        "to": "H5"
+      },
+      {
+        "from": "H1",
+        "to": "H1"
+      },
+      {
+        "from": "H0",
+        "to": 0
+      },
+      {
+        "from": "H4",
+        "to": 4
+      }
+    ]
+  },
+  "KstSpiral180CatchDropL": {
+    "transitions": [
+      {
+        "from": 2,
+        "to": "H2"
+      },
+      {
+        "from": 3,
+        "to": "H0"
+      },
+      {
+        "from": "H0",
+        "to": "H0"
+      },
+      {
+        "from": "H2",
+        "to": "H2"
+      },
+      {
+        "from": "H1",
+        "to": 1
+      }
+    ]
+  },
+  "KstSpiral180CatchDropR": {
+    "transitions": [
+      {
+        "from": 4,
+        "to": "H4"
+      },
+      {
+        "from": 3,
+        "to": "H0"
+      },
+      {
+        "from": "H0",
+        "to": "H0"
+      },
+      {
+        "from": "H4",
+        "to": "H4"
+      },
+      {
+        "from": "H5",
+        "to": 5
+      }
+    ]
+  },
+  "KstSpiral240CatchL": {
+    "transitions": [
+      {
+        "from": 3,
+        "to": "H1"
+      },
+      {
+        "from": "H1",
+        "to": "H1"
+      },
+      {
+        "from": "H2",
+        "to": 2
+      }
+    ]
+  },
+  "KstSpiral240CatchR": {
+    "transitions": [
+      {
+        "from": 3,
+        "to": "H5"
+      },
+      {
+        "from": "H5",
+        "to": "H5"
+      },
+      {
+        "from": "H4",
+        "to": 4
+      }
+    ]
+  },
+  "KstSpiral300L": {
+    "transitions": [
+      {
+        "from": 3,
+        "to": "H2"
+      },
+      {
+        "from": "H2",
+        "to": "H2"
+      }
+    ]
+  },
+  "KstSpiral300R": {
+    "transitions": [
+      {
+        "from": 3,
+        "to": "H4"
+      },
+      {
+        "from": "H4",
+        "to": "H4"
       }
     ]
   }

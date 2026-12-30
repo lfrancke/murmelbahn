@@ -16,6 +16,11 @@
 //! cascade. The flow model does not time marbles, so nothing reads it yet.
 //! A kind's `rope` is a zipline: a marble rolling in sets a weight off along
 //! the rope to the paired end piece, which lets out the marble waiting there.
+//! A path that ends in `M` falls through the piece's middle and one that ends
+//! in `H` and a side through a hole beside the middle, towards that side.
+//! Paths that start with one of these are for marbles from above. Which side
+//! a SkyTrax piece's holes and landing spots are on agrees with the saved
+//! courses that stack them.
 //! A kind's `trampoline` throws a marble that drops onto its mat on in an
 //! arc, towards local side 0 where the mat tilts that way.
 
@@ -170,6 +175,9 @@ pub enum Port {
     Side(u8),
     /// Falls through the tile, or arrives from above.
     Middle,
+    /// Falls through a hole beside the middle towards this side, or arrives
+    /// from above on that spot.
+    Hole(u8),
     /// Leaves the course (a finish) or appears in it (a start).
     Outside,
     /// A port this model does not follow (SkyTrax vertices, flights).
@@ -520,6 +528,11 @@ fn port(v: &Value) -> Port {
             .map_or(Port::Other, Port::Side),
         Value::String(s) if s.is_empty() => Port::Outside,
         Value::String(s) if s == "M" => Port::Middle,
+        Value::String(s) => s
+            .strip_prefix('H')
+            .and_then(|s| s.parse().ok())
+            .filter(|s| *s < 6)
+            .map_or(Port::Other, Port::Hole),
         _ => Port::Other,
     }
 }

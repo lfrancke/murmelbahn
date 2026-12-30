@@ -44,12 +44,12 @@ fn main() {
         &["action_xxl_skytrax"],
     ];
     println!(
-        "box target found with-kst kst-tiles(med) kst-rails(med) tiles(med) pieces(med) ms(med) ms(max)"
+        "box target found with-kst with-spiral kst-tiles(med) kst-rails(med) tiles(med) pieces(med) ms(med) ms(max)"
     );
     for sets in boxes {
         let owned = stock(&repo, sets);
         for target in [15, 35, 60, 200] {
-            let (mut found, mut with) = (0, 0);
+            let (mut found, mut with, mut spiral) = (0, 0, 0);
             let (mut kst, mut slides, mut tiles, mut pieces, mut ms) =
                 (vec![], vec![], vec![], vec![], vec![]);
             let mut used: BTreeMap<String, usize> = BTreeMap::new();
@@ -76,6 +76,7 @@ fn main() {
                     .map(|r| r.length.clone())
                     .collect();
                 with += usize::from(n > 0);
+                spiral += usize::from(kinds.iter().any(|k| k.starts_with("KstSpiral")));
                 kst.push(n);
                 slides.push(rails.len());
                 tiles.push(kinds.len());
@@ -93,7 +94,7 @@ fn main() {
                 }
             }
             println!(
-                "{} {target} {found}/{SEEDS} {with} {} {} {} {} {} {}",
+                "{} {target} {found}/{SEEDS} {with} {spiral} {} {} {} {} {} {}",
                 sets.join("+"),
                 median(kst),
                 median(slides),

@@ -455,6 +455,7 @@ mod tests {
                     entered,
                     left: None,
                     flight: false,
+                    hole: None,
                     time: 0.0,
                 })
                 .collect(),
@@ -700,7 +701,7 @@ mod tests {
     fn a_marble_passes_every_required_skytrax_piece() {
         let stock = skytrax_boxes();
         let kinds: Vec<_> = placeable_kinds().into_iter().filter(is_skytrax).collect();
-        assert_eq!(kinds.len(), 14);
+        assert_eq!(kinds.len(), 22);
         for kind in kinds {
             let required = std::slice::from_ref(&kind);
             let made = generate(&stock, required, 3, Settings::for_target(20), None)
