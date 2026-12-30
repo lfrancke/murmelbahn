@@ -28,11 +28,7 @@ use tracing::warn;
 /// Bumped whenever the generator, its checks or the flow model change what a
 /// given set of parameters produces, so old permalinks are recognisable. The
 /// golden test below fails when the output changes without a bump.
-pub const GENERATOR_VERSION: u32 = 12;
-
-/// Versions whose links still give the same courses unless the inventory has
-/// SkyTrax pieces or a TipTube.
-const SAME_FOR_OTHER_STOCKS: [u32; 2] = [10, 11];
+pub const GENERATOR_VERSION: u32 = 13;
 
 /// Most suggestions one request returns.
 const SUGGESTIONS: usize = 3;
@@ -470,10 +466,6 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
     for count in stock.elements.values_mut() {
         *count = (*count).max(0);
     }
-    let has_changed_pieces = stock
-        .elements
-        .iter()
-        .any(|(e, n)| *n > 0 && (*e == Element::TipTube || format!("{e:?}").starts_with("Kst")));
     Ok(Prepared {
         code: code_for(&canonical_json),
         canonical_json,
@@ -486,8 +478,7 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
         requested_version: params
             .v
             .or(params.engine.map(u32::from))
-            .filter(|v| *v != GENERATOR_VERSION)
-            .filter(|v| has_changed_pieces || !SAME_FOR_OTHER_STOCKS.contains(v)),
+            .filter(|v| *v != GENERATOR_VERSION),
     })
 }
 
@@ -860,16 +851,12 @@ mod tests {
     }
 
     #[test]
-    fn older_links_are_outdated_only_with_skytrax_or_a_tip_tube() {
-        for v in SAME_FOR_OTHER_STOCKS {
-            let requested = |set: &str| {
-                let mut old = params(&[("starter", 1), (set, 1)], &[], 1, Size::Small);
-                old.v = Some(v);
-                prepare(&old, &sets()).expect("valid").requested_version
-            };
-            assert_eq!(requested("starter_xxl"), None);
-            assert_eq!(requested("ext_skytrax"), Some(v));
-            assert_eq!(requested("action_tiptube"), Some(v));
+    fn links_of_the_version_before_are_outdated_for_every_stock() {
+        for set in ["starter_xxl", "ext_skytrax", "action_zipline"] {
+            let mut old = params(&[("starter", 1), (set, 1)], &[], 1, Size::Small);
+            old.v = Some(GENERATOR_VERSION - 1);
+            let requested = prepare(&old, &sets()).expect("valid").requested_version;
+            assert_eq!(requested, Some(GENERATOR_VERSION - 1), "{set}");
         }
     }
 
@@ -894,13 +881,13 @@ mod tests {
     #[test]
     fn output_matches_its_version() {
         const GOLDEN: [(u32, &str); 7] = [
-            (12, "bc70bf654467cda2"),
-            (12, "2e8317bf996c1cef"),
-            (12, "35f3748ad5fdac58"),
-            (12, "f1023197c6d4ec4f"),
-            (12, "0787c3a09282698b"),
-            (12, "b004368e1866af73"),
-            (12, "12bc64a87df061e5"),
+            (13, "41caaa9b9382b140"),
+            (13, "ce9bafa5f39de443"),
+            (13, "76c0dc2801ddcf68"),
+            (13, "1d12180710d2e32e"),
+            (13, "c4166161b8ed2f35"),
+            (13, "b6224e4fd4c0bd8b"),
+            (13, "eabd42d796f7edc0"),
         ];
         let cases = [
             params(&[("starter", 1)], &[], 1, Size::Small),

@@ -27,13 +27,14 @@ use crate::app::rail::RailKind;
 use crate::generate::build::{
     ACTION_TILES, Builder, COLUMN_TILES, EXTRA_ACTION_TILES, EXTRA_PATH_TILES, FINISH_TILES,
     KST_HEIGHT, MORE_PLATE_POSITIONS, Open, PATH_TILES, PLATE_POSITIONS, Plan, PlannedTile,
-    Refusal, SLIDES, START_TILES, Slide, Support, into_plan, is_skytrax, new_builder, to_course,
+    ROPE_DROP, Refusal, SLIDES, START_TILES, Slide, Support, into_plan, is_skytrax, new_builder,
+    to_course,
 };
 use crate::generate::catalogue::{Catalogue, Port};
 use crate::generate::flow::{Board, Outcome, Stop, local_side, neighbour, routes, world_side};
 use crate::generate::{
     GenerateError, GeneratedCourse, Generation, MAX_LEVEL_PIECES, Rejection, check_required,
-    level_pieces, verify,
+    level_pieces, verify, way_blocked,
 };
 use crate::physical::{BillOfMaterials, Element};
 
@@ -381,6 +382,20 @@ fn reach_options(b: &Builder, open: &Open) -> Vec<(usize, i32)> {
     options
 }
 
+/// Whether an extension steps down onto a neighbour without a rail.
+fn is_ledge((length, drop): (usize, i32)) -> bool {
+    length == 0 && drop > 0
+}
+
+/// Whether `kind` goes behind a sloped rail as well as behind a neighbour.
+/// Most mechanisms ask for a certain neighbour.
+fn takes_rails(kind: &TileKind) -> bool {
+    PATH_TILES.contains(kind)
+        || EXTRA_PATH_TILES.contains(kind)
+        || FINISH_TILES.contains(kind)
+        || matches!(kind, TileKind::Catapult | TileKind::ZiplineStart)
+}
+
 /// Free cells reachable from the cell in front of each open end, up to `cap`.
 /// A path that walls itself into a small pocket runs out of room long before
 /// the course is done.
@@ -424,6 +439,9 @@ fn roll(b: &Builder, open: &[Open], cat: &Catalogue) -> Option<Vec<Open>> {
     let plan = into_plan(b.clone());
     let (_, course) = to_course(&plan, cat);
     let board = Board::from_course(&Course::SkyTrax(course));
+    if way_blocked(&board) {
+        return None;
+    }
     let runs = routes(&board, cat);
     // A second marble at a one-shot piece fails the final check, so the
     // branch is dropped as soon as it happens.
@@ -657,6 +675,12 @@ impl<'a> Search<'a> {
             + KIND_WEIGHT * counts.len() as f64
             + ACTION_WEIGHT * actions
             + RAIL_WEIGHT * b.rails.len() as f64
+            - LEDGE_WEIGHT * b.ledges as f64
+            + ROPE_WEIGHT
+                * b.tiles
+                    .iter()
+                    .filter(|t| t.kind == TileKind::ZiplineEnd)
+                    .count() as f64
             + SLIDE_WEIGHT
                 * b.rails
                     .iter()
@@ -695,7 +719,9 @@ impl<'a> Search<'a> {
                 continue;
             }
             let mut done = false;
-            'reach: for (length, drop) in reach_options(&b, &o) {
+            let mut options = reach_options(&b, &o);
+            options.sort_by_key(|o| is_ledge(*o));
+            'reach: for (length, drop) in options {
                 let Some(reach) = b.reach(&o, length, drop) else {
                     continue;
                 };
@@ -777,6 +803,10 @@ impl<'a> Search<'a> {
         // they cross, and a course of mostly rails runs out of room early.
         let mut options = reach_options(&b0, &open);
         b0.rng.shuffle(&mut options);
+        options.retain(|(length, _)| *length == 0 || b0.has_rail(*length));
+        let slopes = options
+            .iter()
+            .any(|(length, drop)| *length > 0 && *drop > 0);
         let (mut options, rails): (Vec<_>, Vec<_>) =
             options.into_iter().partition(|(l, _)| *l == 0);
         options.extend(rails.into_iter().take(RAIL_OPTIONS));
@@ -820,7 +850,14 @@ impl<'a> Search<'a> {
             })
             .collect();
         keyed.sort_by_key(|(k, _)| *k);
-        let pairs: Vec<_> = keyed.into_iter().map(|(_, p)| p).collect();
+        let mut pairs: Vec<_> = keyed.into_iter().map(|(_, p)| p).collect();
+        // A zipline fits in few places, so one is tried at every step.
+        if let Some(i) = pairs.iter().position(|((_, drop), kind)| {
+            *kind == TileKind::ZiplineStart && *drop > 0 && open.height - drop >= *ROPE_DROP.start()
+        }) {
+            let zipline = pairs.remove(i);
+            pairs.insert(0, zipline);
+        }
         let mut out = Vec::new();
         // Joining a branch into a free path of a placed tile first: it saves
         // a finish and crosses or merges tracks the way builders do.
@@ -850,6 +887,9 @@ impl<'a> Search<'a> {
         for j in &n.ports {
             let front = neighbour(j.cell, j.entry);
             for &(length, drop) in &options {
+                if slopes && is_ledge((length, drop)) {
+                    continue;
+                }
                 let Some(r) = b0.reach(&open, length, drop) else {
                     continue;
                 };
@@ -993,6 +1033,9 @@ impl<'a> Search<'a> {
             }
         }
         for ((length, drop), kind) in pairs {
+            if slopes && is_ledge((length, drop)) && takes_rails(&kind) {
+                continue;
+            }
             if out.len() >= self.settings.children || self.out_of_budget() {
                 break;
             }
@@ -1088,7 +1131,13 @@ const JOINABLE_WEIGHT: f64 = 10.0;
 const EARLY_WEIGHT: f64 = 8.0;
 const KIND_WEIGHT: f64 = 3.0;
 const ACTION_WEIGHT: f64 = 6.0;
-const RAIL_WEIGHT: f64 = 4.0;
+const RAIL_WEIGHT: f64 = 8.0;
+/// Per step down onto a neighbour without a rail. Saved courses lose 77% of
+/// their height on rails and 4% on such ledges, which slow a marble down.
+const LEDGE_WEIGHT: f64 = 8.0;
+/// Per zipline: its rope keeps three cells empty and goes down by at least
+/// four small stackers.
+const ROPE_WEIGHT: f64 = 30.0;
 /// Per SkyTrax rail, besides [`RAIL_WEIGHT`]: it takes a drop of four small
 /// stackers and up to three cells beside the column, which cost a course more
 /// than a straight rail does.

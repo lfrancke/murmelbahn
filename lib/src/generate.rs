@@ -25,9 +25,11 @@ use crate::app::layer::TileKind;
 use crate::app::rail::RailKind;
 use crate::app::scene::{CELL_RADIUS, SMALL_STACKER_HEIGHT, Scene};
 use crate::app::write::skytrax_course_bytes;
-use crate::generate::build::{Plan, can_place, swept, to_course};
+use crate::generate::build::{Plan, ROPE_ROOM, can_place, swept, to_course};
 use crate::generate::catalogue::{Catalogue, TileSpec};
-use crate::generate::flow::{Board, Cell, Outcome, PlacedTile, Run, Stop, routes};
+use crate::generate::flow::{
+    Board, Cell, Outcome, PlacedTile, Run, Stop, neighbour, routes, world_side,
+};
 use crate::physical::{BillOfMaterials, Element};
 use serde::Serialize;
 use snafu::Snafu;
@@ -110,6 +112,48 @@ pub(crate) fn level_pieces(board: &Board, run: &Run) -> u32 {
 fn cells_apart(a: Cell, b: Cell) -> i32 {
     let (dq, dr) = (a.0 - b.0, a.1 - b.1);
     (dq.abs() + dr.abs() + (dq + dr).abs()) / 2
+}
+
+/// Small stackers above a catapult a piece under the throw may stand. The arc
+/// passes about 15 above the catapult over both cells and is down to 7 at the
+/// far edge of the second; saved throws pass over pieces up to 6 higher.
+const THROW_ROOM: f32 = 5.0;
+
+/// Whether a tile or rail stands in the way of a zipline's weight or of the
+/// marble a catapult throws onto a catch.
+pub(crate) fn way_blocked(board: &Board) -> bool {
+    let straight = |from: usize, cells: u8, limit: &dyn Fn(f32) -> f32| {
+        let origin = &board.tiles[from];
+        let away = world_side(3, origin.rotation);
+        let mut cell = origin.cell;
+        (1..cells).any(|k| {
+            cell = neighbour(cell, away);
+            let limit = limit(f32::from(k) / f32::from(cells));
+            board.tiles_at(cell).any(|(_, t)| t.height as f32 > limit)
+                || board.rails.iter().any(|((start, side), links)| {
+                    links.iter().any(|link| {
+                        let apart = cells_apart(*start, link.to.0);
+                        let crosses =
+                            std::iter::successors(Some(*start), |c| Some(neighbour(*c, *side)))
+                                .take(apart as usize)
+                                .skip(1)
+                                .any(|c| c == cell);
+                        crosses
+                            && link
+                                .from_height
+                                .is_some_and(|h| h / SMALL_STACKER_HEIGHT > limit)
+                    })
+                })
+        })
+    };
+    board.ropes.iter().any(|(start, end)| {
+        let top = board.tiles[*start].height as f32;
+        let drop = top - board.tiles[*end].height as f32;
+        straight(*start, 4, &|share| top - drop * share - ROPE_ROOM)
+    }) || (0..board.tiles.len()).any(|i| {
+        let tile = &board.tiles[i];
+        tile.kind == TileKind::Catapult && straight(i, 3, &|_| tile.height as f32 + THROW_ROOM)
+    })
 }
 
 /// Whether every marble finishes or sets others free, one at least finishes,
@@ -205,6 +249,9 @@ pub(crate) fn verify(
     }
 
     let board = Board::from_course(&parsed.course);
+    if way_blocked(&board) {
+        return Err(Rejection::Collision);
+    }
     if !board
         .tiles
         .iter()
@@ -442,7 +489,9 @@ mod tests {
     use super::*;
     use crate::app::placement::PlacedTile as ScenePiece;
     use crate::app::scene::SceneRail;
-    use crate::generate::build::{KST_HEIGHT, SLIDES, Support, is_skytrax, placeable_kinds};
+    use crate::generate::build::{
+        KST_HEIGHT, ROPE_DROP, SLIDES, Support, is_skytrax, placeable_kinds,
+    };
     use crate::generate::flow::Step;
 
     fn run(steps: &[(usize, Option<u8>)], released_by: Option<usize>) -> Run {
@@ -765,6 +814,13 @@ mod tests {
                         })),
                         "no marble on {rail:?}"
                     );
+                    assert!(
+                        runs.iter()
+                            .flat_map(|(_, r)| r.steps.windows(2))
+                            .filter(|w| at(w[1].tile) == end(rail.from_tile))
+                            .all(|w| w[1].entered.is_some()),
+                        "a marble falls right before {rail:?}"
+                    );
                     slides.insert(rail.kind.clone());
                 }
             }
@@ -773,6 +829,126 @@ mod tests {
             }
         }
         panic!("pillars {pillars}, stacked {stacked}, only {slides:?}");
+    }
+
+    /// A pair of pieces at `heights` along side 0, the second one `cells`
+    /// cells on, and a curve at `height` in the cell after the first.
+    fn pair_over_curve(kinds: [TileKind; 2], heights: [i32; 2], cells: i32, height: i32) -> Board {
+        let tile = |kind: TileKind, distance: i32, height| PlacedTile {
+            cell: (0, -distance),
+            kind,
+            rotation: 3,
+            height,
+        };
+        let [first, second] = kinds;
+        let ropes = match first {
+            TileKind::ZiplineStart => HashMap::from([(0, 1)]),
+            _ => HashMap::new(),
+        };
+        Board {
+            tiles: vec![
+                tile(first, 0, heights[0]),
+                tile(second, cells, heights[1]),
+                tile(TileKind::Curve, 1, height),
+            ],
+            ropes,
+            ..Board::default()
+        }
+    }
+
+    #[test]
+    fn a_zipline_needs_room_under_its_rope() {
+        let kinds = [TileKind::ZiplineStart, TileKind::ZiplineEnd];
+        let over = |height| pair_over_curve(kinds.clone(), [11, 7], 4, height);
+        assert!(!way_blocked(&over(6)));
+        assert!(way_blocked(&over(7)));
+        assert!(way_blocked(&over(14)));
+        let mut rail = over(0);
+        rail.add_rail(((-1, -2), 2), Some(3.0), ((1, -2), 5), Some(3.0));
+        assert!(way_blocked(&rail));
+    }
+
+    #[test]
+    fn a_throw_needs_room_under_its_arc() {
+        let kinds = [TileKind::Catapult, TileKind::Catch];
+        let over = |height| pair_over_curve(kinds.clone(), [6, 4], 3, height);
+        assert!(!way_blocked(&over(11)));
+        assert!(way_blocked(&over(12)));
+    }
+
+    /// Every rope in a generated course goes down and hangs over empty cells,
+    /// also once later pieces are placed and stacks are lowered.
+    #[test]
+    fn generated_ziplines_slope_down_over_empty_cells() {
+        let stock = stock_of(&["starter_xxl", "action_zipline"]);
+        let mut ropes = 0;
+        for seed in 1..6 {
+            let required = [TileKind::ZiplineStart];
+            let made = generate(&stock, &required, seed, Settings::for_target(35), None)
+                .expect("a course with a zipline");
+            for course in made.courses.iter().take(3) {
+                let board = Board::from_course(&course.course.course);
+                assert!(!way_blocked(&board));
+                for (start, end) in &board.ropes {
+                    ropes += 1;
+                    let (start, end) = (&board.tiles[*start], &board.tiles[*end]);
+                    assert!(ROPE_DROP.contains(&(start.height - end.height)));
+                    let away = world_side(3, start.rotation);
+                    let mut cell = start.cell;
+                    for _ in 1..4 {
+                        cell = neighbour(cell, away);
+                        let surface = course
+                            .plan
+                            .layers
+                            .iter()
+                            .filter(|l| cells_apart(l.center, cell) <= 2)
+                            .map(|l| l.height + 1)
+                            .max()
+                            .unwrap_or(0);
+                        assert!(
+                            board.tiles_at(cell).all(|(_, t)| t.height < surface),
+                            "a tile under the rope at {cell:?}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(ropes > 0);
+    }
+
+    /// Height goes on rails, as in saved courses, where a rail is left.
+    #[test]
+    fn courses_go_down_on_rails_rather_than_on_ledges() {
+        for sets in [&["starter"][..], &["starter_xxl"]] {
+            let stock = stock_of(sets);
+            let (mut ledges, mut slopes) = (0, 0);
+            for seed in 1..6 {
+                let made =
+                    generate(&stock, &[], seed, Settings::for_target(35), None).expect("generates");
+                let plan = &made.courses[0].plan;
+                let board = Board::from_course(&made.courses[0].course.course);
+                let mut steps = HashSet::new();
+                for (_, run) in routes(&board, Catalogue::shared()) {
+                    steps.extend(run.steps.windows(2).map(|w| (w[0].tile, w[1].tile)));
+                }
+                ledges += steps
+                    .iter()
+                    .map(|(a, b)| (&board.tiles[*a], &board.tiles[*b]))
+                    .filter(|(a, b)| {
+                        cells_apart(a.cell, b.cell) == 1 && (1..=2).contains(&(a.height - b.height))
+                    })
+                    .count();
+                slopes += plan
+                    .rails
+                    .iter()
+                    .filter(|r| plan.tiles[r.from_tile].height > plan.tiles[r.to_tile].height)
+                    .count();
+            }
+            assert!(
+                3 * ledges < slopes,
+                "{sets:?}: {ledges} ledges, {slopes} sloped rails"
+            );
+        }
     }
 
     /// The action box has eight stackers and no other start or finish.

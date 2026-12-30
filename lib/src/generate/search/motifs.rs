@@ -5,7 +5,8 @@
 //! A motif lists its pieces with the way each turns the marble, relative to
 //! rolling straight on: `-2`, `-1`, `1` or `2` sixths of a turn, `0` for
 //! straight through. Its mirror turns every piece the other way. Each piece
-//! goes onto the neighbour cell unless the step asks for a rail.
+//! goes onto the neighbour cell unless the step asks for a rail, or goes down
+//! and a rail is left to take the slope.
 
 use crate::app::layer::TileKind;
 use crate::generate::build::{Builder, Open, PATH_TILES};
@@ -160,7 +161,11 @@ pub(crate) fn lay(b: &mut Builder, open: &Open, motif: &Motif, mirror: bool) -> 
         if step.drop > at.height {
             return None;
         }
-        let reach = b.reach(&at, step.rail, step.drop)?;
+        let ledge = step.rail == 0 && step.drop > 0;
+        let reach = (1..=3)
+            .filter(|length| ledge && b.has_rail(*length))
+            .find_map(|length| b.reach(&at, length, step.drop))
+            .or_else(|| b.reach(&at, step.rail, step.drop))?;
         let turn = if mirror { -step.turn } else { step.turn };
         let finish =
             step.turn == 0 && matches!(step.kind, TileKind::GoalBasin | TileKind::GoalRail);

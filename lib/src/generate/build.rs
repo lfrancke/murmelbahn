@@ -277,6 +277,15 @@ pub(crate) fn is_skytrax(kind: &TileKind) -> bool {
         )
 }
 
+/// Small stackers a zipline's end stands below its start. In 34 of 35 saved
+/// ziplines it is 3 to 7, mostly 7.
+pub(crate) const ROPE_DROP: std::ops::RangeInclusive<i32> = 4..=7;
+
+/// Small stackers below a zipline's rope, taken between the undersides of its
+/// two ends, that stay empty for the weight running along it. In saved
+/// courses no tile comes closer than 3.8.
+pub(crate) const ROPE_ROOM: f32 = 4.0;
+
 /// Finishes an open end may close with. The finish arena takes
 /// the marble through local side 3.
 pub(crate) const FINISH_TILES: [TileKind; 4] = [
@@ -626,6 +635,8 @@ pub(crate) struct Builder<'a> {
     /// height tiles stand on there, the floor of the cell's slot under the
     /// upper layer.
     pub lower_cells: HashMap<Cell, (usize, i32)>,
+    /// Steps down onto a neighbouring tile without a rail.
+    pub ledges: u32,
 }
 
 impl Builder<'_> {
@@ -1133,7 +1144,7 @@ impl Builder<'_> {
             return self.place_bridge(cell, entry, height);
         }
         if matches!(kind, TileKind::Catapult | TileKind::ZiplineStart) {
-            return self.place_pair(cell, kind, entry, height, from_height, through_rail);
+            return self.place_pair(cell, kind, entry, height, from_height);
         }
         if matches!(
             kind,
@@ -1362,7 +1373,8 @@ impl Builder<'_> {
     /// the piece that takes it there: a catapult throws it onto a catch three
     /// cells on, as saved courses build it, and a zipline's weight runs four
     /// cells along the rope to the end piece, which lets its waiting marble
-    /// out away from the start. The marble rolls in through local side 0
+    /// out away from the start. The weight hangs low under the rope, so the
+    /// cells below it stay empty. The marble rolls in through local side 0
     /// from a piece at least one small stacker higher, so it enters with
     /// some speed.
     fn place_pair(
@@ -1372,9 +1384,8 @@ impl Builder<'_> {
         entry: u8,
         height: i32,
         from_height: i32,
-        through_rail: bool,
     ) -> Option<Vec<Open>> {
-        if through_rail || from_height <= height {
+        if from_height <= height {
             return None;
         }
         let (partner, cells) = match kind {
@@ -1389,16 +1400,25 @@ impl Builder<'_> {
         }
         let rotation = (0..6).find(|r| local_side(entry, *r) == 0)?;
         let away = world_side(3, rotation);
-        let mut far = cell;
-        for _ in 0..cells {
-            far = neighbour(far, away);
-        }
+        let between: Vec<Cell> =
+            std::iter::successors(Some(neighbour(cell, away)), |c| Some(neighbour(*c, away)))
+                .take(cells - 1)
+                .collect();
+        let far = neighbour(*between.last()?, away);
         let mut heights: Vec<i32> = if *kind == TileKind::Catapult {
             vec![height - 2, height - 4, height, height - 6]
         } else {
-            vec![height, height - 2, height - 4]
+            ROPE_DROP.map(|drop| height - drop).collect()
         };
         heights.retain(|h| *h >= self.surface_at(far, *h) && self.free_at(far, *h));
+        if *kind == TileKind::ZiplineStart {
+            heights.retain(|h| {
+                (1..).zip(&between).all(|(k, c)| {
+                    let rope = height as f32 - (height - h) as f32 * k as f32 / cells as f32;
+                    self.free(*c) && self.surface(*c) as f32 <= rope - ROPE_ROOM
+                })
+            });
+        }
         let far_height = *heights.first()?;
         let mut rotations: Vec<i32> = (0..6).collect();
         self.rng.shuffle(&mut rotations);
@@ -1438,6 +1458,9 @@ impl Builder<'_> {
                 layer,
             });
             self.placed(&k);
+        }
+        if *kind == TileKind::ZiplineStart {
+            self.taken.extend(between);
         }
         let tile = self.tiles.len() - 1;
         self.entered_tile = tile - 1;
@@ -1849,10 +1872,25 @@ impl Builder<'_> {
         }
     }
 
+    /// Whether the marble falls onto `tile` out of the SkyTrax piece above
+    /// it, as opposed to rolling in from the side or down a slide.
+    fn falls_onto(&self, tile: usize) -> bool {
+        self.tiles
+            .iter()
+            .position(|t| t.support == Support::Piece(tile))
+            .is_some_and(|above| {
+                !self
+                    .rails
+                    .iter()
+                    .any(|r| r.from_tile == above && r.to_tile == tile)
+            })
+    }
+
     /// Leads the marble leaving `open`'s SkyTrax piece down `slide` into a
     /// SkyTrax piece of `kind`: under the piece it leaves for a slide around
-    /// the column, in the cell beside it for a Bernoulli rail. On `None` the
-    /// builder may be left changed.
+    /// the column, in the cell beside it for a Bernoulli rail. A marble that
+    /// just fell is too fast for a slide. On `None` the builder may be left
+    /// changed.
     pub(crate) fn put_slide(
         &mut self,
         open: &Open,
@@ -1860,7 +1898,11 @@ impl Builder<'_> {
         kind: &TileKind,
     ) -> Option<Vec<Open>> {
         let from = self.tiles[open.tile].clone();
-        if !is_skytrax(&from.kind) || !is_skytrax(kind) || open.adjacent_only {
+        if !is_skytrax(&from.kind)
+            || !is_skytrax(kind)
+            || open.adjacent_only
+            || self.falls_onto(open.tile)
+        {
             return None;
         }
         let (cell, entry) = slide.end(open.cell, open.side);
@@ -1958,6 +2000,12 @@ impl Builder<'_> {
         })
     }
 
+    /// Whether the stock has a straight rail `length` pieces long left.
+    pub(crate) fn has_rail(&self, length: usize) -> bool {
+        let rail = rail_element(RAIL_LENGTHS[length - 1]);
+        self.stock.get(&rail).is_some_and(|n| *n > 0)
+    }
+
     /// Where an extension `length` rail pieces long (0: the direct
     /// neighbour) dropping `drop` small stackers from `open` leads, or `None`
     /// when the cells are not free or no rail fits.
@@ -1980,11 +2028,7 @@ impl Builder<'_> {
             None
         } else {
             let fits = StraightRailLength::for_level_exits(steps, drop as f32 * 0.36);
-            let wanted = [
-                StraightRailLength::Short,
-                StraightRailLength::Medium,
-                StraightRailLength::Long,
-            ][length - 1];
+            let wanted = RAIL_LENGTHS[length - 1];
             if fits != Some(wanted) {
                 return None;
             }
@@ -2036,6 +2080,7 @@ impl Builder<'_> {
         {
             return Err(Refusal::NoRail);
         }
+        self.ledges += u32::from(rail.is_none() && drop > 0);
         let level_run = open.level_run + 1 + u32::from(rail.is_some());
         let rail_back = |b: &mut Self| {
             if let Some(rail) = rail {
@@ -2116,6 +2161,13 @@ impl Builder<'_> {
     }
 }
 
+/// Straight rails by the pieces of [`Builder::reach`], shortest first.
+const RAIL_LENGTHS: [StraightRailLength; 3] = [
+    StraightRailLength::Short,
+    StraightRailLength::Medium,
+    StraightRailLength::Long,
+];
+
 fn rail_element(length: StraightRailLength) -> Element {
     match length {
         StraightRailLength::Short => Element::StraightSmall,
@@ -2148,6 +2200,7 @@ pub(crate) fn new_builder<'a>(
         required: required.to_vec(),
         entered_tile: 0,
         want_exit: None,
+        ledges: 0,
         taken_under: HashSet::new(),
         rail_under: HashSet::new(),
         pillar_cells: HashSet::new(),

@@ -256,7 +256,7 @@ impl Board {
         board
     }
 
-    fn tiles_at(&self, cell: Cell) -> impl Iterator<Item = (usize, &PlacedTile)> {
+    pub(crate) fn tiles_at(&self, cell: Cell) -> impl Iterator<Item = (usize, &PlacedTile)> {
         self.tiles
             .iter()
             .enumerate()

@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::app::course::Course;
+use crate::app::layer::TileKind;
 use crate::app::rail::RailKind;
 use crate::app::scene::Scene;
 use crate::generate::build::{Builder, Open, Support, TOWER_HEIGHT, into_plan, to_course};
@@ -70,10 +71,9 @@ fn links(b: &Builder, cat: &Catalogue) -> BTreeSet<(usize, usize)> {
 /// The lowest heights that keep every link as it was in kind: a drop stays a
 /// drop of at least [`MIN_DROP`] (or level, if it was) and never grows, a
 /// rise (a lift), a SkyTrax rail and two tiles in one cell keep their exact
-/// difference, and
-/// open ends and tiles no marble passes stay where they are. Computed as the
-/// least fixed point from the floors upwards, so no height ends above its
-/// original.
+/// difference, and `fixed` tiles and those no marble passes stay where they
+/// are. Computed as the least fixed point from the floors upwards, so no
+/// height ends above its original.
 fn lowest(
     b: &Builder,
     links: &BTreeSet<(usize, usize)>,
@@ -199,7 +199,17 @@ pub(super) fn compact<'a>(
     still_runs: impl Fn(&Builder<'a>, &[Open]) -> bool,
 ) -> Option<(Builder<'a>, Vec<Open>, BTreeMap<usize, i32>)> {
     let links = links(b, cat);
-    let fixed: BTreeSet<usize> = open.iter().map(|o| o.tile).collect();
+    // A rope's height over the ground and its slope stay as they were placed.
+    let fixed: BTreeSet<usize> = open
+        .iter()
+        .map(|o| o.tile)
+        .chain((0..b.tiles.len()).filter(|i| {
+            matches!(
+                b.tiles[*i].kind,
+                TileKind::ZiplineStart | TileKind::ZiplineEnd
+            )
+        }))
+        .collect();
     let low = lowest(b, &links, &fixed)?;
     let orig: Vec<i32> = b.tiles.iter().map(|t| t.height).collect();
     if low == orig {
