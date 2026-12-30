@@ -806,7 +806,8 @@ console.log('languages, on the running server');
       INTERNAL_API: `http://127.0.0.1:${await listening(backend)}`,
       HOST: '127.0.0.1',
       PORT: String(port),
-      ORIGIN: origin
+      ORIGIN: origin,
+      FORMER_HOSTS: 'former.localhost'
     },
     stdio: 'ignore'
   });
@@ -1035,6 +1036,49 @@ console.log('languages, on the running server');
     });
   }
   check('share: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+
+  const former = `http://former.localhost:${port}`;
+  const mover = await (await browser.createBrowserContext()).newPage();
+  const kept = {
+    'murmelbahn.inventory': JSON.stringify({ version: 1, sets: { starter: 2 }, corrections: {} }),
+    'murmelbahn.favourites': JSON.stringify({ version: 1, codes: ['TESTFINISH'] })
+  };
+  await mover.goto(`${former}/api/set/list`);
+  await mover.evaluate((all) => {
+    for (const [key, value] of Object.entries(all)) localStorage.setItem(key, value);
+  }, kept);
+  const arrive = async (path) => {
+    await mover.goto(former + path).catch(() => {});
+    await mover.waitForFunction(
+      (o) => location.origin === o && !location.hash.includes('moved='),
+      {},
+      origin
+    );
+    return mover.evaluate(
+      (keys) => ({
+        at: location.pathname + location.search + location.hash,
+        kept: Object.fromEntries(keys.map((k) => [k, localStorage.getItem(k)]))
+      }),
+      Object.keys(kept)
+    );
+  };
+  const moved1 = await arrive('/build?x=1#there');
+  check('move: same page at the new address', /\/build(\?x=1)?#there$/.test(moved1.at), moved1.at);
+  check(
+    'move: boxes and favourites come along',
+    JSON.stringify(moved1.kept) === JSON.stringify(kept),
+    JSON.stringify(moved1.kept)
+  );
+  await mover.evaluate(() =>
+    localStorage.setItem('murmelbahn.inventory', '{"version":1,"sets":{},"corrections":{}}')
+  );
+  const again = await arrive('/build');
+  check(
+    'move: a second visit replaces nothing',
+    again.kept['murmelbahn.inventory'] === '{"version":1,"sets":{},"corrections":{}}',
+    again.kept['murmelbahn.inventory']
+  );
+  await mover.browserContext().close();
   await pc.context.close();
   await tablet.context.close();
   app.kill();

@@ -4,15 +4,15 @@
 Please do not contact Ravensburger if you have issues. Open an issue or discussion in this repository instead.
 
 This app can be used to download Gravitrax courses and see information about them, if you know the codes used in the app.
-It is a web application, currently deployed at: https://murmelbahn.fly.dev
+It is a web application, currently deployed at: https://murmelbahn.app
 
 Some URLs that are supported:
 
-- Dump: https://murmelbahn.fly.dev/api/course/GDZJZA3J3T/dump
-- Bill of Material (BOM): https://murmelbahn.fly.dev/api/course/GDZJZA3J3T/bom
+- Dump: https://murmelbahn.app/api/course/GDZJZA3J3T/dump
+- Bill of Material (BOM): https://murmelbahn.app/api/course/GDZJZA3J3T/bom
   - This one takes a query parameter called`format` with values of `csv`, `rust` or `json` (the default)
   - `csv` output is compatible with the GraviSheet
-- Raw data: https://murmelbahn.fly.dev/api/course/GDZJZA3J3T/raw
+- Raw data: https://murmelbahn.app/api/course/GDZJZA3J3T/raw
   - This is the data as it comes from the Ravensburger API (only base64 decoded)
                    
 ## Course format

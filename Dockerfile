@@ -35,12 +35,16 @@ COPY docker/supervisord.conf /etc/supervisord.conf
 # which on this small machine is memory the page cache needs.
 # ADDRESS_HEADER makes SvelteKit take the visitor's address from Fly's proxy
 # header; the API's rate limits are per visitor.
+# ORIGIN is the site's address in links and previews. Pages at FORMER_HOSTS
+# lead there.
 ENV BIND_ADDRESS=127.0.0.1:8080 \
     INTERNAL_API=http://127.0.0.1:8080 \
     SETS_DIRECTORY=data/sets \
     HOST=0.0.0.0 \
     PORT=3000 \
     ADDRESS_HEADER=Fly-Client-IP \
+    ORIGIN=https://murmelbahn.app \
+    FORMER_HOSTS="murmelbahn.fly.dev www.murmelbahn.app" \
     MALLOC_ARENA_MAX=2 \
     NODE_ENV=production
 
