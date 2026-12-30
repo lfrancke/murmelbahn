@@ -186,6 +186,9 @@ export function coursesWithPart(courses: IndexedCourse[], part: string): Indexed
     );
 }
 
+/** Titles that programs give their courses, such as "gravitrax-gen-h12". */
+const MACHINE_NAME = /^\w*-?gen-/i;
+
 /**
  * Named courses of a size one can build, where marbles get to the end, come
  * first: those where every marble arrives, then those with the most kinds of
@@ -194,7 +197,7 @@ export function coursesWithPart(courses: IndexedCourse[], part: string): Indexed
  */
 export function goodFirst(courses: IndexedCourse[]): IndexedCourse[] {
   const rank = (c: IndexedCourse) => {
-    if (!c.title) return 3;
+    if (!c.title || MACHINE_NAME.test(c.title)) return 3;
     if (!c.complete) return 2;
     return isHandy(c) ? 0 : 1;
   };
@@ -225,7 +228,7 @@ export function goodCourses(courses: IndexedCourse[], count: number): IndexedCou
           .toLowerCase()
           .split(/[^\p{L}]+/u)
           .find(Boolean) ?? c.title;
-      if (!c.title || !c.complete || series.has(name)) return false;
+      if (!c.title || MACHINE_NAME.test(c.title) || !c.complete || series.has(name)) return false;
       series.add(name);
       return true;
     })

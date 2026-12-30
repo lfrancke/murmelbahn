@@ -62,10 +62,13 @@ describe('inventory', () => {
 
   it('finds the set that unlocks the most courses', () => {
     const inv: Inventory = { version: 1, sets: { starter: 1 }, corrections: {} };
-    expect(bestNextSets(inv, sets, index, 3)).toEqual([
-      { id: 'starter', gained: 1 },
-      { id: 'extra', gained: 1 }
-    ]);
+    expect(bestNextSets(inv, sets, index, 3)).toEqual({
+      small: [
+        { id: 'extra', gained: 1, pieces: 7 },
+        { id: 'starter', gained: 1, pieces: 15 }
+      ],
+      large: []
+    });
   });
 });
 

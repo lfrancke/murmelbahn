@@ -170,9 +170,10 @@ export function filterCourses(courses: IndexedCourse[], f: CourseFilter): Indexe
       );
     case 'height':
       return out.sort((a, b) => (b.height ?? 0) - (a.height ?? 0) || b.pieces - a.pieces);
-    case 'good':
-      return goodFirst(out);
     // For `missing` the visitor's boxes decide first, see `filterInBrowser`.
+    case 'good':
+    case 'missing':
+      return goodFirst(out);
     default:
       return out.sort((a, b) => b.pieces - a.pieces || byTitle(a, b));
   }
@@ -198,7 +199,7 @@ export function filterInBrowser(
     const limit = f.mine === 'almost' ? ALMOST : 0;
     out = out.filter((c) => short.get(c)! <= limit);
   }
-  // Sorting is stable, so equally short courses stay largest first.
+  // Sorting is stable, so of equally short courses the good ones stay first.
   if (f.sort === 'missing') out.sort((a, b) => short.get(a)! - short.get(b)!);
   return out;
 }

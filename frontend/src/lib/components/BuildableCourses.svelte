@@ -58,7 +58,10 @@
     if (view !== 'next') return [];
     const contents: Record<string, Parts> = Object.fromEntries(sets.map((s) => [s.id, s.content]));
     const byId = new Map(sets.map((s) => [s.id, s]));
-    return bestNextSets(inv, contents, index, 6).map((n) => ({ ...byId.get(n.id)!, ...n }));
+    const best = bestNextSets(inv, contents, index, 3);
+    return (['small', 'large'] as const)
+      .map((size) => ({ size, boxes: best[size].map((n) => ({ ...byId.get(n.id)!, ...n })) }))
+      .filter((group) => group.boxes.length > 0);
   });
   const views = $derived<[View, string, number | null][]>([
     ['buildable', m.build.buildable, result.buildable.length],
@@ -103,19 +106,23 @@
     <p class="notice">{m.build.noNextBox}</p>
   {:else}
     <p class="notice">{m.build.nextText}</p>
-    <ol class="cards">
-      {#each next as n (n.id)}
-        <li>
-          <a class="link-card" href={localPath(`/sets/${n.id}`, lang)}>
-            <SetPicture id={n.id} kinds={n.pictures} />
-            <span class="title link-name">{n.name}</span>
-          </a>
-          <span class="meta">
-            {m.build.gained(n.gained)}{inv.sets[n.id] ? m.build.extraCopy : ''}
-          </span>
-        </li>
-      {/each}
-    </ol>
+    {#each next as group (group.size)}
+      <h3>{m.build.boxSizes[group.size]}</h3>
+      <ol class="cards">
+        {#each group.boxes as n (n.id)}
+          <li>
+            <a class="link-card" href={localPath(`/sets/${n.id}`, lang)}>
+              <SetPicture id={n.id} kinds={n.pictures} />
+              <span class="title link-name">{n.name}</span>
+            </a>
+            <span class="meta">{m.common.pieces(n.pieces)}</span>
+            <span class="meta">
+              {m.build.gained(n.gained)}{inv.sets[n.id] ? m.build.extraCopy : ''}
+            </span>
+          </li>
+        {/each}
+      </ol>
+    {/each}
   {/if}
 {:else if listed.length === 0}
   <p class="notice">{view === 'buildable' ? m.build.nothingYet : m.build.noneShort(ALMOST)}</p>
@@ -185,6 +192,10 @@
     flex-wrap: wrap;
     gap: 0.5rem;
     margin: 1rem 0 1.1rem;
+  }
+  h3 {
+    margin: 1.4rem 0 0.6rem;
+    font-size: 1.1rem;
   }
   .cards {
     display: grid;

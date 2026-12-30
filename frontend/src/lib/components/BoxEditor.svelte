@@ -18,7 +18,7 @@
   import { t } from '$lib/i18n/messages';
   import { emptyInventory, partLabel, type Inventory } from '$lib/inventory';
   import { fold } from '$lib/fold';
-  import { groupSets, startersFirst } from '$lib/sets';
+  import { groupSets } from '$lib/sets';
 
   let { inv = $bindable(), sets }: { inv: Inventory; sets: Box[] } = $props();
   const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
@@ -34,9 +34,7 @@
   const ownedAtOpen = Object.keys(inv.sets);
   const owned = $derived(sets.filter((s) => ownedAtOpen.includes(s.id)));
   const groups = $derived(groupSets(sets.filter((s) => !ownedAtOpen.includes(s.id))));
-  const starters = $derived(
-    startersFirst(groups.find((g) => g.category === 'Starter sets')?.sets ?? [])
-  );
+  const starters = $derived(groups.find((g) => g.category === 'Starter sets')?.sets ?? []);
   const others = $derived(groups.filter((g) => g.category !== 'Starter sets'));
   const matching = $derived.by(() => {
     const q = fold(filter);

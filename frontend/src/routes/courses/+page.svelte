@@ -34,6 +34,15 @@
   const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
   const m = $derived(t(lang));
 
+  let have = $state.raw<Parts | null>(null);
+  /** With boxes counted, the courses closest to them come first unless the address says otherwise. */
+  const byBoxes = $derived(
+    have !== null && data.filter.page === 1 && !page.url.searchParams.has('sort')
+  );
+  const filter = $derived<CourseFilter>(
+    byBoxes ? { ...data.filter, sort: 'missing' } : data.filter
+  );
+
   // Form state starts from the address and is sent back to it on change.
   let q = $state('');
   let min = $state<string | number | null>('');
@@ -54,20 +63,23 @@
     why = f.why;
     power = f.power;
     skytrax = f.skytrax;
-    sort = f.sort;
+    sort = filter.sort;
   });
 
   // The server's pages are the same for everyone, so what depends on the
   // visitor's boxes and favourites is worked out here.
-  const filter = $derived(data.filter);
   let boxes = $state<'loading' | 'none' | 'known' | 'failed'>('loading');
-  let have = $state.raw<Parts | null>(null);
   let fullIndex = $state.raw<CourseIndex | null>(null);
   let indexFailed = $state(false);
   let shown = $state(PAGE_SIZE);
 
-  const href = (change: Partial<CourseFilter>) =>
-    localPath(`/courses${filterQuery({ ...filter, page: 1, ...change })}`, lang);
+  function href(change: Partial<CourseFilter>): string {
+    const f = { ...filter, page: 1, ...change };
+    if (!have) return localPath(`/courses${filterQuery(f)}`, lang);
+    const query = filterQuery({ ...f, sort: f.sort === 'missing' ? 'good' : f.sort });
+    const named = f.sort === 'good' ? `${query ? '&' : '?'}sort=good` : '';
+    return localPath(`/courses${query}${named}`, lang);
+  }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   function apply(delay = 0, change: Partial<CourseFilter> = {}) {
@@ -154,7 +166,8 @@
       ? filterInBrowser(fullIndex.courses, filter, have, favourites.codes)
       : null
   );
-  const waiting = $derived(own && !ownList);
+  // Until the order by boxes is worked out, the server's list stays.
+  const waiting = $derived(own && !ownList && !(byBoxes && !data.filter.fav && !data.filter.mine));
   /** Favourites the course list does not have yet, as for a course just looked up. */
   const unlisted = $derived.by(() => {
     if (!filter.fav || !fullIndex) return [];

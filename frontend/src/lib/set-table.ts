@@ -3,7 +3,7 @@ import type { Lang } from '$lib/i18n/lang';
 import type { Inventory } from '$lib/inventory';
 import { GROUPS, PIECES, type PieceGroup } from '$lib/piece-info';
 import { localPieceName, pieceLabel } from '$lib/scene/names';
-import { groupSets, SET_CATEGORIES, setCategory, setLine, startersFirst } from '$lib/sets';
+import { groupSets, SET_CATEGORIES, setCategory, setLine } from '$lib/sets';
 
 /** A piece with its number in each set. */
 export interface TableRow {
@@ -48,9 +48,7 @@ export function tableRows(sets: { id: string; content: Record<string, number> }[
 
 /** Sets by family, the plain starter sets first. */
 export function tableSets<T extends { id: string; name: string }>(sets: T[]): T[] {
-  return groupSets(sets).flatMap((g) =>
-    g.category === 'Starter sets' ? startersFirst(g.sets) : g.sets
-  );
+  return groupSets(sets).flatMap((g) => g.sets);
 }
 
 const FAMILY_WORDS =

@@ -60,10 +60,10 @@ const en = {
   home: {
     show: 'Show course',
     savedLink: (n: number) => `Browse all ${n} saved courses`,
-    caption: 'Drawn from the course file. Drag to move it.',
+    caption: 'Drawn from the course file.',
     pathsLabel: 'What you can do here',
     good: 'Courses to start with',
-    goodText: 'Named, medium-sized, and in our simulation every marble arrives.',
+    goodText: 'One Starter-Set is enough for each of them.',
     path2Title: 'Build it step by step',
     path2Text: 'Plates first, then each piece in order, with the stackers it stands on.',
     path4Title: 'Find a piece',
@@ -618,6 +618,7 @@ const en = {
     makeNew: 'Make me a new one',
     all: 'Search and filter them',
     nextText: 'With one more of these boxes you could build the most new courses.',
+    boxSizes: { small: 'Small boxes', large: 'Large boxes' },
     description:
       'Enter the GraviTrax boxes you own to see which saved courses you can build, which are a few pieces short, and to generate new ones.'
   },
@@ -664,7 +665,7 @@ const en = {
     unreachable: 'The generator could not be reached. Try again in a moment.',
     failed: 'Something went wrong while generating.',
     badLink: 'This link does not hold a course.',
-    lead: 'All its pieces are in your boxes, and in our simulation every marble arrives. The first one built on a real table held together and showed three problems, which are fixed.',
+    lead: 'All its pieces are in your boxes, and in our simulation every marble arrives.',
     requiredMissing: (pieces: string) =>
       `Not in your boxes: ${pieces}. Add the box that has it, or drop it here.`,
     linkLead:
@@ -814,10 +815,10 @@ const de: Messages = {
   home: {
     show: 'Bahn zeigen',
     savedLink: (n: number) => `Alle ${n} gespeicherten Bahnen ansehen`,
-    caption: 'Aus der Bahndatei gezeichnet. Zum Verschieben ziehen.',
+    caption: 'Aus der Bahndatei gezeichnet.',
     pathsLabel: 'Was du hier tun kannst',
     good: 'Bahnen für den Anfang',
-    goodText: 'Mit Namen, mittelgroß, und in unserer Simulation kommt jede Kugel an.',
+    goodText: 'Für jede davon reicht ein Starter-Set.',
     path2Title: 'Schritt für Schritt bauen',
     path2Text:
       'Erst die Grundplatten, dann jedes Teil der Reihe nach, mit den Höhensteinen darunter.',
@@ -1369,6 +1370,7 @@ const de: Messages = {
     makeNew: 'Eine neue erzeugen',
     all: 'Durchsuchen und filtern',
     nextText: 'Mit einem dieser Kästen kämen die meisten neuen Bahnen dazu.',
+    boxSizes: { small: 'Kleine Kästen', large: 'Große Kästen' },
     description:
       'Gib an, welche GraviTrax-Kästen du hast. Du siehst, welche gespeicherten Bahnen du bauen kannst und wo nur wenige Teile fehlen, und kannst neue erzeugen.'
   },
@@ -1415,7 +1417,7 @@ const de: Messages = {
     unreachable: 'Der Generator ist nicht erreichbar. Versuch es gleich noch einmal.',
     failed: 'Beim Erzeugen ist etwas schiefgegangen.',
     badLink: 'Dieser Link enthält keine Bahn.',
-    lead: 'Alle Teile dafür sind in deinen Kästen, und in unserer Simulation kommt jede Kugel an. Die erste auf einem echten Tisch hat gehalten und drei Fehler gezeigt, die behoben sind.',
+    lead: 'Alle Teile dafür sind in deinen Kästen, und in unserer Simulation kommt jede Kugel an.',
     requiredMissing: (pieces: string) =>
       `Nicht in deinen Kästen: ${pieces}. Füg den Kasten mit diesem Teil hinzu oder wähl es hier ab.`,
     linkLead:

@@ -25,22 +25,29 @@ export function setCategory(id: string): SetCategory {
   return 'Extensions';
 }
 
-/** Groups items by set family, families in builder order, items by name. */
+/** Groups items by set family, families in builder order, items by name, the plain starter sets first. */
 export function groupSets<T extends { id: string; name: string }>(
   sets: T[]
 ): { category: SetCategory; sets: T[] }[] {
   return SET_CATEGORIES.map((category) => ({
     category,
-    sets: sets
-      .filter((s) => setCategory(s.id) === category)
-      .sort((a, b) => a.name.localeCompare(b.name))
+    sets: startersFirst(
+      sets
+        .filter((s) => setCategory(s.id) === category)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+      category
+    )
   })).filter((g) => g.sets.length > 0);
 }
 
 const LINES = ['classic', 'pro', 'power', 'go', 'game', 'advent'];
 
 /** Starter sets with the two plain ones first, then by product line. The order within one stays. */
-export function startersFirst<T extends { id: string }>(sets: T[]): T[] {
+export function startersFirst<T extends { id: string }>(
+  sets: T[],
+  category: SetCategory = 'Starter sets'
+): T[] {
+  if (category !== 'Starter sets') return sets;
   const place = (id: string) => {
     const plain = ['starter', 'starter_xxl'].indexOf(id);
     return plain >= 0 ? plain : 2 + LINES.indexOf(setLine(id));

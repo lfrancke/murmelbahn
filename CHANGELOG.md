@@ -2,6 +2,10 @@
 
 ## 2026-12-31
 
+- With your boxes counted, the course list starts with the courses you are closest to
+- "Courses to start with" on the home page all fit one Starter-Set
+- "Which box next?" lists small and large boxes apart, says how many pieces each has and leaves out advent calendars
+- The home page shows a course whose marbles all finish, and pages load fewer files
 - The table of all sets and pieces has a compact view: numbers only, shaded by how many there are, with at least
   30 sets and 30 pieces on a computer screen at once. A click marks a row or a column. Phones can switch
   from the list to this table
