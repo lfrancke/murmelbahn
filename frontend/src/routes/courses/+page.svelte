@@ -227,8 +227,8 @@
     <p class="marks">
       {#if missing === 0}
         <span class="mark circled">{m.courses.buildable}</span>
-      {:else if missing !== null && (missing <= ALMOST || filter.sort === 'missing')}
-        <span class="mark short">{m.courses.short(missing)}</span>
+      {:else if missing !== null}
+        <span class="mark short" class:far={missing > ALMOST}>{m.courses.short(missing)}</span>
       {/if}
       {#if sim}
         <span
@@ -836,6 +836,13 @@
   }
   .mark.short::before {
     background: var(--color-accent);
+  }
+  .mark.short.far {
+    color: var(--color-ink-soft);
+  }
+  .mark.short.far::before {
+    border: 2px solid var(--color-accent);
+    background: none;
   }
   .mark.circled {
     margin: 0.15rem 0.5rem 0.15rem 0.45rem;

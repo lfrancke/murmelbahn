@@ -9,6 +9,7 @@
 - "Save or share" next to your boxes: a link with your whole list, a QR code or a file.
   When the list has changed since you saved it, a line there tells you
 - A course you are short of pieces for names the fewest boxes that make it buildable
+- With your boxes counted, every course in the list says how many pieces you are short
 - The course cards on the Build page have the right height in Firefox on phones
 - One search on every page for codes, courses, pieces and sets, by their English or German name
 - The menu is shorter: Build, Courses, Boxes & pieces

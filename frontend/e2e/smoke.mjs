@@ -245,6 +245,23 @@ await bothWidths(
   }
 );
 
+console.log('course list with few boxes');
+await bothWidths(
+  'course list',
+  await render('/courses', 'courses-few'),
+  { inventory: JSON.stringify({ version: 1, sets: { ext_tunnel: 1 }, corrections: {} }) },
+  async (page) => {
+    const cards = await page.$$eval('.cards .card', (els) =>
+      els.map((e) => /\d+ pieces? short|Buildable/i.test(e.textContent))
+    );
+    check(
+      'course list: every course says what the boxes lack',
+      cards.length > 0 && cards.every(Boolean),
+      JSON.stringify(cards)
+    );
+  }
+);
+
 console.log('course where the marble finishes');
 await bothWidths(
   'course finish',
