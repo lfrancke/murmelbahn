@@ -2,6 +2,9 @@
 
 ## 2026-12-31
 
+- Printed building instructions read well in black and white: a large plan per step with new pieces outlined and
+  numbered, their height on the piece, and columns and rows to find the cell. Parts have pictures and tick boxes,
+  and every page has a number and the course code
 - The course page on phones is less than half as long: building steps open in full screen,
   top view and parts list unfold when you tap them
 - The same building steps everywhere, small ones of up to five pieces. In full screen every piece has a link to its page,

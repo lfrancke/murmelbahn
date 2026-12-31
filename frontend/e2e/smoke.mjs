@@ -767,6 +767,20 @@ console.log('print instructions');
     (els) => els.filter((e) => e.getAttribute('src')?.startsWith('data:image/jpeg')).length
   );
   const steps = await page.$$eval('.print-step', (els) => els.length);
+  const rows = await page.$$eval('.placements li', (els) => els.map((e) => e.innerText.trim()));
+  check(
+    'print: every row of a step names its cell',
+    rows.length > 0 && rows.every((r) => /[A-Z]+\d+/.test(r)),
+    rows.join(' | ')
+  );
+  const numbered = await page.$$eval('.print-step', (els) =>
+    els.every(
+      (e) => e.querySelectorAll('.placements .round').length === 0 || e.querySelector('.plan .new')
+    )
+  );
+  check('print: numbered pieces stand on the plan', numbered);
+  const ticks = await page.$$eval('.parts .tick', (els) => els.length);
+  check('print: the parts have tick boxes', ticks > 0, `${ticks}`);
   check('print: every step gets a picture', steps > 0 && images === steps, `${images}/${steps}`);
   check('print: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await page.close();
