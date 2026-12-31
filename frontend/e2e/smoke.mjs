@@ -455,7 +455,12 @@ console.log('cutting and following');
       text: e.getAttribute('aria-valuetext'),
       name: e.getAttribute('aria-label')
     }));
-  const whole = await shot();
+  // A busy machine draws late, so compare pictures only once they hold still.
+  let whole = await shot();
+  for (let i = 0, last = ''; i < 5 && whole !== last; i += 1) {
+    last = whole;
+    whole = await shot();
+  }
   const start = await state();
   check(
     'cut: starts with everything shown',
@@ -475,7 +480,9 @@ console.log('cutting and following');
   check('cut: pieces go away', (await shot()) !== whole);
   await page.keyboard.press('End');
   await page.evaluate(() => document.activeElement.blur());
-  check('cut: all come back', (await shot()) === whole);
+  let back = await shot();
+  for (let i = 0; i < 5 && back !== whole; i += 1) back = await shot();
+  check('cut: all come back', back === whole);
 
   const rail = await (await page.$(slider)).boundingBox();
   await page.mouse.move(rail.x + rail.width / 2, rail.y + 22);
