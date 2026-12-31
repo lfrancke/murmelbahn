@@ -2,6 +2,11 @@
 
 ## 2026-12-31
 
+- The course page on phones is less than half as long: building steps open in full screen,
+  top view and parts list unfold when you tap them
+- The same building steps everywhere, small ones of up to five pieces. In full screen every piece has a link to its page,
+  and at the end there is something to celebrate
+- Swaps are offered when at most six pieces are missing. With more there is hardly ever a way
 - Courses that need PRO, POWER or SkyTrax pieces say so in the lists, and the course list can be filtered by PRO
 - With your boxes counted, the course list starts with the courses you are closest to
 - "Courses to start with" on the home page all fit one Starter-Set
@@ -111,6 +116,7 @@
   - The same still goes for the "releasers" from Autumn of 2023
 - GraviSheet output has been adjusted 
                                                              
+
 ## 2023-12-28
 
 - Better support for the 2023 update, but it's probably not finished yet.
@@ -128,6 +134,7 @@
 
 - [#24](https://github.com/lfrancke/murmelbahn/issues/24): Show more details for buildable courses
    
+
 ## 2023-03-18
 
 - [#17](https://github.com/lfrancke/murmelbahn/issues/17): The buildable courses now return a table with links to the app and other things instead of just a list

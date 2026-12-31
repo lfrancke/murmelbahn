@@ -4,9 +4,11 @@
  */
 export const buildMode = $state<{
   open: boolean;
-  /** Opens it at the step that places one of these tiles or rails. */
-  openAt: ((tiles: number[], rails: number[]) => void) | null;
-}>({ open: false, openAt: null });
+  /** Step a started build is at, from 0. */
+  step: number | null;
+  /** Opens it where the visitor left off, or at the given step. */
+  start: ((step?: number) => void) | null;
+}>({ open: false, step: null, start: null });
 
 /**
  * Keeps the screen on while something is shown next to the table. Returns a

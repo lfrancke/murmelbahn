@@ -22,8 +22,23 @@
 
   /** More kinds of boxes than this fold up. */
   const MANY = 4;
+  /**
+   * Most missing pieces for which swaps are offered. With one missing, every
+   * second course becomes buildable, with six every twentieth. Beyond that it
+   * is one in a hundred.
+   */
+  const MOST_SWAPPED = 6;
 
-  let { code, shown = $bindable(null) }: { code: string; shown?: Fit | null } = $props();
+  let {
+    code,
+    shown = $bindable(null),
+    short = $bindable(0)
+  }: {
+    code: string;
+    shown?: Fit | null;
+    /** How many pieces the visitor lacks. */
+    short?: number;
+  } = $props();
   const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
   const m = $derived(t(lang));
 
@@ -59,6 +74,7 @@
       const have = totalParts(inv, contents);
       const check = checkCourse(have, course);
       answer = { kind: 'checked', check, have, sets };
+      short = check.missingTotal;
       // The missing pieces show first, finding the boxes takes a moment.
       if (check.missingTotal > 0) {
         setTimeout(() => (help = boxesFor(have, course, contents, isSold)));
@@ -114,7 +130,9 @@
         {/if}
       </div>
     {/if}
-    <FitCourse {code} have={answer.have} bind:shown />
+    {#if answer.check.missingTotal <= MOST_SWAPPED}
+      <FitCourse {code} have={answer.have} bind:shown />
+    {/if}
   {/if}
 </div>
 

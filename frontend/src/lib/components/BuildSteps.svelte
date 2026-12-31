@@ -5,6 +5,7 @@
   import type { CourseView } from '$lib/scene/render';
   import { buildSteps } from '$lib/scene/steps';
   import { buildMode } from '$lib/build-mode.svelte';
+  import FullScreenIcon from '$lib/components/FullScreenIcon.svelte';
   import SmallPiece from '$lib/components/SmallPiece.svelte';
   import { localPath } from '$lib/i18n/links';
   import { piecePath } from '$lib/pieces';
@@ -43,6 +44,15 @@
   onMount(() => {
     const fromUrl = Number(new URL(window.location.href).searchParams.get('step'));
     if (fromUrl >= 1) step = Math.min(steps.length - 1, fromUrl - 1);
+    else step = buildMode.step ?? 0;
+  });
+
+  // Goes on where the full-screen build stopped.
+  $effect(() => {
+    if (!buildMode.open) return;
+    return () => {
+      step = buildMode.step ?? untrack(() => step);
+    };
   });
 
   // Gives the WebGL context back while the build mode covers the page.
@@ -86,20 +96,24 @@
   }
 </script>
 
+<div class="start">
+  <p>{m.steps.card(steps.length)}</p>
+  {#if buildMode.start}
+    <button type="button" class="pill primary" onclick={() => buildMode.start?.()}>
+      <FullScreenIcon />
+      {buildMode.step === null ? m.mode.open : m.mode.resume(buildMode.step + 1)}
+    </button>
+  {/if}
+</div>
+
 <div class="build">
   <div class="stage-wrap">
     <div class="picture">
       <div class="stage" bind:this={host} role="img" aria-label={m.steps.stageAria(step + 1)}></div>
       {#if view?.levels}<SliceSlider {view} {level} />{/if}
-      {#if buildMode.openAt}
-        <button
-          type="button"
-          class="full"
-          onclick={() => buildMode.openAt?.(current.tiles, current.rails)}
-        >
-          <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14">
-            <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
-          </svg>
+      {#if buildMode.start}
+        <button type="button" class="full" onclick={() => buildMode.start?.(step)}>
+          <FullScreenIcon />
           {m.steps.fullScreen}
         </button>
       {/if}
@@ -213,6 +227,9 @@
 </noscript>
 
 <style>
+  .start {
+    display: none;
+  }
   .build {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 22rem;
@@ -257,11 +274,6 @@
     color: var(--color-ink);
     font: 700 0.95rem var(--font-sans);
     cursor: pointer;
-  }
-  .full svg {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
   }
   .hint {
     max-width: calc(100% - 10.5rem);
@@ -406,6 +418,30 @@
   @media (max-width: 900px) {
     .build {
       grid-template-columns: 1fr;
+    }
+  }
+  /* Phones have no room for picture and list side by side. There the build
+     has the whole screen. */
+  @media (max-width: 760px) {
+    .build {
+      display: none;
+    }
+    .start {
+      display: grid;
+      gap: 0.8rem;
+      padding: 1rem;
+      border-radius: var(--radius-control);
+      background: var(--color-card);
+    }
+    .start p {
+      margin: 0;
+    }
+    .start .pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      min-height: 3rem;
     }
   }
   @media print {

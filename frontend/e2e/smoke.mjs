@@ -245,6 +245,9 @@ async function bothWidths(name, file, options, checks) {
   }
 }
 
+const shows = (page, selector) =>
+  page.$eval(selector, (e) => e.checkVisibility({ contentVisibilityAuto: true }));
+
 console.log('home');
 smallCourse = true;
 const homeFile = await render('/', 'home');
@@ -267,7 +270,13 @@ console.log('course with missing pieces');
 await bothWidths(
   'missing pieces',
   await render('/course/TESTFINISH', 'missing'),
-  { inventory: JSON.stringify({ version: 1, sets: { ext_tunnel: 1 }, corrections: {} }) },
+  {
+    inventory: JSON.stringify({
+      version: 1,
+      sets: { starter_xxl: 1, ext_tunnel: 1 },
+      corrections: { Cannon: -1 }
+    })
+  },
   async (page) => {
     const said = await text(page, '.can');
     check('missing pieces: says what is missing', /you are \d+ pieces? short/.test(said), said);
@@ -288,6 +297,17 @@ await bothWidths(
     check('missing pieces: lists the old parts', (await text(page, '#parts')) === parts);
   }
 );
+
+console.log('course with many missing pieces');
+{
+  const file = await render('/course/TESTFINISH', 'many-missing');
+  const inventory = JSON.stringify({ version: 1, sets: { ext_tunnel: 1 }, corrections: {} });
+  const { page } = await open(file, { inventory });
+  const said = await text(page, '.can');
+  check('many missing: says how many', Number(said.match(/you are (\d+)/)?.[1]) > 6, said);
+  check('many missing: offers no swaps', (await page.$('.fit')) === null);
+  await page.close();
+}
 
 console.log('all steps as a list');
 {
@@ -507,10 +527,10 @@ console.log('cutting and following');
 console.log('build steps');
 {
   const file = await render('/course/TESTFINISH', 'steps');
-  const { page, errors } = await open(file, { width: 390, height: 844 });
+  const { page, errors } = await open(file, { width: 1180, height: 844 });
   await page.evaluate(() => document.getElementById('build')?.scrollIntoView());
   await new Promise((r) => setTimeout(r, 2500));
-  check('build steps @390: step 1 model is drawn', await drawn(page, '.build .stage canvas'));
+  check('build steps: step 1 model is drawn', await drawn(page, '.build .stage canvas'));
   const before = await text(page, '.build .count');
   await page.click('.build .nav .next');
   await new Promise((r) => setTimeout(r, 500));
@@ -520,6 +540,16 @@ console.log('build steps');
     before !== after && /Step 2 of/.test(after),
     `${before} -> ${after}`
   );
+  await page.click('.build .full');
+  await new Promise((r) => setTimeout(r, 1500));
+  const where = await text(page, '.mode .where');
+  check('build steps: full screen opens the same step', where.startsWith('2 /'), where);
+  await page.click('.mode .go.next');
+  await page.keyboard.press('Escape');
+  await new Promise((r) => setTimeout(r, 800));
+  const back = await text(page, '.build .count');
+  check('build steps: go on where the full screen stopped', /Step 3 of/.test(back), back);
+  await page.evaluate(() => localStorage.clear());
   check('build steps: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await page.close();
 }
@@ -601,8 +631,11 @@ console.log('build mode');
   await wait(600);
   check('build mode: Esc closes it', !(await isOpen()));
   await page.evaluate(() => document.getElementById('build').scrollIntoView());
-  for (let i = 0; i < 2; i++) await click('.build .nav .next', 200);
-  await click('.build .full', 1500);
+  const [top, card] = [await text(page, '.launch'), await text(page, '.start .pill')];
+  check('build mode @390: both buttons say the same', top === card, `${top} / ${card}`);
+  check('build mode @390: the steps are on the full screen only', !(await shows(page, '.build')));
+  await page.click('.start .pill');
+  await wait(1500);
   const shares = await page.evaluate(() => {
     const height = (s) => document.querySelector(`.mode ${s}`).getBoundingClientRect().height;
     return { stage: height('.stage') / innerHeight, work: height('.work') / innerHeight };
@@ -617,10 +650,50 @@ console.log('build mode');
     'build mode: rows have pictures',
     await page.$$eval('.mode .rows li', (els) => els.some((e) => e.querySelector('img')))
   );
+  check(
+    'build mode: rows lead to the piece in a new tab',
+    await page.$$eval('.mode .rows .about', (els) =>
+      els.some((e) => e.target === '_blank' && e.getAttribute('href').startsWith('/pieces/'))
+    )
+  );
+  while (await page.$('.mode .where')) await click('.mode footer .go', 60);
+  await click('.mode .go.next', 60);
+  while (await page.$('.mode .where')) {
+    await page.$$eval('.mode .rows input:not(:checked)', (els) => els.forEach((e) => e.click()));
+    await click('.mode .go.next', 60);
+  }
+  const last = await text(page, '.mode .work');
+  check('build mode: ends with everything in place', /Everything in place/.test(last), last);
+  const confetti = async () => (await page.$('.confetti')) !== null;
+  const rained = await confetti();
+  await wait(3200);
+  check('build mode: confetti falls once', rained && !(await confetti()));
+  const onward = await text(page, '.mode .go.ready');
+  check('build mode: leads on to the next course', /next course/.test(onward), onward);
   await page.keyboard.press('Escape');
   await wait(600);
   check('build mode: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await page.close();
+}
+
+console.log('folded sections on phones');
+{
+  const file = await render('/course/TESTFINISH', 'folds');
+  const { page } = await open(file, { width: 390, height: 844 });
+  check('folds: parts are folded', !(await shows(page, '#parts li')));
+  const heading = await text(page, '#parts h2');
+  check('folds: the heading says how many', /\d+ pieces/.test(heading), heading);
+  await page.click('.actions a[href="#parts"]');
+  await new Promise((r) => setTimeout(r, 300));
+  check('folds: the link to the parts opens them', await shows(page, '#parts li'));
+  await page.close();
+  const wide = await open(file);
+  check('folds: open on wide screens', await shows(wide.page, '#parts li'));
+  check(
+    'folds: nothing to press on wide screens',
+    (await wide.page.$('#parts h2 button')) === null
+  );
+  await wide.page.close();
 }
 
 console.log('resources of the 3D views');

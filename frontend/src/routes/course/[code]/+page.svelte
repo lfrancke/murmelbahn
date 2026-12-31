@@ -7,6 +7,7 @@
   import CoursePlan from '$lib/components/CoursePlan.svelte';
   import BuildMode from '$lib/components/BuildMode.svelte';
   import BuildSteps from '$lib/components/BuildSteps.svelte';
+  import Fold from '$lib/components/Fold.svelte';
   import FavouriteButton from '$lib/components/FavouriteButton.svelte';
   import CanIBuild from '$lib/components/CanIBuild.svelte';
   import { t } from '$lib/i18n/messages';
@@ -16,6 +17,7 @@
   let { data } = $props();
   const m = $derived(t(page.data.lang));
   let swapped = $state.raw<Fit | null>(null);
+  let short = $state(0);
   // The version with swapped pieces belongs to the course it was made from.
   const own = $derived(swapped?.code === data.code ? swapped : null);
   const model = $derived(own ? fitScene(own) : data.scene);
@@ -103,7 +105,7 @@
         </a>
       {/if}
     </div>
-    {#key data.code}<CanIBuild code={data.code} bind:shown={swapped} />{/key}
+    {#key data.code}<CanIBuild code={data.code} bind:shown={swapped} bind:short />{/key}
   </header>
 
   {#if model}
@@ -118,36 +120,42 @@
         <h2>{m.course.buildTitle}</h2>
         <BuildSteps data={model} />
       </section>
-      <section class="part">
-        <h2>{m.course.plan}</h2>
-        <CoursePlan data={model} />
-      </section>
+      <div class="part">
+        <Fold id="plan" title={m.course.plan} note={m.course.planNote}>
+          <CoursePlan data={model} />
+        </Fold>
+      </div>
     {/key}
   {/if}
 
-  <section class="part" id="parts">
-    <h2>{m.course.parts}</h2>
-    {#if sections.length === 0}
-      <p>{m.course.noParts}</p>
-    {:else}
-      <div class="parts-grid">
-        {#each sections as section (section.title)}
-          <div class="parts-card">
-            <h3>{section.title}</h3>
-            <ul>
-              {#each section.rows as row (row.label)}
-                <li>
-                  <span class="n">{row.count}</span>
-                  <a href={localPath(piecePath(row.label) ?? '/pieces', page.data.lang)}>
-                    {localPieceName(row.label, page.data.lang)}
-                  </a>
-                </li>
-              {/each}
-            </ul>
-          </div>
-        {/each}
-      </div>
-    {/if}
+  <div class="part">
+    <Fold
+      id="parts"
+      title={m.course.parts}
+      note={pieceCount > 0 ? m.course.partsNote(pieceCount, own ? 0 : short) : ''}
+    >
+      {#if sections.length === 0}
+        <p>{m.course.noParts}</p>
+      {:else}
+        <div class="parts-grid">
+          {#each sections as section (section.title)}
+            <div class="parts-card">
+              <h3>{section.title}</h3>
+              <ul>
+                {#each section.rows as row (row.label)}
+                  <li>
+                    <span class="n">{row.count}</span>
+                    <a href={localPath(piecePath(row.label) ?? '/pieces', page.data.lang)}>
+                      {localPieceName(row.label, page.data.lang)}
+                    </a>
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </Fold>
     <p class="facts">
       {m.course.edition}
       {data.version}{#if data.created}<span>, {m.course.saved} {data.created}</span>{/if}
@@ -162,7 +170,7 @@
         <a href={`/api/course/${data.code}/raw`}>{m.course.raw}</a>
       </p>
     {/if}
-  </section>
+  </div>
 </article>
 
 <style>
@@ -278,6 +286,19 @@
     .model {
       margin-top: 0;
     }
+    .part {
+      margin-top: 1.75rem;
+    }
+    .part + .part:not(#build) {
+      margin-top: 1rem;
+    }
+  }
+  /* Three buttons in a row on small phones. */
+  @media (max-width: 380px) {
+    .actions .pill,
+    .actions :global(.launch) {
+      padding-inline: 0.55rem;
+    }
   }
   @media (min-width: 761px) {
     .model {
@@ -295,7 +316,8 @@
   .part {
     margin-top: clamp(2.5rem, 5vw, 4rem);
   }
-  .part > h2 {
+  .part > h2,
+  .part :global(section > h2) {
     margin: 0 0 1rem;
     padding-top: 0.8rem;
     border-top: 1px solid var(--color-line);
