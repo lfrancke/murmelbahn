@@ -2,6 +2,7 @@
 
 ## 2026-12-31
 
+- The pages of the straight rails say how far down each can go
 - The course page on phones is less than half as long: building steps open in full screen,
   top view and parts list unfold when you tap them
 - The same building steps everywhere, small ones of up to five pieces. In full screen every piece has a link to its page,
