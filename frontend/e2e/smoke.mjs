@@ -717,8 +717,8 @@ console.log('build mode');
   check('build mode: leads on to the next course', /next course/.test(onward), onward);
   await page.keyboard.press('Escape');
   await wait(600);
-  const after = await text(page, '.launch');
-  check('build mode: a finished build starts over', /Build now/.test(after), after);
+  const again = await text(page, '.launch');
+  check('build mode: a finished build starts over', /Build now/.test(again), again);
   check('build mode: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await page.close();
 }
