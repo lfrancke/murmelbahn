@@ -49,7 +49,8 @@ function apiAnswer(path) {
     return null;
   }
   if (path === '/api/piece/Cascade/demo') return fixture('scoop.demo.json');
-  if (path.startsWith('/api/courses/index')) return fixture('index.json');
+  if (path.startsWith('/api/courses/index'))
+    return smallCourse ? withSmallCourse() : fixture('index.json');
   if (path.startsWith('/api/set/list')) return JSON.stringify(sets);
   if (path.startsWith('/api/generate/placeable')) return fixture('placeable.json');
   if (path === '/api/generate/fit') {
@@ -66,6 +67,17 @@ function apiAnswer(path) {
   }
   if (path.startsWith('/api/generate')) return fixture('generate.json');
   return null;
+}
+
+/** Whether the course list has one more course, which a Starter-Set can build. */
+let smallCourse = false;
+function withSmallCourse() {
+  const index = JSON.parse(fixture('index.json'));
+  const small = { code: 'TESTSMALL1', title: 'Small', pieces: 45, parts: { Curve: 4, Starter: 1 } };
+  return JSON.stringify({
+    ...index,
+    courses: [...index.courses, { ...index.courses[0], ...small }]
+  });
 }
 
 // Server-side rendering: the built server fetches the backend through
@@ -234,8 +246,19 @@ async function bothWidths(name, file, options, checks) {
 }
 
 console.log('home');
-await bothWidths('home', await render('/', 'home'), {}, async (page, width) => {
-  check('home: leads to courses', (await page.$$('.good li')).length > 0);
+smallCourse = true;
+const homeFile = await render('/', 'home');
+smallCourse = false;
+await bothWidths('home', homeFile, {}, async (page, width) => {
+  const suggested = await page.$$eval('.good li a', (els) =>
+    els.map((e) => e.getAttribute('href'))
+  );
+  check(
+    'home: suggests only what one Starter-Set can build',
+    suggested.length === 1 && suggested[0].endsWith('/course/TESTSMALL1'),
+    suggested.join(' ')
+  );
+  check('home: leads to courses', (await page.$('.count a')) !== null);
   check('home: leads to the boxes', (await page.$('a.boxes')) !== null);
   if (width === 1440) check('home: hero model is drawn', await drawn(page, '.home-hero canvas'));
 });
@@ -1541,6 +1564,9 @@ console.log('languages, on the running server');
       );
 
     await p.goto(`${origin}/`, { waitUntil: 'load' });
+    await settle();
+    // In the middle, since the tab bar covers the lower edge on phones.
+    await p.$eval('.toc a[href="/build#next"]', (e) => e.scrollIntoView({ block: 'center' }));
     await settle();
     await p.click('.toc a[href="/build#next"]');
     await settle();
