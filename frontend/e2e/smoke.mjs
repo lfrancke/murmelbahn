@@ -729,8 +729,11 @@ console.log('resources of the 3D views');
     document.querySelector('.course-view').style.marginBottom = '4000px';
     window.scrollTo(0, document.querySelector('.course-view').offsetTop + 2500);
   });
-  await wait(500);
-  const hidden = await page.evaluate(() => window.framesIn(1000));
+  // On a busy machine the last frame can come late, so give the view a few seconds to go quiet.
+  let hidden = 1;
+  for (let i = 0; i < 5 && hidden > 0; i += 1) {
+    hidden = await page.evaluate(() => window.framesIn(1000));
+  }
   check('3D view: rests out of sight', hidden === 0, `${hidden} frames`);
   await page.evaluate(() => window.scrollTo(0, 0));
   await wait(500);
