@@ -25,10 +25,10 @@ use crate::app::course::Course;
 use crate::app::layer::TileKind;
 use crate::app::rail::RailKind;
 use crate::generate::build::{
-    ACTION_TILES, Builder, COLUMN_TILES, EXTRA_ACTION_TILES, EXTRA_PATH_TILES, FINISH_TILES,
-    KST_HEIGHT, MORE_PLATE_POSITIONS, Open, PATH_TILES, PLATE_POSITIONS, Plan, PlannedTile,
-    ROPE_DROP, Refusal, SLIDES, START_TILES, Slide, Support, into_plan, is_skytrax, new_builder,
-    to_course,
+    ACTION_TILES, BALCONY_HEIGHT, Builder, COLUMN_TILES, EXTRA_ACTION_TILES, EXTRA_PATH_TILES,
+    FINISH_TILES, KST_HEIGHT, MORE_PLATE_POSITIONS, Open, PATH_TILES, PLATE_POSITIONS, Plan,
+    PlannedTile, ROPE_DROP, Refusal, SLIDES, START_TILES, Slide, Support, into_plan, is_skytrax,
+    new_builder, to_course,
 };
 use crate::generate::catalogue::{Catalogue, Port};
 use crate::generate::flow::{Board, Outcome, Stop, local_side, neighbour, routes, world_side};
@@ -576,6 +576,9 @@ impl<'a> Search<'a> {
             .iter()
             .map(|t| match t.layer {
                 _ if matches!(t.support, Support::Piece(_)) => 0,
+                l if matches!(t.support, Support::Beside(_)) => {
+                    t.height - BALCONY_HEIGHT - l.map_or(0, |l| b.layers[l].height + 1)
+                }
                 Some(l) => t.height - (b.layers[l].height + 1),
                 None => t.height,
             })
@@ -1357,7 +1360,6 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
     } else {
         rise
     };
-    let height = b.surface(cell) + rise;
     let mut starters = b.available(&START_TILES);
     // Courses from a spinner come out about a quarter shorter, so it starts
     // one only when required or when the stock has no other start.
@@ -1380,6 +1382,19 @@ fn start<'a>(mut b: Builder<'a>, cat: &Catalogue, target: usize) -> Option<Node<
         .collect();
     b.rng.shuffle(&mut outs);
     let rotation = b.rng.below(6) as i32;
+    // On a tower with a balcony the first two pieces stand high without
+    // taking stackers from the rest of the course.
+    let rise = if starter == TileKind::Starter
+        && rise < BALCONY_HEIGHT
+        && budget >= BALCONY_HEIGHT
+        && b.has_balcony()
+        && b.rng.below(2) == 0
+    {
+        BALCONY_HEIGHT + b.rng.below(3) as i32
+    } else {
+        rise
+    };
+    let height = b.surface(cell) + rise;
     let stack = height - b.surface(cell);
     let support = b.support_for(&starter, stack);
     if !b.take_tile(&starter, stack, support) {

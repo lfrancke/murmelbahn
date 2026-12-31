@@ -427,6 +427,14 @@ pub enum Support {
     Tower {
         closed: bool,
     },
+    /// A stacker tower with a double balcony on it, the tile on the tower's
+    /// side, `height - BALCONY_HEIGHT` small stackers above it.
+    Balcony {
+        closed: bool,
+    },
+    /// The free side of the double balcony that holds the tile (index into
+    /// [`Plan::tiles`]) in the cell beside it. Nothing stands under it.
+    Beside(usize),
     /// SkyTrax pillars, the tall ones at the bottom.
     Pillar {
         tall: i32,
@@ -439,6 +447,20 @@ pub enum Support {
 /// A stacker tower is fourteen small stackers tall.
 pub const TOWER_HEIGHT: i32 = 14;
 
+/// Small stackers what stands on a double balcony starts at: the balcony lies
+/// on a tower, as in every saved course, and is one small stacker thick.
+pub const BALCONY_HEIGHT: i32 = TOWER_HEIGHT + 1;
+
+/// Most small stackers between a double balcony and a tile on it. Saved
+/// courses rarely go further.
+const BALCONY_STACK: i32 = 8;
+
+/// Whether the builder puts `kind` on a double balcony: flat pieces without a
+/// mechanism that a push could knock off its edge.
+fn suits_balcony(kind: &TileKind) -> bool {
+    *kind == TileKind::Starter || PATH_TILES.contains(kind)
+}
+
 fn tower_kind(closed: bool) -> TileKind {
     if closed {
         TileKind::StackerTowerClosed
@@ -450,6 +472,10 @@ fn tower_kind(closed: bool) -> TileKind {
 /// Retainer ids of towers in generated courses start here; ids below it
 /// belong to plates and clear layers.
 const FIRST_TOWER_ID: i32 = 1000;
+
+/// Retainer ids of double balconies start here, after the tile on their
+/// tower's side.
+const FIRST_BALCONY_ID: i32 = 5000;
 
 /// Retainer ids of SkyTrax pieces start here, one per tile.
 const FIRST_SKYTRAX_ID: i32 = 2000;
@@ -701,6 +727,56 @@ impl Builder<'_> {
         Support::Stackers
     }
 
+    /// Whether the stock has a double balcony and a tower to put it on.
+    pub(crate) fn has_balcony(&self) -> bool {
+        let has = |e: Element| self.stock.get(&e).is_some_and(|n| *n > 0);
+        has(Element::DoubleBalcony)
+            && [true, false].into_iter().any(|closed| {
+                Element::elements_for_tilekind(&tower_kind(closed))
+                    .into_iter()
+                    .all(has)
+            })
+    }
+
+    /// What to put under `kind` in `cell`, like [`Builder::support_for`], but
+    /// the free side of a double balcony where a tile next to `cell` stands on
+    /// a tower: that tile's support changes to the balcony then.
+    fn support_beside(&mut self, cell: Cell, kind: &TileKind, height: i32) -> Support {
+        let fits = |h: i32| (BALCONY_HEIGHT..=BALCONY_HEIGHT + BALCONY_STACK).contains(&h);
+        if fits(height)
+            && suits_balcony(kind)
+            && self
+                .stock
+                .get(&Element::DoubleBalcony)
+                .is_some_and(|n| *n > 0)
+        {
+            let layer = self.layer_of(cell);
+            let surface = self.surface(cell);
+            let on_tower = self.tiles.iter().enumerate().find_map(|(i, t)| {
+                let Support::Tower { closed } = t.support else {
+                    return None;
+                };
+                ((0..6).any(|s| neighbour(t.cell, s) == cell)
+                    && t.layer == layer
+                    && fits(t.height - surface)
+                    && suits_balcony(&t.kind))
+                .then_some((i, closed, t.height - surface))
+            });
+            if let Some((i, closed, stack)) = on_tower {
+                let old = self.tiles[i].support;
+                let new = Support::Balcony { closed };
+                self.give_support_back(stack, old);
+                if self.take_support(stack, new) {
+                    self.tiles[i].support = new;
+                    return Support::Beside(i);
+                }
+                let restored = self.take_support(stack, old);
+                debug_assert!(restored, "what was just given back is there");
+            }
+        }
+        self.support_for(kind, height)
+    }
+
     /// Elements of `support` under a tile `height` small stackers up.
     fn support_elements(height: i32, support: Support) -> Vec<(Element, i32)> {
         let mut needed = Vec::new();
@@ -714,6 +790,16 @@ impl Builder<'_> {
                 );
                 height - TOWER_HEIGHT
             }
+            Support::Balcony { closed } => {
+                needed.extend(
+                    Element::elements_for_tilekind(&tower_kind(closed))
+                        .into_iter()
+                        .map(|e| (e, 1)),
+                );
+                needed.push((Element::DoubleBalcony, 1));
+                height - BALCONY_HEIGHT
+            }
+            Support::Beside(_) => height - BALCONY_HEIGHT,
             Support::Pillar { tall, low } => {
                 return vec![(Element::KstHs20, tall), (Element::KstHs5, low)];
             }
@@ -1096,7 +1182,11 @@ impl Builder<'_> {
             if stack < 0 {
                 return None;
             }
-            let support = self.support_for(kind, stack);
+            let support = if self.under_slot(cell, height) {
+                self.support_for(kind, stack)
+            } else {
+                self.support_beside(cell, kind, stack)
+            };
             if !self.take_tile(kind, stack, support) {
                 return None;
             }
@@ -2284,6 +2374,14 @@ fn pillar_id(i: usize, n: i32) -> i32 {
     FIRST_PILLAR_ID + i as i32 * PILLAR_IDS + n
 }
 
+/// Rotation of a double balcony on a tower in `cell` whose free side lies over
+/// `beside`. Unturned it points along world side 0.
+fn balcony_rotation(cell: Cell, beside: Cell) -> i32 {
+    (0..6)
+        .find(|r| neighbour(cell, world_side(0, *r)) == beside)
+        .expect("a balcony reaches the next cell")
+}
+
 /// Where a planned tile goes in the save format.
 struct Holder {
     layer: HolderLayer,
@@ -2378,7 +2476,7 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
         }
     };
     for (i, tile) in plan.tiles.iter().enumerate() {
-        if matches!(tile.support, Support::Piece(_)) {
+        if matches!(tile.support, Support::Piece(_) | Support::Beside(_)) {
             continue;
         }
         let Holder {
@@ -2416,6 +2514,33 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
                 node(&tower_kind(closed), 0, 0, Some(FIRST_TOWER_ID + i as i32)),
                 Some(own(0, stack - TOWER_HEIGHT, held)),
             ),
+            Support::Balcony { closed } => {
+                let beside = plan
+                    .tiles
+                    .iter()
+                    .enumerate()
+                    .find(|(_, t)| t.support == Support::Beside(i));
+                let rotation = beside.map_or(0, |(_, t)| balcony_rotation(tile.cell, t.cell));
+                let mut balcony = within(
+                    0,
+                    node(
+                        &TileKind::DoubleBalcony,
+                        0,
+                        rotation,
+                        Some(FIRST_BALCONY_ID + i as i32),
+                    ),
+                    Some(own(0, stack - BALCONY_HEIGHT, held)),
+                );
+                balcony.children.extend(beside.map(|(_, t)| {
+                    let stack = t.height - surface - BALCONY_HEIGHT;
+                    within(1, node(&t.kind, stack, t.rotation, None), None)
+                }));
+                within(
+                    slot,
+                    node(&tower_kind(closed), 0, 0, Some(FIRST_TOWER_ID + i as i32)),
+                    Some(balcony),
+                )
+            }
             Support::Pillar { tall, low } => {
                 let mut top = own(0, 0, held);
                 for n in (0..tall + low).rev() {
@@ -2429,7 +2554,7 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
                 }
                 top
             }
-            Support::Stackers | Support::Piece(_) => own(slot, stack, held),
+            Support::Stackers | Support::Piece(_) | Support::Beside(_) => own(slot, stack, held),
         };
         let cell = CellConstructionData {
             local_hex_position: local,
@@ -2511,6 +2636,14 @@ pub(crate) fn to_course(plan: &Plan, cat: &Catalogue) -> (SaveDataHeader, skytra
             Support::Tower { .. } => held_by(FIRST_TOWER_ID + i as i32),
             Support::Pillar { tall, low } => held_by(pillar_id(i, tall + low - 1)),
             Support::Piece(below) => held_by(FIRST_SKYTRAX_ID + below as i32),
+            Support::Balcony { .. } => held_by(FIRST_BALCONY_ID + i as i32),
+            Support::Beside(on) => {
+                let cell = plan.tiles[on].cell;
+                (
+                    FIRST_BALCONY_ID + on as i32,
+                    HexVector::new(tile.cell.0 - cell.0, tile.cell.1 - cell.1),
+                )
+            }
             Support::Stackers => (holder_id, local),
         };
         RailConstructionExitIdentifier {

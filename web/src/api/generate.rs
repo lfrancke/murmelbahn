@@ -28,10 +28,13 @@ use tracing::warn;
 /// Bumped whenever the generator, its checks or the flow model change what a
 /// given set of parameters produces, so old permalinks are recognisable. The
 /// golden test below fails when the output changes without a bump.
-pub const GENERATOR_VERSION: u32 = 14;
+pub const GENERATOR_VERSION: u32 = 15;
 
-/// Version whose links still give the same courses unless the inventory has
-/// one of [`RECOUNTED_SETS`].
+/// Version whose links still give the same courses unless the stock has a
+/// double balcony.
+const WITHOUT_BALCONIES: u32 = 14;
+/// Version whose links still give the same courses unless the stock has a
+/// double balcony or the inventory one of [`RECOUNTED_SETS`].
 const SAME_FOR_OTHER_SETS: u32 = 13;
 /// Sets whose pieces were counted differently in [`SAME_FOR_OTHER_SETS`].
 const RECOUNTED_SETS: [&str; 3] = ["starter_race", "action_elevation", "go_rotative"];
@@ -523,6 +526,10 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
     );
 
     let has_recounted_set = RECOUNTED_SETS.iter().any(|id| inv.sets.contains_key(*id));
+    let has_balcony = stock
+        .elements
+        .get(&Element::DoubleBalcony)
+        .is_some_and(|n| *n > 0);
     Ok(Prepared {
         code: code_for(&canonical_json),
         canonical_json,
@@ -536,7 +543,11 @@ fn prepare(params: &GenerateParams, sets: &SetRepo) -> Result<Prepared, ApiError
             .v
             .or(params.engine.map(u32::from))
             .filter(|v| *v != GENERATOR_VERSION)
-            .filter(|v| has_recounted_set || *v != SAME_FOR_OTHER_SETS),
+            .filter(|v| match *v {
+                WITHOUT_BALCONIES => has_balcony,
+                SAME_FOR_OTHER_SETS => has_balcony || has_recounted_set,
+                _ => true,
+            }),
     })
 }
 
@@ -899,17 +910,26 @@ mod tests {
     }
 
     #[test]
-    fn version_13_links_are_outdated_only_with_a_recounted_set() {
-        let requested = |set: &str| {
+    fn older_links_are_outdated_only_where_the_courses_changed() {
+        let requested_from = |version: u32, set: &str| {
             let mut old = params(&[("starter", 1), (set, 1)], &[], 1, Size::Small);
-            old.v = Some(SAME_FOR_OTHER_SETS);
+            old.v = Some(version);
             prepare(&old, &sets()).expect("valid").requested_version
         };
+        let requested = |set: &str| requested_from(SAME_FOR_OTHER_SETS, set);
         for set in ["starter_xxl", "ext_skytrax", "starter_obstacle"] {
             assert_eq!(requested(set), None, "{set}");
         }
         for set in RECOUNTED_SETS {
             assert_eq!(requested(set), Some(SAME_FOR_OTHER_SETS), "{set}");
+            assert_eq!(requested_from(WITHOUT_BALCONIES, set), None, "{set}");
+        }
+        for version in [SAME_FOR_OTHER_SETS, WITHOUT_BALCONIES] {
+            assert_eq!(
+                requested_from(version, "pro_starter_giant"),
+                Some(version),
+                "a set with double balconies"
+            );
         }
     }
 
@@ -933,14 +953,15 @@ mod tests {
     /// say they were made with an older generator, then update the hashes.
     #[test]
     fn output_matches_its_version() {
-        const GOLDEN: [(u32, &str); 7] = [
-            (14, "41caaa9b9382b140"),
-            (14, "ce9bafa5f39de443"),
-            (14, "76c0dc2801ddcf68"),
-            (14, "d7a04c1867d9e82c"),
-            (14, "c4166161b8ed2f35"),
-            (14, "b6224e4fd4c0bd8b"),
-            (14, "eabd42d796f7edc0"),
+        const GOLDEN: [(u32, &str); 8] = [
+            (15, "41caaa9b9382b140"),
+            (15, "ce9bafa5f39de443"),
+            (15, "76c0dc2801ddcf68"),
+            (15, "d7a04c1867d9e82c"),
+            (15, "c4166161b8ed2f35"),
+            (15, "b6224e4fd4c0bd8b"),
+            (15, "eabd42d796f7edc0"),
+            (15, "ef8d780e71e0cbc5"),
         ];
         let cases = [
             params(&[("starter", 1)], &[], 1, Size::Small),
@@ -965,6 +986,7 @@ mod tests {
                 Size::Medium,
             ),
             params(&[("action_m_skytrax", 1)], &[], 7, Size::Small),
+            params(&[("pro_starter_giant", 1)], &[], 8, Size::Small),
         ];
         let repo = sets();
         let mut actual = Vec::new();

@@ -12,7 +12,9 @@ use crate::app::course::Course;
 use crate::app::layer::TileKind;
 use crate::app::rail::RailKind;
 use crate::app::scene::Scene;
-use crate::generate::build::{Builder, Open, Support, TOWER_HEIGHT, into_plan, to_course};
+use crate::generate::build::{
+    BALCONY_HEIGHT, Builder, Open, Support, TOWER_HEIGHT, into_plan, to_course,
+};
 use crate::generate::catalogue::Catalogue;
 use crate::generate::collides;
 use crate::generate::flow::{Board, routes};
@@ -22,14 +24,14 @@ use crate::physical::Element;
 const MIN_DROP: i32 = 1;
 
 /// Height a tile stands on: its clear layer's top, the plate otherwise, plus
-/// the tower under it.
+/// the tower or balcony under it.
 fn floor(b: &Builder, tile: usize) -> i32 {
     let t = &b.tiles[tile];
     surface(b, tile)
-        + if matches!(t.support, Support::Tower { .. }) {
-            TOWER_HEIGHT
-        } else {
-            0
+        + match t.support {
+            Support::Tower { .. } => TOWER_HEIGHT,
+            Support::Balcony { .. } | Support::Beside(_) => BALCONY_HEIGHT,
+            _ => 0,
         }
 }
 
@@ -168,7 +170,10 @@ fn with_heights<'a>(b: &Builder<'a>, open: &mut [Open], h: &[i32]) -> Option<Bui
                 nb.tiles[i].support = support;
                 continue;
             }
-            Support::Stackers | Support::Tower { .. } => {}
+            Support::Stackers
+            | Support::Tower { .. }
+            | Support::Balcony { .. }
+            | Support::Beside(_) => {}
         }
         large += old / 2 - new / 2;
         small += old % 2 - new % 2;
