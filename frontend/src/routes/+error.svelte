@@ -17,6 +17,27 @@
   <p class="page-lead">{own ?? (missing ? m.error.notFoundText : m.error.failedText)}</p>
 </header>
 
+{#if missing}
+  <svg class="scene" viewBox="0 0 640 280" aria-hidden="true">
+    <rect width="640" height="280" rx="14" class="table" />
+    <g class="tower">
+      {#each [0, 1, 2, 3, 4] as i (i)}
+        <path d={`M44 ${116 + i * 26}h76v24h-76z`} />
+        <path class="side" d={`M100 ${116 + i * 26}h20v24h-20z`} />
+      {/each}
+    </g>
+    <path class="tile" d="M34 98h96v18h-96z" />
+    <path class="rail" d="M120 104 296 134M120 112 288 141" />
+    <path class="ties" d="M150 109v8M184 115v8M218 121v8M252 127v8" />
+    <text x="352" y="246">4</text>
+    <text x="520" y="246">4</text>
+    <g class="marble">
+      <circle r="36" />
+      <circle class="shine" cx="-12" cy="-13" r="8" />
+    </g>
+  </svg>
+{/if}
+
 <form class="lookup" action="/lookup" method="get">
   <input type="hidden" name="lang" value={page.data.lang} />
   <label for="error-code">{m.error.another}</label>
@@ -40,9 +61,80 @@
 </p>
 
 <style>
+  .scene {
+    display: block;
+    width: 100%;
+    max-width: 34rem;
+    height: auto;
+    margin-top: 1.75rem;
+  }
+  .table {
+    fill: var(--color-table);
+  }
+  .tower path {
+    fill: #c3cdd2;
+  }
+  .tower .side {
+    fill: #94a3aa;
+  }
+  .tile {
+    fill: #f3f1ea;
+  }
+  .rail,
+  .ties {
+    fill: none;
+    stroke: #e4eaec;
+    stroke-width: 4;
+    stroke-linecap: round;
+  }
+  .ties {
+    stroke-width: 3;
+  }
+  .scene text {
+    fill: #f3f1ea;
+    font: 850 118px var(--font-display);
+    text-anchor: middle;
+  }
+  /* The marble leaves the broken rail and lands as the zero of the number. */
+  .marble {
+    fill: var(--color-accent);
+    offset-path: path('M82 62 L296 98 C376 112 432 140 436 208');
+    offset-rotate: 0deg;
+    offset-distance: 100%;
+    animation: roll 2.2s 0.5s cubic-bezier(0.5, 0, 0.9, 0.7) backwards;
+  }
+  .marble circle {
+    animation: bounce 0.55s 2.7s ease-out;
+  }
+  .shine {
+    fill: #fff;
+    opacity: 0.75;
+  }
+  @keyframes roll {
+    from {
+      offset-distance: 0%;
+    }
+  }
+  @keyframes bounce {
+    35% {
+      transform: translateY(-16px);
+    }
+    70% {
+      transform: none;
+    }
+    84% {
+      transform: translateY(-4px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .marble,
+    .marble circle {
+      animation: none;
+    }
+  }
   .lookup {
     max-width: 34rem;
-    margin-top: 2.5rem;
+    margin-top: 1.75rem;
   }
   .lookup label {
     display: block;

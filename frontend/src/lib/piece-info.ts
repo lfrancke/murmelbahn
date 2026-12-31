@@ -746,22 +746,22 @@ export const PIECES: PieceInfo[] = [
     'StraightSmall',
     'rails',
     'StraightSmall',
-    'Joins two tiles with one free cell between them.',
-    'Verbindet zwei Steine, zwischen denen ein Feld frei ist.'
+    'Joins two tiles with one free cell between them. In saved courses it drops by up to 5 small stackers.',
+    'Verbindet zwei Steine, zwischen denen ein Feld frei ist. In gespeicherten Bahnen überwindet sie bis zu 5 kleine Höhensteine.'
   ),
   one(
     'StraightMedium',
     'rails',
     'StraightMedium',
-    'Joins two tiles with two free cells between them.',
-    'Verbindet zwei Steine, zwischen denen zwei Felder frei sind.'
+    'Joins two tiles with two free cells between them. In saved courses it drops by up to 7 small stackers.',
+    'Verbindet zwei Steine, zwischen denen zwei Felder frei sind. In gespeicherten Bahnen überwindet sie bis zu 7 kleine Höhensteine.'
   ),
   one(
     'StraightLarge',
     'rails',
     'StraightLarge',
-    'Joins two tiles with three free cells between them.',
-    'Verbindet zwei Steine, zwischen denen drei Felder frei sind.'
+    'Joins two tiles with three free cells between them. In saved courses it drops by up to 8 small stackers.',
+    'Verbindet zwei Steine, zwischen denen drei Felder frei sind. In gespeicherten Bahnen überwindet sie bis zu 8 kleine Höhensteine.'
   ),
   one(
     'Bernoulli',

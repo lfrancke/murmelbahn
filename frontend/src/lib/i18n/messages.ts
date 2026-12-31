@@ -80,7 +80,7 @@ const en = {
   error: {
     notFound: 'Page not found',
     failed: 'That did not work',
-    notFoundText: 'There is nothing at this address.',
+    notFoundText: 'The track ends here. There is nothing at this address.',
     failedText: 'Something went wrong on our side. Please try again in a moment.',
     another: 'Look up another course',
     browse: 'Browse all courses',
@@ -840,7 +840,7 @@ const de: Messages = {
   error: {
     notFound: 'Seite nicht gefunden',
     failed: 'Das hat nicht geklappt',
-    notFoundText: 'Unter dieser Adresse gibt es nichts.',
+    notFoundText: 'Hier ist die Schiene zu Ende. Unter dieser Adresse gibt es nichts.',
     failedText: 'Bei uns ist etwas schiefgegangen. Bitte versuch es gleich noch einmal.',
     another: 'Eine andere Bahn nachschlagen',
     browse: 'Alle Bahnen ansehen',
