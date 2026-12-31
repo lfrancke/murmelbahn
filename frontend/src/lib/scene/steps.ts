@@ -58,21 +58,8 @@ export interface BuildStep {
   parts: Part[];
 }
 
-/** Most pieces placed in one step, so a step fits in one look at the table. */
-const STEP_SIZE = 8;
-
-export interface StepOptions {
-  /** Most pieces placed in one step. */
-  size?: number;
-  /**
-   * Orders pieces of one height by neighbourhood, and starts a new step after
-   * a clear layer, so what stands on it comes later.
-   */
-  near?: boolean;
-}
-
-/** Steps for the full-screen build mode: few pieces, close together. */
-export const SMALL_STEPS: StepOptions = { size: 5, near: true };
+/** Most pieces placed in one step: few enough to find them all at a glance. */
+const STEP_SIZE = 5;
 
 const hexDistance = (a: [number, number], b: [number, number]) => {
   const [q, r] = [a[0] - b[0], a[1] - b[1]];
@@ -143,15 +130,12 @@ function sorted(parts: Map<string, number>, kinds: Map<string, string>): Part[] 
 /**
  * Splits a course into build steps from the bottom up. Base plates come
  * first. Then tiles go in order of height, each with the stacker column
- * under it, at most a handful per step. A clear layer comes in the step
- * with the pillars that carry it, a wall once its first tower stands, and
- * a rail as soon as the tiles at both of its ends are placed.
+ * under it, at most a handful per step and close together. A clear layer
+ * comes with the pillars that carry it and ends its step, so what stands on
+ * it comes later. A wall comes once its first tower stands, and a rail as
+ * soon as the tiles at both of its ends are placed.
  */
-export function buildSteps(
-  scene: Scene,
-  lang: Lang = 'en',
-  { size = STEP_SIZE, near = false }: StepOptions = {}
-): BuildStep[] {
+export function buildSteps(scene: Scene, lang: Lang = 'en'): BuildStep[] {
   const m = t(lang).steps;
   const railLabel: Record<string, string> = {
     Short: m.shortRail,
@@ -199,7 +183,7 @@ export function buildSteps(
 
   // Everything above the plates, in the order a builder reaches its height.
   type Item = { kind: 'tile' | 'layer' | 'pillar' | 'wall'; index: number; level: number };
-  let items: Item[] = [
+  const byHeight: Item[] = [
     ...scene.tiles.map((t, index) => ({ kind: 'tile' as const, index, level: t.level })),
     ...scene.pillars.map((p, index) => ({ kind: 'pillar' as const, index, level: p.upper - 0.5 })),
     ...scene.walls.map((w, index) => ({ kind: 'wall' as const, index, level: w.base })),
@@ -208,21 +192,19 @@ export function buildSteps(
       .filter(({ l }) => l.kind !== 'BaseLayerPiece' && l.kind !== 'BaseLayer')
       .map(({ l, index }) => ({ kind: 'layer' as const, index, level: l.lower + 0.5 }))
   ].sort((a, b) => a.level - b.level || a.index - b.index);
-  if (near)
-    items = byNeighbourhood(items, ({ kind, index }) =>
-      kind === 'tile'
-        ? scene.tiles[index].cell
-        : kind === 'pillar'
-          ? scene.pillars[index].cell
-          : kind === 'layer'
-            ? scene.layers[index].cell
-            : null
-    );
+  const items = byNeighbourhood(byHeight, ({ kind, index }) =>
+    kind === 'tile'
+      ? scene.tiles[index].cell
+      : kind === 'pillar'
+        ? scene.pillars[index].cell
+        : kind === 'layer'
+          ? scene.layers[index].cell
+          : null
+  );
 
-  const placedCells = new Map<string, number>();
   const railDone = new Set<number>();
   const placedTiles = new Set<number>();
-  const attached = near ? scene.rails.map((_, i) => railTiles(scene, i)) : [];
+  const attached = scene.rails.map((_, i) => railTiles(scene, i));
   let current = empty('');
   let count = 0;
   const flush = () => {
@@ -269,7 +251,7 @@ export function buildSteps(
       label: m.pillar,
       stack: stackLabel(scene.pillars[i].upper - scene.pillars[i].lower, lang)
     }));
-    current.placements = near ? [...pillars, ...tiles] : [...tiles, ...pillars];
+    current.placements = [...pillars, ...tiles];
     const top = Math.max(
       ...current.tiles.map((i) => scene.tiles[i].level),
       ...current.layers.map((i) => scene.layers[i].upper),
@@ -288,49 +270,32 @@ export function buildSteps(
   };
 
   for (const item of items) {
-    if (count >= size || (near && current.layers.length && item.kind !== 'layer')) flush();
+    if (count >= STEP_SIZE || (current.layers.length && item.kind !== 'layer')) flush();
     if (item.kind === 'tile') {
       current.tiles.push(item.index);
       placedTiles.add(item.index);
-      const t = scene.tiles[item.index];
-      placedCells.set(
-        `${t.cell[0]},${t.cell[1]}`,
-        Math.max(placedCells.get(`${t.cell[0]},${t.cell[1]}`) ?? -99, t.level)
-      );
     } else if (item.kind === 'pillar') current.pillars.push(item.index);
     else if (item.kind === 'wall') current.walls.push(item.index);
     else current.layers.push(item.index);
     count += 1;
 
     // Rails whose two ends now both have a tile.
-    scene.rails.forEach((r, i) => {
+    scene.rails.forEach((_, i) => {
       if (railDone.has(i)) return;
-      if (near) {
-        if (item.kind !== 'tile' || !attached[i].includes(item.index)) return;
-        if (!attached[i].every((tile) => tile < 0 || placedTiles.has(tile))) return;
-        railDone.add(i);
-        current.rails.push(i);
-        count += 1;
-        return;
-      }
-      const ready = r.ends.every((e) => placedCells.has(`${e.cell[0]},${e.cell[1]}`));
-      if (!ready) return;
-      const highest = Math.max(...r.ends.map((e) => (e.point ? e.point[1] : 0)));
-      const reached = item.level * 0.36 + 1 >= highest || item === items[items.length - 1];
-      if (reached) {
-        railDone.add(i);
-        current.rails.push(i);
-      }
+      if (item.kind !== 'tile' || !attached[i].includes(item.index)) return;
+      if (!attached[i].every((tile) => tile < 0 || placedTiles.has(tile))) return;
+      railDone.add(i);
+      current.rails.push(i);
+      count += 1;
     });
   }
   // Rails left over end the build.
   scene.rails.forEach((_, i) => {
     if (railDone.has(i)) return;
-    if (near && count >= size) flush();
+    if (count >= STEP_SIZE) flush();
     current.rails.push(i);
-    if (near) count += 1;
+    count += 1;
   });
-  if (current.rails.length && count === 0) count = 1;
   flush();
   return steps;
 }

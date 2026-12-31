@@ -104,7 +104,10 @@ const en = {
     parts: 'Parts',
     model: 'Course model',
     buildTitle: 'Build it step by step',
-    plan: 'Plan',
+    plan: 'Top view',
+    planNote: 'With heights and rail lengths',
+    partsNote: (n: number, short: number) =>
+      `${n} ${plural(n, 'piece', 'pieces')}${short ? `, you are ${short} short` : ''}`,
     noParts: 'No pieces were counted for this course.',
     unknownPiece: 'Unknown piece',
     picture: (title: string) => `Picture of the course ${title}`,
@@ -285,12 +288,14 @@ const en = {
     hideAll: 'Hide the list of steps',
     newTab: '(opens in a new tab)',
     fullScreen: 'Full screen',
+    card: (n: number) =>
+      `${n} ${plural(n, 'step', 'steps')}. Each one shows in 3D what goes where, and you tick it off.`,
     onPillars: 'on its pillars',
     withBalconies: (n: number) => `with ${n} ${plural(n, 'balcony', 'balconies')}`,
     between: (a: string, b: string) => `from ${a} to ${b}`
   },
   mode: {
-    open: 'Build it',
+    open: 'Build now',
     resume: (step: number) => `Continue at step ${step}`,
     dialog: (title: string) => `Build ${title}`,
     close: 'Close',
@@ -302,17 +307,18 @@ const en = {
     view3d: '3D',
     viewPlan: 'Top view',
     viewLabel: 'View',
-    placed: (done: number, total: number) => `${done} of ${total} pieces placed`,
+    placed: (done: number, total: number) => `${done} of ${total} placed`,
     forStep: 'You need',
     stepShort: (n: number, total: number) => `${n} / ${total}`,
     finish: 'Finish',
     doneTitle: 'Everything in place',
     doneLead: 'Compare the course with the model once more, then press the starter.',
-    left: (n: number) =>
-      `${n} ${plural(n, 'piece is', 'pieces are')} not ticked off. Go to the first one:`,
+    left: (n: number) => `${n} ${plural(n, 'is', 'are')} not ticked off yet. Go to the first one:`,
     toStep: (n: number) => `Step ${n}`,
     roll: 'Roll the marbles in the model',
     again: 'Start over',
+    findNext: 'Find the next course',
+    about: (piece: string) => `About the piece ${piece}`,
     noModel: 'This browser cannot show the 3D model. The top view shows where the pieces go.'
   },
   plan: {
@@ -860,6 +866,9 @@ const de: Messages = {
     model: 'Modell der Bahn',
     buildTitle: 'Schritt für Schritt bauen',
     plan: 'Draufsicht',
+    planNote: 'Mit Höhen und Schienenlängen',
+    partsNote: (n, short) =>
+      `${n} ${plural(n, 'Teil', 'Teile')}${short ? `, dir ${plural(short, 'fehlt', 'fehlen')} ${short}` : ''}`,
     noParts: 'Für diese Bahn wurden keine Teile gezählt.',
     unknownPiece: 'Unbekanntes Bauteil',
     picture: (title) => `Bild der Bahn ${title}`,
@@ -1036,12 +1045,14 @@ const de: Messages = {
     hideAll: 'Liste der Schritte ausblenden',
     newTab: '(öffnet einen neuen Tab)',
     fullScreen: 'Vollbild',
+    card: (n) =>
+      `${n} ${plural(n, 'Schritt', 'Schritte')}. Jeder zeigt dir in 3D, was wohin kommt, und du hakst es ab.`,
     onPillars: 'auf ihre Säulen',
     withBalconies: (n) => `mit ${n} ${plural(n, 'Balkon', 'Balkonen')}`,
     between: (a, b) => `von ${a} nach ${b}`
   },
   mode: {
-    open: 'Bauen',
+    open: 'Jetzt bauen',
     resume: (step) => `Weiter bei Schritt ${step}`,
     dialog: (title) => `${title} bauen`,
     close: 'Schließen',
@@ -1053,16 +1064,18 @@ const de: Messages = {
     view3d: '3D',
     viewPlan: 'Draufsicht',
     viewLabel: 'Ansicht',
-    placed: (done, total) => `${done} von ${total} Teilen gesetzt`,
+    placed: (done, total) => `${done} von ${total} gesetzt`,
     forStep: 'Du brauchst',
     stepShort: (n, total) => `${n} / ${total}`,
     finish: 'Fertig',
     doneTitle: 'Alles steht',
     doneLead: 'Vergleich die Bahn noch einmal mit dem Modell, dann drück den Starter.',
-    left: (n) => `${n} ${plural(n, 'Teil ist', 'Teile sind')} nicht abgehakt. Zum ersten:`,
+    left: (n) => `${n} ${plural(n, 'ist', 'sind')} noch nicht abgehakt. Zum ersten:`,
     toStep: (n) => `Schritt ${n}`,
     roll: 'Kugeln im Modell rollen lassen',
     again: 'Von vorn beginnen',
+    findNext: 'Nächste Bahn finden',
+    about: (piece) => `Mehr zum Bauteil ${piece}`,
     noModel:
       'Dieser Browser kann das 3D-Modell nicht zeigen. Die Draufsicht zeigt, wohin die Teile kommen.'
   },

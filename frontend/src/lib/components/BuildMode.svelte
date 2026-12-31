@@ -1,8 +1,12 @@
 <script lang="ts">
   import { loadModels } from '$lib/scene/models';
   import { onMount, tick, untrack } from 'svelte';
-  import { pushState, replaceState } from '$app/navigation';
+  import { goto, pushState, replaceState } from '$app/navigation';
   import { page } from '$app/state';
+  import Confetti from '$lib/components/Confetti.svelte';
+  import FullScreenIcon from '$lib/components/FullScreenIcon.svelte';
+  import { localPath } from '$lib/i18n/links';
+  import { piecePath } from '$lib/pieces';
   import SmallPiece from '$lib/components/SmallPiece.svelte';
   import { smallPiecePicture } from '$lib/pictures';
   import { pieceKind } from '$lib/set-page';
@@ -15,7 +19,7 @@
   import type { Lang } from '$lib/i18n/lang';
   import type { CourseView } from '$lib/scene/render';
   import { routeSummary } from '$lib/scene/route';
-  import { SMALL_STEPS, allParts, buildSteps, stepItems, type StepItem } from '$lib/scene/steps';
+  import { allParts, buildSteps, stepItems, type StepItem } from '$lib/scene/steps';
   import type { SceneResponse } from '$lib/scene/types';
 
   let {
@@ -33,7 +37,7 @@
 
   const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
   const m = $derived(t(lang));
-  const steps = $derived(buildSteps(data.scene, lang, SMALL_STEPS));
+  const steps = $derived(buildSteps(data.scene, lang));
   const items = $derived(steps.map((s) => stepItems(data.scene, s, lang)));
   const everything = $derived(allParts(steps));
   const hash = $derived(stepsHash(items));
@@ -61,6 +65,7 @@
   let dialog: HTMLDialogElement;
   let host = $state<HTMLDivElement | null>(null);
   let list = $state<HTMLElement | null>(null);
+  let doneHeading = $state<HTMLElement | null>(null);
   let view = $state.raw<CourseView | null>(null);
   let level = $state(0);
   let following = $state<number | null>(null);
@@ -93,19 +98,16 @@
     return url;
   }
 
-  export function open() {
+  function open() {
     if (isOpen) return;
     pushed = true;
     pushState(address(true), { ...page.state, building: true });
     show();
   }
 
-  function openAt(tiles: number[], rails: number[]) {
+  function start(at?: number) {
     open();
-    const at = steps.findIndex(
-      (s) => s.tiles.some((i) => tiles.includes(i)) || s.rails.some((i) => rails.includes(i))
-    );
-    if (at >= 0) go(at);
+    if (at !== undefined) go(at);
   }
 
   /** English name of the piece in a row, for its picture. */
@@ -150,7 +152,7 @@
 
   onMount(() => {
     restore();
-    buildMode.openAt = openAt;
+    buildMode.start = start;
     // A reload keeps the address, and with it the mode.
     if (new URL(window.location.href).searchParams.has('build')) {
       // The router takes state changes only once it has started.
@@ -158,7 +160,10 @@
     }
     return () => {
       buildMode.open = false;
-      if (buildMode.openAt === openAt) buildMode.openAt = null;
+      if (buildMode.start === start) {
+        buildMode.start = null;
+        buildMode.step = null;
+      }
     };
   });
 
@@ -171,6 +176,10 @@
       const named = new URLSearchParams(window.location.search).has('build');
       if (isOpen && !building && !named && query !== null) hide();
     });
+  });
+
+  $effect(() => {
+    buildMode.step = resumable ? step : null;
   });
 
   $effect(() => {
@@ -227,6 +236,7 @@
 
   function showInModel() {
     view?.pointOut([]);
+    if (screen !== 'done') view?.pause();
     view?.setStep(screen === 'step' ? step : null);
     if (screen !== 'step') view?.resetCamera();
   }
@@ -247,6 +257,19 @@
     screen = 'done';
     remember();
     showInModel();
+    list?.scrollTo({ top: 0 });
+    // The button that had the focus is gone.
+    tick().then(() => doneHeading?.focus());
+    if (openCount > 0 || noModel) return;
+    plan = false;
+    if (canRoll && !matchMedia('(prefers-reduced-motion: reduce)').matches) view?.play();
+  }
+
+  /** On to what else can be built. The page of generated courses has it already. */
+  function findNext() {
+    const path = localPath('/build', lang);
+    if (page.url.pathname === path) close();
+    else goto(path, { replaceState: true });
   }
 
   function back() {
@@ -297,8 +320,27 @@
 </script>
 
 <button type="button" class="pill launch" class:primary onclick={open}>
+  <FullScreenIcon />
   {resumable ? m.mode.resume(step + 1) : m.mode.open}
 </button>
+
+{#snippet about(name: string, label: string)}
+  {@const path = piecePath(name)}
+  {#if path}
+    <!-- In a tab of its own, so that the build stays where it is. -->
+    <a
+      class="about"
+      href={localPath(path, lang)}
+      target="_blank"
+      aria-label={`${m.mode.about(label)} ${m.steps.newTab}`}
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" width="20" height="20">
+        <circle cx="10" cy="10" r="8.5" />
+        <path d="M10 9v5.5M10 5.4v1.8" />
+      </svg>
+    </a>
+  {/if}
+{/snippet}
 
 <dialog
   bind:this={dialog}
@@ -350,6 +392,7 @@
           {#if noModel}<p>{m.mode.noModel}</p>{/if}
         </div>
       {/if}
+      {#if screen === 'done' && openCount === 0}<Confetti />{/if}
       {#if view?.levels && !plan}
         <SliceSlider
           {view}
@@ -394,6 +437,7 @@
                 {#if p.kind}<SmallPiece label={pieceLabel(p.kind)} />{/if}
                 <strong>{p.label}</strong>
               </label>
+              {#if p.kind}{@render about(pieceLabel(p.kind), p.label)}{/if}
             </li>
           {/each}
         </ul>
@@ -418,6 +462,7 @@
                   {#if item.detail}<small>{item.detail}</small>{/if}
                 </span>
               </label>
+              {#if piece}{@render about(piece, item.label)}{/if}
             </li>
           {/each}
         </ul>
@@ -426,7 +471,7 @@
           {steps[step].parts.map((p) => `${p.count}× ${p.label}`).join(', ')}
         </p>
       {:else}
-        <h2>{m.mode.doneTitle}</h2>
+        <h2 bind:this={doneHeading} tabindex="-1">{m.mode.doneTitle}</h2>
         {#if openStep >= 0}
           <p class="lead">
             {m.mode.left(openCount)}
@@ -469,7 +514,7 @@
             {step === steps.length - 1 ? m.mode.finish : m.common.next}
           </button>
         {:else}
-          <button type="button" class="go next ready" onclick={close}>{m.mode.close}</button>
+          <button type="button" class="go next ready" onclick={findNext}>{m.mode.findNext}</button>
         {/if}
       {/if}
     </footer>
@@ -630,10 +675,39 @@
     margin: 0;
     padding: 0;
   }
+  .rows li {
+    display: flex;
+    align-items: center;
+  }
   .rows li + li {
     border-top: 1px solid var(--color-line);
   }
+  .about {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-right: -0.6rem;
+    color: var(--color-link);
+  }
+  .about svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+  }
+  h2:focus {
+    outline: none;
+  }
+  .launch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
   .rows label {
+    flex: 1;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 0.7rem;
