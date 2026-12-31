@@ -116,6 +116,7 @@
       <section class="model bleed mt-6" aria-label={m.course.model}>
         <CourseView data={model} />
       </section>
+      {#if data.about && !own}<p class="about">{data.about}</p>{/if}
       <section class="part" id="build">
         <h2>{m.course.buildTitle}</h2>
         <BuildSteps
@@ -176,6 +177,11 @@
 </article>
 
 <style>
+  .about {
+    max-width: 46rem;
+    margin: 1.25rem 0 0;
+    color: var(--color-ink-soft);
+  }
   .course-head {
     display: grid;
     gap: 1rem;

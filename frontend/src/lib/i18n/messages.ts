@@ -42,6 +42,20 @@ const en = {
     next: 'Next',
     previous: 'Previous'
   },
+  /** Sentences about one course, see `courseText`. */
+  courseText: {
+    lines: { pro: 'PRO', power: 'POWER', skytrax: 'SkyTrax' },
+    size: (name: string, pieces: number, plates: number, height: number) =>
+      `${name} is a GraviTrax course with ${pieces} ${plural(pieces, 'piece', 'pieces')}${plates ? ` on ${plates} base ${plural(plates, 'plate', 'plates')}` : ''}${height ? `, up to ${height} large ${plural(height, 'stacker', 'stackers')} high` : ''}.`,
+    special: (pieces: string) => `Special pieces: ${pieces}.`,
+    rare: (piece: string, n: number, total: number) =>
+      `${piece} is a rare one, used in only ${n} of the ${total} courses here.`,
+    starter: 'One Starter-Set is enough to build it.',
+    needs: (lines: string) => `You need ${lines} pieces for it.`,
+    basic: 'It takes no PRO, POWER or SkyTrax pieces.',
+    description: (title: string, code: string, size: string, special: string) =>
+      `GraviTrax course ${title ? `${title} (${code})` : code}: ${size}${special ? `, with ${special}` : ''}. In 3D, with parts list and building steps.`
+  },
   search: {
     title: 'Search',
     pageTitle: 'Search GraviTrax courses, pieces and sets',
@@ -811,10 +825,23 @@ const de: Messages = {
     courses: (n) => `${n} ${plural(n, 'Bahn', 'Bahnen')}`,
     boxes: (n) => `${n} ${plural(n, 'Kasten', 'Kästen')}`,
     plates: (n) => `${n} ${plural(n, 'Grundplatte', 'Grundplatten')}`,
-    stackersHigh: (n) => `${n} große ${plural(n, 'Höhenstein', 'Höhensteine')} hoch`,
+    stackersHigh: (n) => `${n} ${plural(n, 'großen Höhenstein', 'große Höhensteine')} hoch`,
     back: 'Zurück',
     next: 'Weiter',
     previous: 'Zurück'
+  },
+  courseText: {
+    lines: { pro: 'PRO', power: 'POWER', skytrax: 'SkyTrax' },
+    size: (name, pieces, plates, height) =>
+      `${name} ist eine GraviTrax-Bahn mit ${pieces} ${plural(pieces, 'Teil', 'Teilen')}${plates ? ` auf ${plates} ${plural(plates, 'Grundplatte', 'Grundplatten')}` : ''}${height ? `, bis zu ${height} ${plural(height, 'großen Höhenstein', 'große Höhensteine')} hoch` : ''}.`,
+    special: (pieces) => `Besondere Teile: ${pieces}.`,
+    rare: (piece, n, total) =>
+      `${piece} ist selten und kommt nur in ${n} der ${total} Bahnen hier vor.`,
+    starter: 'Ein Starter-Set reicht dafür.',
+    needs: (lines) => `Du brauchst dafür Teile aus ${lines}.`,
+    basic: 'Teile aus PRO, POWER oder SkyTrax brauchst du dafür nicht.',
+    description: (title, code, size, special) =>
+      `GraviTrax-Bahn ${title ? `${title} (${code})` : code}: ${size}${special ? `, mit ${special}` : ''}. In 3D, mit Teileliste und Bauanleitung.`
   },
   search: {
     title: 'Suchen',

@@ -1,5 +1,9 @@
 # Murmelbahn Changelog
 
+## 2027-01-01
+
+- Every course page says in a few sentences what sets the course apart: size, rare pieces and what you need for it
+
 ## 2026-12-31
 
 - Course cards say in a few words how the simulation went, and a slow connection sees that the 3D view is loading

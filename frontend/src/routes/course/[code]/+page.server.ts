@@ -1,9 +1,18 @@
 import { linkPicture } from '$lib/pictures';
 import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { fetchSavedCourse, fetchBom, fetchScene, RateLimitedError, BusyError } from '$lib/api';
+import {
+  fetchBom,
+  fetchCourseIndex,
+  fetchSavedCourse,
+  fetchScene,
+  fetchSets,
+  RateLimitedError,
+  BusyError
+} from '$lib/api';
 import { bomSections } from '$lib/bom';
 import { localPath } from '$lib/i18n/links';
+import { courseText } from '$lib/course-text';
 import { t } from '$lib/i18n/messages';
 import { isGeneratedLabel } from '$lib/redirect';
 
@@ -15,13 +24,15 @@ export const load: PageServerLoad = async ({ params, fetch, locals }) => {
   }
   const m = t(locals.lang).course;
   if (isGeneratedLabel(code)) throw error(404, m.generatedLabel(code));
-  let saved, bom, scene;
+  let saved, bom, scene, index, sets;
   try {
-    [saved, bom, scene] = await Promise.all([
+    [saved, bom, scene, index, sets] = await Promise.all([
       fetchSavedCourse(code, fetch),
       fetchBom(code, fetch),
       // The page still works without the 3D model if the scene fails.
-      fetchScene(code, fetch).catch(() => null)
+      fetchScene(code, fetch).catch(() => null),
+      fetchCourseIndex(fetch).catch(() => null),
+      fetchSets(fetch).catch(() => null)
     ]);
   } catch (e) {
     if (e instanceof RateLimitedError) throw error(429, m.tooManyLookups(e.retryAfter));
@@ -40,16 +51,21 @@ export const load: PageServerLoad = async ({ params, fetch, locals }) => {
   const created = ts > 0 ? new Date(ts).toISOString().slice(0, 10) : null;
   const sections = bomSections(bom, locals.lang);
 
+  const listed = index?.courses.find((c) => c.code === code);
+  const about =
+    index && listed ? courseText(listed, index, sets?.starter?.content, locals.lang) : null;
+
   return {
     code,
     title,
+    about: about?.text ?? null,
     version: m.editions[saved.header.version] ?? saved.header.version,
     created,
     sections,
     scene,
     seo: {
       title: m.pageTitle(title, code),
-      description: m.description(title, code),
+      description: about?.description ?? m.description(title, code),
       image: linkPicture(code, locals.lang)
     }
   };
