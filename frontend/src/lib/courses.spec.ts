@@ -4,6 +4,7 @@ import {
   filterCourses,
   filterInBrowser,
   filterQuery,
+  linesOf,
   needsBrowser,
   parseFilter,
   simulationLabel
@@ -40,6 +41,17 @@ const courses = [
 ];
 
 describe('course filter', () => {
+  it('knows the product lines a course needs', () => {
+    const c = course({ code: 'W', parts: { Curve: 2, WallSmall: 1, Helix: 0 }, skytrax: true });
+    expect(linesOf(c)).toEqual(['pro', 'skytrax']);
+    const plain = course({ code: 'P', parts: { Curve: 2, Helix: 0 } });
+    expect(linesOf(plain)).toEqual([]);
+    const only = (q: string) =>
+      filterCourses([c, plain], parseFilter(new URLSearchParams(q))).map((x) => x.code);
+    expect(only('pro=yes')).toEqual(['W']);
+    expect(only('pro=no')).toEqual(['P']);
+  });
+
   it('round-trips through the address and leaves defaults out', () => {
     const f = parseFilter(new URLSearchParams('q=big&min=10&complete=1&power=yes&sort=title'));
     expect(filterQuery(f)).toBe('?q=big&min=10&complete=1&power=yes&sort=title');

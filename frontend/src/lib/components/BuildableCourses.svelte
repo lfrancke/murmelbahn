@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { page } from '$app/state';
+  import ProductLines from '$lib/components/ProductLines.svelte';
   import SetPicture from '$lib/components/SetPicture.svelte';
   import { ALMOST, simulationLabel } from '$lib/courses';
   import type { Lang } from '$lib/i18n/lang';
@@ -142,7 +143,10 @@
           />
           <span class="title link-name">{c.course.title || c.course.code}</span>
         </a>
-        <span class="meta">{m.common.pieces(c.course.pieces)}</span>
+        <span class="meta">
+          {m.common.pieces(c.course.pieces)}
+          <ProductLines course={c.course} />
+        </span>
         {#if c.missing.length}
           <span class="missing">
             {m.build.missing}

@@ -66,7 +66,7 @@ describe('what is kept', () => {
 
   it('keeps every filter of the course list', () => {
     const all =
-      '?q=a&min=1&max=9&plates=2&piece=scoop&complete=1&why=model&power=no&skytrax=yes&sort=title&page=3';
+      '?q=a&min=1&max=9&plates=2&piece=scoop&complete=1&why=model&pro=yes&power=no&skytrax=yes&sort=title&page=3';
     expect(filterQuery(parseFilter(new URLSearchParams(all)))).toBe(all);
     expect(read(`/courses${all}`)).toBe(`/courses${all}`);
   });

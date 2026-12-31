@@ -2,6 +2,7 @@
 
 ## 2026-12-31
 
+- Courses that need PRO, POWER or SkyTrax pieces say so in the lists, and the course list can be filtered by PRO
 - With your boxes counted, the course list starts with the courses you are closest to
 - "Courses to start with" on the home page all fit one Starter-Set
 - "Which box next?" lists small and large boxes apart, says how many pieces each has and leaves out advent calendars
