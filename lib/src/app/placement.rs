@@ -292,14 +292,23 @@ impl Placement {
     /// Base of the tile that has the exit. A cell can hold several tiles, but
     /// only one of them has exits.
     fn exit_tile_base(&self, exit: &RailConstructionExitIdentifier) -> i32 {
-        let same_cell = |cell: &Option<HexVector>| {
-            cell.as_ref().is_none_or(|c| {
-                c.x == exit.cell_local_hex_pos.x && c.y == exit.cell_local_hex_pos.y
-            })
+        let wanted = (exit.cell_local_hex_pos.x, exit.cell_local_hex_pos.y);
+        let on_holder = |t: &&CellTile| {
+            t.holder == exit.retainer_id
+                && has_exits(&t.kind)
+                && t.cell.as_ref().is_none_or(|c| (c.x, c.y) == wanted)
         };
-        self.tiles
-            .iter()
-            .find(|t| t.holder == exit.retainer_id && has_exits(&t.kind) && same_cell(&t.cell))
+        // A stacked retainer with several cells holds a tile in each, which
+        // tells its cell by the tree index only.
+        let in_cell = |t: &&CellTile| {
+            self.stacked
+                .get(&t.holder)
+                .is_some_and(|h| rotate(child_offset(&h.kind, t.index), -h.rotation) == wanted)
+        };
+        let tiles = || self.tiles.iter().filter(on_holder);
+        tiles()
+            .find(in_cell)
+            .or_else(|| tiles().next())
             .map_or(0, |t| t.base)
     }
 

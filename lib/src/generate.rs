@@ -491,7 +491,7 @@ mod tests {
     use crate::app::placement::PlacedTile as ScenePiece;
     use crate::app::scene::SceneRail;
     use crate::generate::build::{
-        KST_HEIGHT, ROPE_DROP, SLIDES, Support, is_skytrax, placeable_kinds,
+        KST_HEIGHT, PlannedTile, ROPE_DROP, SLIDES, Support, is_skytrax, placeable_kinds,
     };
     use crate::generate::flow::Step;
 
@@ -676,6 +676,71 @@ mod tests {
             .expect("tile on the tower is placed");
         assert_eq!(placed.level, on_tower.height);
         assert_scene_consistent(&course);
+    }
+
+    /// A double balcony lies on a tower and holds the tile over the tower and
+    /// the one beside it, at their planned heights, with nothing under the
+    /// second one.
+    #[test]
+    fn double_balconies_read_back_as_planned() {
+        let stock = stock_of(&["pro_starter_giant"]);
+        let courses: Vec<_> = (1..12)
+            .filter_map(|seed| generate(&stock, &[], seed, Settings::for_target(35), None).ok())
+            .flat_map(|g| g.courses)
+            .filter(|c| c.plan.elements.contains_key(&Element::DoubleBalcony))
+            .take(20)
+            .collect();
+        assert!(!courses.is_empty(), "no course with a double balcony");
+        for course in &courses {
+            assert_scene_consistent(course);
+            let scene = Scene::from_course(&course.course.course);
+            let tiles = &course.plan.tiles;
+            let find = |t: &PlannedTile| {
+                scene
+                    .tiles
+                    .iter()
+                    .find(|s| {
+                        s.cell == [t.cell.0, t.cell.1] && s.kind == t.kind && s.level == t.height
+                    })
+                    .expect("tile is where it was planned")
+            };
+            let mut balconies = 0;
+            for (i, tile) in tiles.iter().enumerate() {
+                let Support::Beside(on) = tile.support else {
+                    continue;
+                };
+                balconies += 1;
+                let main = &tiles[on];
+                assert!(matches!(main.support, Support::Balcony { .. }));
+                assert_eq!(cells_apart(main.cell, tile.cell), 1);
+                let (first, second) = (find(main), find(tile));
+                assert_eq!(first.holder, second.holder);
+                let balcony = scene
+                    .tiles
+                    .iter()
+                    .find(|t| t.retainer == Some(first.holder))
+                    .expect("a holder");
+                assert_eq!(balcony.kind, TileKind::DoubleBalcony);
+                assert_eq!(balcony.cell, [main.cell.0, main.cell.1]);
+                assert_eq!(balcony.level + 1 + first.stackers, first.level);
+                assert_eq!(balcony.level + 1 + second.stackers, second.level);
+                let below = scene
+                    .tiles
+                    .iter()
+                    .filter(|t| t.cell == second.cell && t.level < second.level)
+                    .count();
+                assert_eq!(below, 0, "something stands under tile {i}");
+            }
+            let on_towers = tiles
+                .iter()
+                .filter(|t| matches!(t.support, Support::Balcony { .. }))
+                .count();
+            assert_eq!(on_towers, balconies);
+            assert_eq!(
+                course.plan.elements[&Element::DoubleBalcony],
+                balconies as i32
+            );
+        }
     }
 
     /// Clear layers and their pillars read back as planned, with every tile

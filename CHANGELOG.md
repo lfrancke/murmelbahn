@@ -15,6 +15,9 @@
 - The table of all sets and pieces has a compact view: numbers only, shaded by how many there are, with at least
   30 sets and 30 pieces on a computer screen at once. A click marks a row or a column. Phones can switch
   from the list to this table
+- Courses made for your boxes use double balconies when you own them: two pieces high up on one tower. They
+  show in the top view, and the building steps say which pieces stand on them
+- Rails in the 3D view meet the right piece where two pieces on one double balcony stand at different heights
 
 ## 2026-12-30
 

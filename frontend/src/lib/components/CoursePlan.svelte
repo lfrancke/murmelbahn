@@ -91,6 +91,17 @@
       })
   );
 
+  /** Double balconies with a piece over the free side: the two cells each joins. */
+  const balconies = $derived(
+    scene.tiles.flatMap((b, id) => {
+      if (b.kind !== 'DoubleBalcony' || (built && !built.has(id))) return [];
+      const other = scene.tiles.find(
+        (t) => t.holder === b.retainer && (t.cell[0] !== b.cell[0] || t.cell[1] !== b.cell[1])
+      );
+      return other ? [{ id, cells: [cellCentre(b.cell), cellCentre(other.cell)] }] : [];
+    })
+  );
+
   /** What stands under the topmost tile of each cell, where there is something. */
   const stacks = $derived(
     [
@@ -188,6 +199,14 @@
           stroke-linecap="round"
         />
       {/if}
+    {/each}
+    {#each balconies as b (b.id)}
+      <g>
+        <title>{pieceLabel('DoubleBalcony', lang)}</title>
+        {#each b.cells as [x, z], j (j)}
+          <polygon points={hex(x, z, CELL_RADIUS * 1.1)} fill={css(colours.balcony)} />
+        {/each}
+      </g>
     {/each}
     {#each tiles as t, i (i)}
       {#if t.fam !== 'stacker' && t.fam !== 'holder'}
