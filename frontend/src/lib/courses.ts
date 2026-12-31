@@ -17,6 +17,7 @@ export interface CourseFilter {
   complete: boolean;
   /** Courses that do not run to the end because of the course itself or of the simulation. */
   why: 'any' | 'course' | 'model';
+  pro: 'any' | 'yes' | 'no';
   power: 'any' | 'yes' | 'no';
   skytrax: 'any' | 'yes' | 'no';
   /** `missing` needs the visitor's boxes, see `filterInBrowser`. */
@@ -37,6 +38,7 @@ export const FILTER_PARAMS = [
   'piece',
   'complete',
   'why',
+  'pro',
   'power',
   'skytrax',
   'sort',
@@ -87,6 +89,7 @@ export function parseFilter(params: URLSearchParams): CourseFilter {
       params.get('why') === 'course' || params.get('why') === 'model'
         ? (params.get('why') as 'course' | 'model')
         : 'any',
+    pro: triState(params.get('pro')),
     power: triState(params.get('power')),
     skytrax: triState(params.get('skytrax')),
     sort: sort ?? 'good',
@@ -106,6 +109,7 @@ export function filterQuery(f: CourseFilter, page = f.page): string {
   if (f.pieces.length) p.set('piece', f.pieces.join(','));
   if (f.complete) p.set('complete', '1');
   if (f.why !== 'any') p.set('why', f.why);
+  if (f.pro !== 'any') p.set('pro', f.pro);
   if (f.power !== 'any') p.set('power', f.power);
   if (f.skytrax !== 'any') p.set('skytrax', f.skytrax);
   if (f.sort !== 'good') p.set('sort', f.sort);
@@ -129,6 +133,35 @@ function usesPieces(c: IndexedCourse, wanted: string[]): boolean {
   const used = new Set<string>();
   for (const [part, n] of Object.entries(c.parts)) if (n > 0) used.add(partSlug(part));
   return wanted.every((slug) => used.has(slug));
+}
+
+/** Parts that came with the PRO line, some of them in other boxes as well by now. */
+const PRO_PARTS = [
+  'Balcony',
+  'Carousel',
+  'DoubleBalcony',
+  'Helix',
+  'Mixer',
+  'Splitter',
+  'StackerTowerClosed',
+  'StackerTowerOpened',
+  'Turntable',
+  'WallLarge',
+  'WallMedium',
+  'WallSmall'
+];
+
+const needsPro = (c: IndexedCourse) => PRO_PARTS.some((part) => (c.parts[part] ?? 0) > 0);
+
+export type CourseLine = 'pro' | 'power' | 'skytrax';
+
+/** Product lines beyond the basic one whose pieces a course needs. */
+export function linesOf(c: IndexedCourse): CourseLine[] {
+  const lines: CourseLine[] = [];
+  if (needsPro(c)) lines.push('pro');
+  if (c.power) lines.push('power');
+  if (c.skytrax) lines.push('skytrax');
+  return lines;
 }
 
 const names = new WeakMap<IndexedCourse, string[]>();
@@ -156,6 +189,7 @@ export function filterCourses(courses: IndexedCourse[], f: CourseFilter): Indexe
       usesPieces(c, f.pieces) &&
       (!f.complete || c.complete === true) &&
       (f.why === 'any' || c.verdict?.blame === f.why) &&
+      matches(f.pro, needsPro(c)) &&
       matches(f.power, c.power) &&
       matches(f.skytrax, c.skytrax)
   );
