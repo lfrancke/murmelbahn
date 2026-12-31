@@ -200,7 +200,7 @@
       <g>
         <title>{pieceLabel('DoubleBalcony', lang)}</title>
         {#each b.cells as [x, z], j (j)}
-          <polygon points={hex(x, z, CELL_RADIUS * 1.1)} fill={css(colours.balcony)} />
+          <polygon points={hex(x, z, CELL_RADIUS * 1.1)} fill={css(COLOURS.balcony)} />
         {/each}
       </g>
     {/each}

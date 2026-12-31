@@ -31,6 +31,27 @@ twoFloors.scene.tiles.push(
 );
 scenes.TESTLEVELS = JSON.stringify({ ...twoFloors, code: 'TESTLEVELS' });
 
+// Two curves side by side on one double balcony.
+const balcony = JSON.parse(scenes.TESTFINISH);
+const [anyTile] = balcony.scene.tiles;
+const onTower = (kind, cell, level, more) => ({
+  ...anyTile,
+  kind,
+  cell,
+  level,
+  stackers: 0,
+  retainer: null,
+  holder: null,
+  ...more
+});
+balcony.scene.tiles.push(
+  onTower('StackerTowerClosed', [0, 0], 0, { retainer: 902 }),
+  onTower('DoubleBalcony', [0, 0], 14, { holder: 902, retainer: 903 }),
+  onTower('Curve', [0, 0], 15, { holder: 903 }),
+  onTower('Curve', [0, -1], 15, { holder: 903 })
+);
+scenes.TESTBALCONY = JSON.stringify({ ...balcony, code: 'TESTBALCONY' });
+
 /** The backend's answer for an API path, or null for 404. */
 function apiAnswer(path) {
   const course = path.match(/^\/api\/course\/([^/]+)\/(\w+)/);
@@ -432,6 +453,23 @@ console.log('German');
       check('course de: German build steps', /Schritt 1 von/.test(steps), steps.slice(0, 120));
     }
   );
+}
+
+console.log('a course with a double balcony');
+for (const [name, path] of [
+  ['course', '/course/TESTBALCONY'],
+  ['print', '/course/TESTBALCONY/print']
+]) {
+  const { page, errors } = await open(await render(path, `balcony-${name}`));
+  check(`balcony: ${name} page renders`, !!(await page.$('svg polygon')));
+  if (name === 'course') {
+    const drawn = await page.$$eval('.plan title', (all) =>
+      all.some((e) => e.textContent === 'Double Balcony')
+    );
+    check('balcony: the top view shows it', drawn);
+  }
+  check(`balcony: no console errors on the ${name} page`, errors.length === 0, errors.join(' | '));
+  await page.close();
 }
 
 console.log('cutting and following');
