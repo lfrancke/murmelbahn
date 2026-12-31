@@ -3,6 +3,14 @@
 ## 2026-12-31
 
 - The pages of the straight rails say how far down each can go
+- Courses that need PRO, POWER or SkyTrax pieces say so in the lists, and the course list can be filtered by PRO
+- With your boxes counted, the course list starts with the courses you are closest to
+- "Courses to start with" on the home page all fit one Starter-Set
+- "Which box next?" lists small and large boxes apart, says how many pieces each has and leaves out advent calendars
+- The home page shows a course whose marbles all finish, and pages load fewer files
+- Printed building instructions read well in black and white: a large plan per step with new pieces outlined and
+  numbered, their height on the piece, and columns and rows to find the cell. Parts have pictures and tick boxes,
+  and every page has a number and the course code
 - The course page on phones is less than half as long: building steps open in full screen,
   top view and parts list unfold when you tap them
 - The same building steps everywhere, small ones of up to five pieces. In full screen every piece has a link to its page,

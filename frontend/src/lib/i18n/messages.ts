@@ -150,11 +150,18 @@ const en = {
       'This browser cannot draw the 3D pictures. The steps below have the plan and the piece lists only.',
     back: 'Back to the course',
     step: (n: number, total: number) => `Step ${n} of ${total}`,
-    add: 'Put down',
-    parts: 'Parts for this step',
+    take: 'Take',
+    planOf: (n: number) => `Top view of step ${n} with the cells numbered`,
+    check: 'Tick off what you have laid out.',
+    centre: 'middle',
     noScene:
       'There is no model for this course, so there are no step pictures. The parts list is complete.',
-    hint: 'Each picture shows the course up to that step. Earlier steps are faded, new pieces are outlined and numbered as in the list next to it.'
+    newPiece: 'New in this step, with its number in the list',
+    oldPiece: 'Already built',
+    heightKey: 'Stands on 3 large and 1 small stacker',
+    railKey: 'Rail: short (S), medium (M) or long (L)',
+    cellKey: 'Cell: column D, row 7',
+    key: 'How to read the plans'
   },
   view: {
     aria: (title: string) =>
@@ -910,11 +917,18 @@ const de: Messages = {
       'Dieser Browser kann die 3D-Bilder nicht zeichnen. Die Schritte unten haben nur die Draufsicht und die Teilelisten.',
     back: 'Zurück zur Bahn',
     step: (n, total) => `Schritt ${n} von ${total}`,
-    add: 'Aufstellen',
-    parts: 'Teile für diesen Schritt',
+    take: 'Nimm',
+    planOf: (n) => `Draufsicht zu Schritt ${n} mit nummerierten Feldern`,
+    check: 'Hak ab, was bereitliegt.',
+    centre: 'Mitte',
     noScene:
       'Für diese Bahn gibt es kein Modell, daher keine Bilder zu den Schritten. Die Teileliste ist vollständig.',
-    hint: 'Jedes Bild zeigt die Bahn bis zu diesem Schritt. Frühere Schritte sind blass, neue Teile umrandet und nummeriert wie in der Liste daneben.'
+    newPiece: 'Neu in diesem Schritt, mit der Nummer aus der Liste',
+    oldPiece: 'Steht schon',
+    heightKey: 'Steht auf 3 großen und 1 kleinen Höhenstein',
+    railKey: 'Schiene: kurz (K), mittel (M) oder lang (L)',
+    cellKey: 'Feld: Spalte D, Reihe 7',
+    key: 'So liest du die Pläne'
   },
   view: {
     aria: (title) =>

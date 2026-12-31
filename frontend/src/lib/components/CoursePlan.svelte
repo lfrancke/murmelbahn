@@ -13,7 +13,7 @@
     worldSide,
     type Family
   } from '$lib/scene/geometry';
-  import { COLOURS, FAMILY_COLOURS, LIGHT_COLOURS, MARBLE_COLOURS, css } from '$lib/scene/palette';
+  import { COLOURS, FAMILY_COLOURS, MARBLE_COLOURS, css } from '$lib/scene/palette';
   import { stackShort } from '$lib/scene/steps';
   import type { SceneResponse } from '$lib/scene/types';
 
@@ -22,8 +22,7 @@
     built,
     marked,
     builtRails,
-    compact = false,
-    light = false
+    compact = false
   }: {
     data: SceneResponse;
     /** Tiles to draw; all when absent. */
@@ -34,13 +33,10 @@
     builtRails?: Set<number>;
     /** Leaves out the marble routes and the legend. */
     compact?: boolean;
-    /** Light pieces on white, for printing. */
-    light?: boolean;
   } = $props();
   // A page can show several plans, one per build step.
   const titleId = $props.id();
   const scene = $derived(data.scene);
-  const colours = $derived(light ? LIGHT_COLOURS : COLOURS);
 
   // Top view: x to the right, the format's z pointing up, as the 3D camera
   // starts out.
@@ -172,7 +168,7 @@
   ]);
 </script>
 
-<figure class="plan" class:light>
+<figure class="plan">
   <svg {viewBox} role="img" aria-labelledby={titleId}>
     <title id={titleId}>{m.plan.title}</title>
     <desc>{m.plan.desc(tiles.length, plates.length, scene.rails.length)}</desc>
@@ -180,9 +176,9 @@
       {#each p.cells as [x, z], j (j)}
         <polygon
           points={hex(x, z, CELL_RADIUS * 0.97)}
-          fill={p.clear ? css(colours.glass) : css(colours.plate)}
+          fill={p.clear ? css(COLOURS.glass) : css(COLOURS.plate)}
           fill-opacity={p.clear ? 0.25 : 1}
-          stroke={p.clear ? css(colours.glass) : light ? '#b4bcc1' : css(colours.plateRim)}
+          stroke={p.clear ? css(COLOURS.glass) : css(COLOURS.plateRim)}
           stroke-width="0.12"
         />
       {/each}
@@ -194,7 +190,7 @@
           y1={-r.ends[0].point[2]}
           x2={r.ends[1].point[0]}
           y2={-r.ends[1].point[2]}
-          stroke={css(colours.rail)}
+          stroke={css(COLOURS.rail)}
           stroke-width="0.7"
           stroke-linecap="round"
         />
@@ -214,20 +210,20 @@
           <title>{m.plan.tileTitle(pieceLabel(t.kind, lang), t.level)}</title>
           <polygon
             points={hex(t.x, t.z, CELL_RADIUS * 0.9)}
-            fill={css(colours.post)}
+            fill={css(COLOURS.post)}
             stroke={tileFill(t.fam)}
             stroke-width="0.32"
           />
           {#each t.grooves as d, j (j)}
-            <path {d} fill="none" stroke={css(colours.lip)} stroke-width="0.75" />
-            <path {d} fill="none" stroke={css(colours.groove)} stroke-width="0.5" />
+            <path {d} fill="none" stroke={css(COLOURS.lip)} stroke-width="0.75" />
+            <path {d} fill="none" stroke={css(COLOURS.groove)} stroke-width="0.5" />
           {/each}
           {#if t.marked}
             <polygon
               points={hex(t.x, t.z, CELL_RADIUS * 1.02)}
               fill="none"
-              stroke={light ? '#14252a' : '#f2b631'}
-              stroke-width={light ? 0.6 : 0.45}
+              stroke="#f2b631"
+              stroke-width="0.45"
             />
           {/if}
         </g>
@@ -326,23 +322,6 @@
     fill: #fff;
     stroke: #14252a;
     stroke-width: 0.1px;
-  }
-  .light {
-    background: #fff;
-    border: 1px solid var(--color-line);
-  }
-  .light .legend {
-    color: var(--color-ink);
-  }
-  .light .legend .note {
-    color: var(--color-ink-soft);
-  }
-  .light .level {
-    fill: #14252a;
-  }
-  .light .level-badge {
-    fill: #fff;
-    stroke: #14252a;
   }
   .legend .note {
     color: var(--color-table-soft);
