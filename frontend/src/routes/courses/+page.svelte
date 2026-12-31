@@ -4,6 +4,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import FavouriteButton from '$lib/components/FavouriteButton.svelte';
+  import ProductLines from '$lib/components/ProductLines.svelte';
   import PiecePicker from '$lib/components/PiecePicker.svelte';
   import {
     ALMOST,
@@ -11,6 +12,7 @@
     countOf,
     filterInBrowser,
     filterQuery,
+    linesOf,
     needsBrowser,
     simulationLabel,
     type CourseFilter
@@ -34,6 +36,15 @@
   const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
   const m = $derived(t(lang));
 
+  let have = $state.raw<Parts | null>(null);
+  /** With boxes counted, the courses closest to them come first unless the address says otherwise. */
+  const byBoxes = $derived(
+    have !== null && data.filter.page === 1 && !page.url.searchParams.has('sort')
+  );
+  const filter = $derived<CourseFilter>(
+    byBoxes ? { ...data.filter, sort: 'missing' } : data.filter
+  );
+
   // Form state starts from the address and is sent back to it on change.
   let q = $state('');
   let min = $state<string | number | null>('');
@@ -41,8 +52,10 @@
   let plates = $state<string | number | null>('');
   let complete = $state(false);
   let why = $state<CourseFilter['why']>('any');
-  let power = $state<'any' | 'yes' | 'no'>('any');
-  let skytrax = $state<'any' | 'yes' | 'no'>('any');
+  type Choice = CourseFilter['pro'];
+  let pro = $state<Choice>('any');
+  let power = $state<Choice>('any');
+  let skytrax = $state<Choice>('any');
   let sort = $state<CourseFilter['sort']>('good');
   $effect.pre(() => {
     const f = data.filter;
@@ -52,22 +65,26 @@
     plates = f.plates === null ? '' : String(f.plates);
     complete = f.complete;
     why = f.why;
+    pro = f.pro;
     power = f.power;
     skytrax = f.skytrax;
-    sort = f.sort;
+    sort = filter.sort;
   });
 
   // The server's pages are the same for everyone, so what depends on the
   // visitor's boxes and favourites is worked out here.
-  const filter = $derived(data.filter);
   let boxes = $state<'loading' | 'none' | 'known' | 'failed'>('loading');
-  let have = $state.raw<Parts | null>(null);
   let fullIndex = $state.raw<CourseIndex | null>(null);
   let indexFailed = $state(false);
   let shown = $state(PAGE_SIZE);
 
-  const href = (change: Partial<CourseFilter>) =>
-    localPath(`/courses${filterQuery({ ...filter, page: 1, ...change })}`, lang);
+  function href(change: Partial<CourseFilter>): string {
+    const f = { ...filter, page: 1, ...change };
+    if (!have) return localPath(`/courses${filterQuery(f)}`, lang);
+    const query = filterQuery({ ...f, sort: f.sort === 'missing' ? 'good' : f.sort });
+    const named = f.sort === 'good' ? `${query ? '&' : '?'}sort=good` : '';
+    return localPath(`/courses${query}${named}`, lang);
+  }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   function apply(delay = 0, change: Partial<CourseFilter> = {}) {
@@ -80,6 +97,7 @@
         plates: countOf(plates),
         complete,
         why,
+        pro,
         power,
         skytrax,
         sort
@@ -154,7 +172,8 @@
       ? filterInBrowser(fullIndex.courses, filter, have, favourites.codes)
       : null
   );
-  const waiting = $derived(own && !ownList);
+  // Until the order by boxes is worked out, the server's list stays.
+  const waiting = $derived(own && !ownList && !(byBoxes && !data.filter.fav && !data.filter.mine));
   /** Favourites the course list does not have yet, as for a course just looked up. */
   const unlisted = $derived.by(() => {
     if (!filter.fav || !fullIndex) return [];
@@ -174,6 +193,7 @@
       filter.plates !== null,
       filter.complete,
       filter.why !== 'any',
+      filter.pro !== 'any',
       filter.power !== 'any',
       filter.skytrax !== 'any',
       filter.mine === 'almost'
@@ -204,6 +224,28 @@
 <!-- eslint-disable-next-line svelte/no-at-html-tags -- jsonLdScript sanitizes its input -->
 <svelte:head>{@html jsonLdScript(jsonLd)}</svelte:head>
 
+{#snippet line(name: string, title: string, chosen: Choice, choose: (v: Choice) => void)}
+  <fieldset class="switch">
+    <legend>{title}</legend>
+    {#each [['any', m.courses.any], ['yes', m.courses.with], ['no', m.courses.without]] as [value, label] (value)}
+      <label>
+        <input
+          class="sr-only"
+          type="radio"
+          {name}
+          {value}
+          checked={chosen === value}
+          onchange={() => {
+            choose(value as Choice);
+            apply();
+          }}
+        />
+        <span>{label}</span>
+      </label>
+    {/each}
+  </fieldset>
+{/snippet}
+
 {#snippet card(c: IndexedCourse)}
   {@const sim = simulationLabel(c, lang)}
   {@const missing = short(c)}
@@ -222,6 +264,7 @@
       {#if c.title}<span class="code article-no">{c.code}</span>{/if}
       <a class="title" href={localPath(`/course/${c.code}`, lang)}>{c.title || c.code}</a>
       <p class="meta">{metaLine(c)}</p>
+      {#if linesOf(c).length}<p class="needs"><ProductLines course={c} /></p>{/if}
     </div>
     <FavouriteButton code={c.code} title={c.title || c.code} />
     <p class="marks">
@@ -240,8 +283,6 @@
           {sim.text}
         </span>
       {/if}
-      {#if c.power}<span class="mark tag">Power</span>{/if}
-      {#if c.skytrax}<span class="mark tag">SkyTrax</span>{/if}
     </p>
   </li>
 {/snippet}
@@ -346,36 +387,11 @@
             <option value="model">{m.courses.whyModel}</option>
           </select>
         </label>
-        <fieldset class="tri">
-          <legend>{m.courses.power}</legend>
-          {#each [['any', m.courses.any], ['yes', m.courses.with], ['no', m.courses.without]] as [value, label] (value)}
-            <label>
-              <input
-                type="radio"
-                name="power"
-                {value}
-                bind:group={power}
-                onchange={() => apply()}
-              />
-              {label}
-            </label>
-          {/each}
-        </fieldset>
-        <fieldset class="tri">
-          <legend>{m.courses.skytrax}</legend>
-          {#each [['any', m.courses.any], ['yes', m.courses.with], ['no', m.courses.without]] as [value, label] (value)}
-            <label>
-              <input
-                type="radio"
-                name="skytrax"
-                {value}
-                bind:group={skytrax}
-                onchange={() => apply()}
-              />
-              {label}
-            </label>
-          {/each}
-        </fieldset>
+        <div class="lines">
+          {@render line('pro', 'PRO', pro, (v) => (pro = v))}
+          {@render line('power', 'Power', power, (v) => (power = v))}
+          {@render line('skytrax', 'SkyTrax', skytrax, (v) => (skytrax = v))}
+        </div>
         <fieldset class="tri">
           <legend>{m.courses.mine}</legend>
           {#if boxes === 'known'}
@@ -643,6 +659,55 @@
   .tri label {
     min-height: 36px;
   }
+  .lines {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .switch {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .switch legend {
+    float: left;
+    width: 3.9rem;
+    font-size: 0.95rem;
+  }
+  .switch label {
+    position: relative;
+    flex: 1 1 auto;
+    cursor: pointer;
+  }
+  .switch span {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    margin-left: -1px;
+    border: 1px solid var(--color-control);
+    background: var(--color-card);
+    font-size: 0.88rem;
+  }
+  .switch label:first-of-type span {
+    border-radius: var(--radius-control) 0 0 var(--radius-control);
+  }
+  .switch label:last-of-type span {
+    border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  }
+  .switch :checked + span {
+    background: var(--color-ink);
+    color: var(--color-paper);
+    font-weight: 700;
+  }
+  .switch :focus-visible + span {
+    z-index: 1;
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  .needs {
+    margin: 0.2rem 0 0;
+  }
   .note {
     margin: 0;
     font-size: 0.9rem;
@@ -848,12 +913,6 @@
     margin: 0.15rem 0.5rem 0.15rem 0.45rem;
     color: var(--color-ink);
     font-weight: 700;
-  }
-  .mark.tag {
-    padding: 0 0.35rem;
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-control);
-    font-size: 0.78rem;
   }
   .empty {
     padding: 1.25rem 0;

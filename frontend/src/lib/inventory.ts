@@ -1,3 +1,4 @@
+import { setCategory } from '$lib/sets';
 import type { Lang } from '$lib/i18n/lang';
 import { pieceLabel } from '$lib/scene/names';
 import type { Verdict } from '$lib/scene/types';
@@ -146,6 +147,16 @@ export const SUBSTITUTES: Record<string, [string, number][]> = {
 /** Stands for the pieces of a course that this site does not know. */
 export const UNKNOWN_PART = 'Unknown';
 
+export interface NextSet {
+  id: string;
+  /** Courses that become buildable. */
+  gained: number;
+  pieces: number;
+}
+
+/** Every starter set but the smallest has more pieces than this, most other boxes fewer. */
+const LARGE_BOX = 100;
+
 export function checkCourse(have: Parts, course: IndexedCourse): CourseCheck {
   const spare: Parts = { ...have };
   const short: Parts = {};
@@ -193,23 +204,35 @@ export function checkAll(have: Parts, index: CourseIndex, maxMissing: number) {
   return { buildable, almost };
 }
 
-/** For each set, how many more courses become buildable with one more of it. */
+/**
+ * For each set, how many more courses become buildable with one more of it.
+ * Large boxes nearly always win on that, so they are listed apart from small ones.
+ */
 export function bestNextSets(
   inv: Inventory,
   setContents: Record<string, Parts>,
   index: CourseIndex,
   limit: number
-): { id: string; gained: number }[] {
+): { small: NextSet[]; large: NextSet[] } {
   const base = totalParts(inv, setContents);
   const now = index.courses.filter((c) => checkCourse(base, c).missingTotal === 0).length;
-  const out: { id: string; gained: number }[] = [];
+  const out: NextSet[] = [];
   for (const id of Object.keys(setContents)) {
+    // Each one is only in the shops for a few weeks.
+    if (setCategory(id) === 'Advent calendars') continue;
     const have = { ...base };
     for (const [part, n] of Object.entries(setContents[id])) have[part] = (have[part] ?? 0) + n;
     const count = index.courses.filter((c) => checkCourse(have, c).missingTotal === 0).length;
-    if (count > now) out.push({ id, gained: count - now });
+    if (count > now) {
+      const pieces = Object.values(setContents[id]).reduce((sum, n) => sum + n, 0);
+      out.push({ id, gained: count - now, pieces });
+    }
   }
-  return out.sort((a, b) => b.gained - a.gained).slice(0, limit);
+  out.sort((a, b) => b.gained - a.gained || a.pieces - b.pieces);
+  return {
+    small: out.filter((s) => s.pieces < LARGE_BOX).slice(0, limit),
+    large: out.filter((s) => s.pieces >= LARGE_BOX).slice(0, limit)
+  };
 }
 
 /** Product name of a part. */

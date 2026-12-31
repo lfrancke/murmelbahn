@@ -7,9 +7,11 @@
 - The same building steps everywhere, small ones of up to five pieces. In full screen every piece has a link to its page,
   and at the end there is something to celebrate
 - Swaps are offered when at most six pieces are missing. With more there is hardly ever a way
-
-## 2026-12-31
-
+- Courses that need PRO, POWER or SkyTrax pieces say so in the lists, and the course list can be filtered by PRO
+- With your boxes counted, the course list starts with the courses you are closest to
+- "Courses to start with" on the home page all fit one Starter-Set
+- "Which box next?" lists small and large boxes apart, says how many pieces each has and leaves out advent calendars
+- The home page shows a course whose marbles all finish, and pages load fewer files
 - The table of all sets and pieces has a compact view: numbers only, shaded by how many there are, with at least
   30 sets and 30 pieces on a computer screen at once. A click marks a row or a column. Phones can switch
   from the list to this table
