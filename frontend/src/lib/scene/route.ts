@@ -155,12 +155,19 @@ export interface MarbleCounts {
  */
 export function courseResult(
   c: MarbleCounts,
-  lang: Lang = 'en'
+  lang: Lang = 'en',
+  short = false
 ): { text: string; result: Result } | null {
   const m = t(lang).route;
   if (!c.complete && c.finished === 0) return null;
   const lost = c.done === undefined ? null : c.total - c.done;
   const result: Result = lost === 0 || c.finished === c.total ? 'all' : 'some';
+  if (short) {
+    const s = m.short;
+    if (c.finished === 0) return { text: s.ends, result };
+    if (c.finished === c.total) return { text: c.total === 1 ? s.one : s.all(c.total), result };
+    return { text: lost === 0 ? s.kept : s.some(c.finished, c.total), result };
+  }
   if (c.finished === 0) return { text: m.endsElsewhere, result };
   if (c.finished === c.total)
     return { text: c.total === 1 ? m.oneFinishes : m.allFinish(c.total), result };

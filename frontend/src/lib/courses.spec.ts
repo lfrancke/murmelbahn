@@ -169,8 +169,13 @@ describe('a course in the list and on its page', () => {
       rollable: true,
       courseReason: null
     });
-    expect(simulationLabel(course(counts))).toEqual(onPage);
-    expect(onPage?.result).toBe('some');
+    const onCard = simulationLabel(course(counts));
+    expect(onCard?.result).toBe(onPage?.result);
+    expect(onCard?.result).toBe('some');
+    expect(onCard?.text).toBe('Simulation: 1 of 3 finishes');
+    expect(simulationLabel(course({ ...counts, finishing: 3, done: 3 }), 'de')?.text).toBe(
+      'Simulation: 3 von 3 im Ziel'
+    );
   });
 });
 

@@ -84,7 +84,6 @@
           {data.scene.title || data.scene.code}
         </a>
         <span class="article-no">{data.scene.code}</span>
-        <span class="note">{m.home.caption}</span>
       </figcaption>
     </figure>
   {/if}
@@ -127,21 +126,18 @@
       >
         <span class="what link-name">{m.home.path2Title}</span>
         <span class="why">{m.home.path2Text}</span>
-        <span class="where">{data.scene?.title || m.nav.courses}</span>
       </a>
     </li>
     <li>
       <a class="link-card" href={localPath('/build#next', page.data.lang)}>
         <span class="what link-name">{m.home.path3Title}</span>
         <span class="why">{m.home.path3Text}</span>
-        <span class="where">{m.build.nextBox}</span>
       </a>
     </li>
     <li>
       <a class="link-card" href={localPath('/pieces', page.data.lang)}>
         <span class="what link-name">{m.home.path4Title}</span>
         <span class="why">{m.home.path4Text}</span>
-        <span class="where">{m.nav.pieces}</span>
       </a>
     </li>
   </ol>
@@ -326,7 +322,7 @@
   }
   ol a {
     display: grid;
-    grid-template-columns: 17rem minmax(0, 1fr) 13rem;
+    grid-template-columns: 20rem minmax(0, 1fr);
     gap: 0.25rem 2rem;
     align-items: baseline;
     padding: 1.1rem 0;
@@ -340,11 +336,7 @@
     color: var(--color-ink-soft);
     max-width: 40rem;
   }
-  .where {
-    font-weight: 650;
-    text-align: right;
-  }
-  .where::after {
+  .toc .what::after {
     content: ' →';
     color: var(--color-accent-strong);
   }

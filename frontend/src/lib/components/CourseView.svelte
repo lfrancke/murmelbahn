@@ -28,6 +28,7 @@
   let view = $state<CourseView | null>(null);
   let playing = $state(false);
   let unavailable = $state(false);
+  let loading = $state(false);
   let hover = $state<HoverInfo | null>(null);
   const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
   const m = $derived(t(lang));
@@ -79,7 +80,10 @@
     let created: CourseView | null = null;
     // Starts here so the pieces' models arrive about when the renderer does.
     loadModels(data.scene).catch(() => {});
-    import('$lib/scene/render').then((render) => {
+    loading = true;
+    const renderer = import('$lib/scene/render');
+    renderer.catch(() => {}).then(() => (loading = false));
+    renderer.then((render) => {
       if (disposed) return;
       if (!render.webglAvailable()) {
         unavailable = true;
@@ -174,6 +178,9 @@
       <span class="fine">{m.view.hintFine}</span>
       <span class="coarse">{m.view.hintCoarse}</span>
     </p>
+  {/if}
+  {#if loading}
+    <p class="fetching">{m.view.loading}</p>
   {/if}
   {#if zoomHint}
     <p class="zoom-hint" role="status">{m.view.zoomHint}</p>
@@ -279,6 +286,20 @@
 </figure>
 
 <style>
+  /* Only a slow connection gets to see this. */
+  .fetching {
+    position: absolute;
+    inset: 45% 0 auto;
+    margin: 0;
+    color: var(--color-table-soft);
+    text-align: center;
+    animation: appear 0.2s 1.2s backwards;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
   .perf {
     position: absolute;
     top: 2.6rem;

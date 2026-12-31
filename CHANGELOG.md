@@ -2,6 +2,8 @@
 
 ## 2026-12-31
 
+- Course cards say in a few words how the simulation went, and a slow connection sees that the 3D view is loading
+- After a finished build, "Build now" starts from the beginning again
 - The pages of the straight rails say how far down each can go
 - Courses that need PRO, POWER or SkyTrax pieces say so in the lists, and the course list can be filtered by PRO
 - With your boxes counted, the course list starts with the courses you are closest to
@@ -126,8 +128,7 @@
 - Tracks from Gravitrax Autumn 2024 update should now be readable or at least not cause failures anymore
   - New tiles are not fully supported yet though (in height calculation etc.): Space Tube and Vertical Cannon
   - The same still goes for the "releasers" from Autumn of 2023
-- GraviSheet output has been adjusted 
-                                                             
+- GraviSheet output has been adjusted
 
 ## 2023-12-28
 
@@ -145,7 +146,6 @@
 ## 2023-05-01
 
 - [#24](https://github.com/lfrancke/murmelbahn/issues/24): Show more details for buildable courses
-   
 
 ## 2023-03-18
 

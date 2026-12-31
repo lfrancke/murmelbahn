@@ -118,7 +118,10 @@
       </section>
       <section class="part" id="build">
         <h2>{m.course.buildTitle}</h2>
-        <BuildSteps data={model} />
+        <BuildSteps
+          data={model}
+          print={own ? undefined : localPath(`/course/${data.code}/print`, page.data.lang)}
+        />
       </section>
       <div class="part">
         <Fold id="plan" title={m.course.plan} note={m.course.planNote}>
@@ -163,7 +166,6 @@
     {#if !own}
       <p class="downloads">
         {m.course.download}:
-        <a href={localPath(`/course/${data.code}/print`, page.data.lang)}>{m.print.link}</a> ·
         <a href={`/api/course/${data.code}/bom?format=csv`}>{m.course.csv}</a> ·
         <a href={`/api/course/${data.code}/bom`}>{m.course.json}</a> ·
         <a href={`/api/course/${data.code}/dump`}>{m.course.dump}</a> ·

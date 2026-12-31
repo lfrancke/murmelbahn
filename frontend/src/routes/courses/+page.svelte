@@ -341,7 +341,6 @@
               name="max"
               min="0"
               inputmode="numeric"
-              placeholder={String(data.largest)}
               bind:value={max}
               oninput={() => apply(400)}
             />
@@ -389,7 +388,7 @@
         </label>
         <div class="lines">
           {@render line('pro', 'PRO', pro, (v) => (pro = v))}
-          {@render line('power', 'Power', power, (v) => (power = v))}
+          {@render line('power', 'POWER', power, (v) => (power = v))}
           {@render line('skytrax', 'SkyTrax', skytrax, (v) => (skytrax = v))}
         </div>
         <fieldset class="tri">
@@ -910,7 +909,7 @@
     background: none;
   }
   .mark.circled {
-    margin: 0.15rem 0.5rem 0.15rem 0.45rem;
+    margin: 0.15rem 0;
     color: var(--color-ink);
     font-weight: 700;
   }

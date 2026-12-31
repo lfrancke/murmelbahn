@@ -146,6 +146,7 @@
     isOpen = false;
     pictures.length = 0;
     pushed = false;
+    if (finished()) forget();
     buildMode.open = false;
     dialog.close();
   }
@@ -268,8 +269,9 @@
   /** On to what else can be built. The page of generated courses has it already. */
   function findNext() {
     const path = localPath('/build', lang);
-    if (page.url.pathname === path) close();
-    else goto(path, { replaceState: true });
+    if (page.url.pathname === path) return close();
+    if (finished()) clearProgress(course);
+    goto(path, { replaceState: true });
   }
 
   function back() {
@@ -299,12 +301,19 @@
     saveProgress(course, hash, { step, placed: [...placed], gathered: [...gathered] });
   }
 
-  function startOver() {
+  /** Nothing left to go on with, so the next time starts from the beginning. */
+  const finished = () => screen === 'done' && openCount === 0;
+
+  function forget() {
     clearProgress(course);
     step = 0;
     placed = [];
     gathered = [];
     resumable = false;
+  }
+
+  function startOver() {
+    forget();
     openGather();
   }
 
@@ -561,7 +570,8 @@
     display: flex;
     align-items: center;
     gap: 0.25rem;
-    padding: env(safe-area-inset-top) max(0.5rem, env(safe-area-inset-right)) 0
+    /* The bar lies along the lower edge. */
+    padding: env(safe-area-inset-top) max(0.5rem, env(safe-area-inset-right)) 7px
       max(1rem, env(safe-area-inset-left));
   }
   .how-far {

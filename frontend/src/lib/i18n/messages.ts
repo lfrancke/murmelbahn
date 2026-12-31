@@ -60,7 +60,6 @@ const en = {
   home: {
     show: 'Show course',
     savedLink: (n: number) => `Browse all ${n} saved courses`,
-    caption: 'Drawn from the course file.',
     pathsLabel: 'What you can do here',
     good: 'Courses to start with',
     goodText: 'One Starter-Set is enough for each of them.',
@@ -166,6 +165,7 @@ const en = {
   view: {
     aria: (title: string) =>
       `3D model of the course ${title}. Drag to move it, right-drag to turn, click and scroll or pinch with two fingers to zoom, twist them to turn.`,
+    loading: 'Loading the 3D view',
     hintFine: 'Drag to move · right-drag to turn · click, then scroll to zoom',
     hintCoarse: 'Two fingers to move, zoom and turn',
     zoomHint: 'Click the model or hold Ctrl to zoom',
@@ -230,6 +230,15 @@ const en = {
       `The ${piece} throws the marble to a spot where no piece catches it.`,
     endless:
       'In our simulation the marble runs in an endless loop: a battery lift takes it back up.',
+    /** For cards, where the full line is too long. */
+    short: {
+      one: 'Simulation: the marble finishes',
+      all: (total: number) => `Simulation: ${total} of ${total} finish`,
+      kept: 'Simulation: no marble gets lost',
+      some: (n: number, total: number) =>
+        `Simulation: ${n} of ${total} ${plural(n, 'finishes', 'finish')}`,
+      ends: 'Simulation: the marble gets to the end'
+    },
     oneFinishes: 'The marble reaches the finish in our simulation.',
     allFinish: (total: number) => `All ${total} marbles reach the finish in our simulation.`,
     noneLost: (total: number, finished: number) =>
@@ -826,7 +835,6 @@ const de: Messages = {
   home: {
     show: 'Bahn zeigen',
     savedLink: (n: number) => `Alle ${n} gespeicherten Bahnen ansehen`,
-    caption: 'Aus der Bahndatei gezeichnet.',
     pathsLabel: 'Was du hier tun kannst',
     good: 'Bahnen für den Anfang',
     goodText: 'Für jede davon reicht ein Starter-Set.',
@@ -933,6 +941,7 @@ const de: Messages = {
   view: {
     aria: (title) =>
       `3D-Modell der Bahn ${title}. Ziehen verschiebt, mit der rechten Maustaste drehen, klicken und scrollen oder mit zwei Fingern zoomen und drehen.`,
+    loading: '3D wird geladen',
     hintFine: 'Ziehen verschiebt · rechte Maustaste dreht · klicken, dann scrollen zum Zoomen',
     hintCoarse: 'Mit zwei Fingern verschieben, zoomen und drehen',
     zoomHint: 'Klick ins Modell oder halte Strg, um zu zoomen',
@@ -998,6 +1007,13 @@ const de: Messages = {
       `Der Baustein „${piece}“ wirft die Kugel an eine Stelle, an der kein Bauteil sie auffängt.`,
     endless:
       'In unserer Simulation läuft die Kugel endlos im Kreis: ein Batterie-Lift bringt sie immer wieder nach oben.',
+    short: {
+      one: 'Simulation: Kugel im Ziel',
+      all: (total) => `Simulation: ${total} von ${total} im Ziel`,
+      kept: 'Simulation: keine Kugel geht verloren',
+      some: (n, total) => `Simulation: ${n} von ${total} im Ziel`,
+      ends: 'Simulation: Kugel kommt am Ende an'
+    },
     oneFinishes: 'In unserer Simulation erreicht die Kugel das Ziel.',
     allFinish: (total) => `Alle ${total} Kugeln erreichen in unserer Simulation das Ziel.`,
     noneLost: (total, finished) =>
@@ -1324,8 +1340,8 @@ const de: Messages = {
     showCourses: (n) => `${n} ${plural(n, 'Bahn', 'Bahnen')} zeigen`,
     more: 'Mehr zeigen',
     howMany: (name) => `Wie viele ${name}`,
-    oneLess: (name) => `Einen ${name} weniger`,
-    oneMore: (name) => `Einen ${name} mehr`,
+    oneLess: (name) => `${name}: eins weniger`,
+    oneMore: (name) => `${name}: eins mehr`,
     noMatch: (q) => `Kein Kasten passt zu „${q}“.`,
     corrections: 'Verlorene oder zusätzliche Teile',
     correctionsText:

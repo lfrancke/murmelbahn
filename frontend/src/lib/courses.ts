@@ -238,7 +238,7 @@ export function filterInBrowser(
   return out;
 }
 
-/** One line on how a course does in the simulation, as on its own page. */
+/** A few words for a card on how a course does in the simulation. */
 export function simulationLabel(
   c: IndexedCourse,
   lang: Lang = 'en'
@@ -252,7 +252,8 @@ export function simulationLabel(
       done: c.done,
       complete: c.complete === true
     },
-    lang
+    lang,
+    true
   );
   if (verdict) return verdict;
   const own = courseReason(c.verdict, lang);

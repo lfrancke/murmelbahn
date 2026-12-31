@@ -16,7 +16,14 @@
   import { t } from '$lib/i18n/messages';
   import type { Lang } from '$lib/i18n/lang';
 
-  let { data }: { data: SceneResponse } = $props();
+  let {
+    data,
+    print
+  }: {
+    data: SceneResponse;
+    /** Address of the page to print, where there is one. */
+    print?: string;
+  } = $props();
 
   const lang = $derived((page.data.lang as Lang | undefined) ?? 'en');
   const m = $derived(t(lang));
@@ -104,6 +111,7 @@
       {buildMode.step === null ? m.mode.open : m.mode.resume(buildMode.step + 1)}
     </button>
   {/if}
+  {#if print}<a class="pill" href={print}>{m.print.link}</a>{/if}
 </div>
 
 <div class="build">
