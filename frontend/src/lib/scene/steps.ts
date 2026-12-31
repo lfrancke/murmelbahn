@@ -24,6 +24,17 @@ function supportLabel(scene: Scene, holder: number, lang: Lang): string {
   return tile ? m.onThePiece(pieceLabel(tile.kind, lang)) : '';
 }
 
+/** What a tile stands on: its stackers, and the balcony under them. */
+function standsOn(scene: Scene, tile: Scene['tiles'][number], lang: Lang): string {
+  const stack = stackLabel(tile.stackers, lang);
+  const under = supportLabel(scene, tile.holder, lang);
+  const onBalcony =
+    scene.tiles.some((x) => x.retainer === tile.holder && x.kind === 'DoubleBalcony') ||
+    scene.walls.some((w) => w.balconies.some((b) => b.id === tile.holder));
+  if (stack && onBalcony) return `${stack} ${t(lang).steps.on} ${under}`;
+  return stack || under;
+}
+
 /** Short stack notation for plans: "3L+1S". */
 export function stackShort(small: number, lang: Lang = 'en'): string {
   if (small <= 0) return '';
@@ -260,9 +271,7 @@ export function buildSteps(
       .map((i) => ({
         tile: i,
         label: pieceLabel(scene.tiles[i].kind, lang),
-        stack:
-          stackLabel(scene.tiles[i].stackers, lang) ||
-          supportLabel(scene, scene.tiles[i].holder, lang)
+        stack: standsOn(scene, scene.tiles[i], lang)
       }));
     const pillars: Placement[] = current.pillars.map((i) => ({
       tile: -1 - i,

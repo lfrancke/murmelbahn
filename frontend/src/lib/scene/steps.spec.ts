@@ -45,3 +45,39 @@ describe('small build steps', () => {
     for (const r of rails) expect(r.detail).toMatch(/^from .+ to .+$/);
   });
 });
+
+describe('pieces on a double balcony', () => {
+  const tile = (kind: string, cell: [number, number], level: number, more: object) => ({
+    kind,
+    cell,
+    level,
+    stackers: 0,
+    rotation: 0,
+    retainer: null,
+    holder: 1,
+    ...more
+  });
+  const tower: typeof scene = {
+    ...scene,
+    walls: [],
+    rails: [],
+    pillars: [],
+    tiles: [
+      tile('Curve', [0, -1], 18, { holder: 3, stackers: 3 }),
+      tile('Curve', [0, 0], 15, { holder: 3 }),
+      tile('DoubleBalcony', [0, 0], 14, { holder: 2, retainer: 3 }),
+      tile('StackerTowerClosed', [0, 0], 0, { retainer: 2 })
+    ]
+  };
+
+  it('come after the tower and the balcony', () => {
+    const order = buildSteps(tower).flatMap((s) => s.tiles);
+    expect(order).toEqual([3, 2, 1, 0]);
+  });
+
+  it('say that they stand on it, with stackers and without', () => {
+    const on = buildSteps(tower).flatMap((s) => s.placements);
+    expect(on.find((p) => p.tile === 1)?.stack).toMatch(/Double Balcony$/);
+    expect(on.find((p) => p.tile === 0)?.stack).toMatch(/^1 large.*1 small.*Double Balcony$/);
+  });
+});
