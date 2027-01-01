@@ -52,6 +52,12 @@ balcony.scene.tiles.push(
 );
 scenes.TESTBALCONY = JSON.stringify({ ...balcony, code: 'TESTBALCONY' });
 
+// The first courses of a real collection, drawn as the test course.
+const collections = JSON.parse(readFileSync(join(FE, 'data', 'collections.json'), 'utf8'));
+const [collectionId, collection] = Object.entries(collections)[0];
+for (const code of collection.courses.slice(0, 2))
+  scenes[code] = JSON.stringify({ ...JSON.parse(scenes.TESTFINISH), code });
+
 /** The backend's answer for an API path, or null for 404. */
 function apiAnswer(path) {
   const course = path.match(/^\/api\/course\/([^/]+)\/(\w+)/);
@@ -301,7 +307,7 @@ await bothWidths(
   async (page) => {
     const said = await text(page, '.can');
     check('missing pieces: says what is missing', /you are \d+ pieces? short/.test(said), said);
-    check('missing pieces: says how many boxes', /more box|boxes would be enough/.test(said), said);
+    check('missing pieces: says how many boxes', /more set|sets would be enough/.test(said), said);
     const boxes = await page.$$eval('.can .boxes a', (els) =>
       els.map((e) => e.getAttribute('href').split('/').pop())
     );
@@ -437,7 +443,7 @@ console.log('German');
     const nav = await text(page, 'header nav');
     check(
       'home de: German navigation',
-      /Bauen.*Bahnen.*Kästen & Teile/.test(nav),
+      /Bauen.*Bahnen.*Sets.*Bauteile/.test(nav),
       nav.slice(0, 120)
     );
   });
@@ -937,7 +943,7 @@ console.log('generate');
       );
       await page.click('dialog .only-mine input');
       const all = await pieces();
-      const cascade = all.find((c) => c.text?.endsWith('not in your boxes'));
+      const cascade = all.find((c) => c.text?.endsWith('not in your sets'));
       check(
         'generate: unowned pieces shown dimmed when the filter is off',
         all.length === mine.length + 1 && !!cascade && cascade.off,
@@ -997,7 +1003,7 @@ console.log('Pieces');
     const own = await text(page, '.owned');
     check(
       'piece: says how many the visitor has',
-      own.includes('your boxes') || own.includes('You have'),
+      own.includes('your sets') || own.includes('You have'),
       own
     );
   });
@@ -1274,12 +1280,115 @@ console.log('all sets and pieces');
   }
 }
 
+console.log('the list of sets');
+{
+  await bothWidths('sets', await render('/sets', 'sets'), {}, async (page) => {
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: 'networkidle0' });
+    const names = () =>
+      page.$$eval('.family-section li', (els) => els.map((e) => e.id.replace('set-', '')));
+    const all = (await names()).length;
+    check('sets: lists every set', all === Object.keys(sets).length, String(all));
+    await page.click('#set-starter .stepper button:last-child');
+    const stored = await page.evaluate(
+      () => JSON.parse(localStorage.getItem('murmelbahn.inventory')).sets
+    );
+    check('sets: counting here counts for the whole site', stored.starter === 1);
+    const total = await page.$eval('.owned-line', (e) => e.textContent);
+    check('sets: says how many pieces that is', /1 set with 124 pieces/.test(total), total);
+    await page.type('.search input', '12020017');
+    const found = await names();
+    check(
+      'sets: the number on a box finds it',
+      found.join() === 'action_m_spiderman',
+      found.join()
+    );
+    await page.evaluate(() => localStorage.clear());
+  });
+  const movies = await (await respond('/sets?tag=movies')).text();
+  check(
+    'sets: a tag works without JavaScript',
+    movies.includes('set-action_death_star') && !movies.includes('"set-action_cannon"')
+  );
+}
+
+console.log('collections');
+{
+  const [first, second] = collection.courses;
+  const html = await (await respond('/collections')).text();
+  check(
+    'collections: the list links every one',
+    Object.keys(collections).every((id) => html.includes(`href="/collections/${id}"`))
+  );
+  check('collections: unknown one is 404', (await respond('/collections/nonsense')).status === 404);
+  const file = await render(`/collections/${collectionId}`, 'collection');
+  await bothWidths('collection', file, {}, async (page) => {
+    const links = await page.$$eval('main ol a', (els) => els.map((e) => e.getAttribute('href')));
+    check(
+      'collection: its courses in their order',
+      links.join() === collection.courses.map((code) => `/course/${code}`).join()
+    );
+  });
+  const neighbours = async (code) => {
+    const page = await (await respond(`/course/${code}`)).text();
+    return ['prev', 'next'].map(
+      (rel) => page.match(new RegExp(`<a href="([^"]+)" rel="${rel}"`))?.[1] ?? null
+    );
+  };
+  const atStart = await neighbours(first);
+  const after = await neighbours(second);
+  check(
+    'course: leads to its neighbours in the collection',
+    atStart[0] === null && atStart[1] === `/course/${second}` && after[0] === `/course/${first}`,
+    JSON.stringify([atStart, after])
+  );
+  const list = await open(await render(`/courses?collection=${collectionId}`, 'courses-in'), {
+    query: `?collection=${collectionId}`
+  });
+  const filtered = await list.page.evaluate(() => [
+    document.querySelector('select[name=collection]').value,
+    document.querySelectorAll('.card').length
+  ]);
+  // No course of the fixture is in a collection.
+  check(
+    'course list: the address filters by collection',
+    filtered[0] === collectionId && filtered[1] === 0,
+    filtered.join()
+  );
+  await list.page.close();
+  check(
+    'course: outside a collection no neighbours',
+    !(await neighbours('TESTFINISH')).some(Boolean)
+  );
+}
+
+console.log('filters on a low screen');
+{
+  const { page } = await open(await render('/courses', 'courses-low'), {
+    width: 1366,
+    height: 560
+  });
+  const reach = await page.evaluate(() => {
+    window.scrollTo(0, 400);
+    const box = document.querySelector('.filters');
+    box.scrollTop = box.scrollHeight;
+    const last = [...box.querySelectorAll('input')].at(-1).getBoundingClientRect();
+    return [Math.round(last.bottom), innerHeight];
+  });
+  check(
+    'course list: every filter can be reached',
+    reach[0] > 0 && reach[0] <= reach[1],
+    reach.join()
+  );
+  await page.close();
+}
+
 console.log('a set');
 {
   check('sets: unknown set is 404', (await respond('/sets/nonsense')).status === 404);
   check('sets: no page for a built-in name', (await respond('/sets/constructor')).status === 404);
   const german = await (await respond('/de/sets/action_volcano')).text();
-  check('sets: German page', german.includes('Im Kasten') && german.includes('lang="de"'));
+  check('sets: German page', german.includes('Im Set') && german.includes('lang="de"'));
   const map = await (await respond('/sitemap.xml')).text();
   check('sitemap: sets', map.includes('/de/sets/action_volcano<'));
   check('sitemap: the table', map.includes('/de/sets/table<'));
@@ -1861,7 +1970,7 @@ console.log('languages, on the running server');
   check(
     'share: the other device asks in its own language',
     new URL(tablet.p.url()).pathname === '/de/build' &&
-      (await text(tablet.p, '.incoming')).includes('3 Kästen und 1 Korrektur'),
+      (await text(tablet.p, '.incoming')).includes('3 Sets und 1 Korrektur'),
     `${tablet.p.url()} ${await text(tablet.p, '.incoming')}`
   );
   check(

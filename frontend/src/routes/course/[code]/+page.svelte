@@ -117,6 +117,46 @@
         <CourseView data={model} />
       </section>
       {#if data.about && !own}<p class="about">{data.about}</p>{/if}
+      {#if !own}
+        {#if data.extras.note}<p class="about">{data.extras.note}</p>{/if}
+        {#if data.extras.by || data.extras.video}
+          <p class="extras">
+            {#if data.extras.by}
+              <span>
+                {m.collections.by}
+                {#if data.extras.by.link}
+                  <a href={data.extras.by.link} rel="noopener">{data.extras.by.name}</a>
+                {:else}{data.extras.by.name}{/if}
+              </span>
+            {/if}
+            {#if data.extras.video}
+              <a href={data.extras.video.url} rel="noopener">
+                {m.collections.video[data.extras.video.host]}
+              </a>
+            {/if}
+          </p>
+        {/if}
+        {#each data.collections as c (c.id)}
+          <nav class="extras" aria-label={c.name}>
+            <span>
+              <a href={localPath(`/collections/${c.id}`, page.data.lang)}>{c.name}</a>,
+              {m.collections.place(c.at, c.all)}
+            </span>
+            <span class="neighbours">
+              {#if c.previous}
+                <a href={localPath(`/course/${c.previous}`, page.data.lang)} rel="prev">
+                  ← {m.collections.previous}
+                </a>
+              {/if}
+              {#if c.next}
+                <a href={localPath(`/course/${c.next}`, page.data.lang)} rel="next">
+                  {m.collections.next} →
+                </a>
+              {/if}
+            </span>
+          </nav>
+        {/each}
+      {/if}
       <section class="part" id="build">
         <h2>{m.course.buildTitle}</h2>
         <BuildSteps
@@ -177,6 +217,16 @@
 </article>
 
 <style>
+  .extras {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.4rem;
+    margin: 0.8rem 0 0;
+  }
+  .neighbours {
+    display: flex;
+    gap: 1.4rem;
+  }
   .about {
     max-width: 46rem;
     margin: 1.25rem 0 0;

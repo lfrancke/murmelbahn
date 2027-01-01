@@ -1,3 +1,4 @@
+import { COLLECTIONS } from './collections';
 import { describe, expect, it } from 'vitest';
 import {
   countOf,
@@ -92,6 +93,18 @@ describe('course filter', () => {
     ];
     const order = filterCourses(list, parseFilter(new URLSearchParams(''))).map((c) => c.code);
     expect(order).toEqual(['RICH', 'PLAIN', 'SOME', 'HUGE', 'STUCK', 'NONE']);
+  });
+});
+
+describe('collections', () => {
+  it('filter the list and stay in the address', () => {
+    const { id, courses: codes } = COLLECTIONS[0];
+    const one = { code: codes[1], title: 'In', pieces: 5, parts: {} };
+    const other = { code: 'NOTINANY00', title: 'Out', pieces: 5, parts: {} };
+    const f = parseFilter(new URLSearchParams(`collection=${id}`));
+    expect(filterCourses([other, one], f)).toEqual([one]);
+    expect(filterQuery(f)).toBe(`?collection=${id}`);
+    expect(parseFilter(new URLSearchParams('collection=nonsense')).collection).toBe('');
   });
 });
 

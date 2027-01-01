@@ -6,6 +6,7 @@ const PATHS = [
   '/',
   '/build',
   '/courses',
+  '/collections',
   '/pieces',
   '/sets',
   '/sets/table',

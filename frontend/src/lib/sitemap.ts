@@ -1,3 +1,4 @@
+import { COLLECTIONS } from '$lib/collections';
 import type { CourseIndex } from '$lib/inventory';
 import { localPath } from '$lib/i18n/links';
 import { PIECES } from '$lib/piece-info';
@@ -19,6 +20,7 @@ export function sitemap(
 ): string {
   const entries = paths.map((p) => ({ path: p, day: null as string | null }));
   for (const p of PIECES) entries.push({ path: `/pieces/${infoSlug(p)}`, day: null });
+  for (const { id } of COLLECTIONS) entries.push({ path: `/collections/${id}`, day: null });
   for (const id of sets) entries.push({ path: `/sets/${id}`, day: null });
   if (index) {
     for (const c of index.courses) {

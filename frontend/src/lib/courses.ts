@@ -1,3 +1,4 @@
+import { collectionById } from '$lib/collections';
 import { t } from '$lib/i18n/messages';
 import type { Lang } from '$lib/i18n/lang';
 import { fold, rank } from '$lib/fold';
@@ -12,6 +13,8 @@ export interface CourseFilter {
   min: number | null;
   max: number | null;
   plates: number | null;
+  /** Id of a collection the course has to be in, or empty. */
+  collection: string;
   /** Slugs of pieces the course has to use, all of them, see `pieceSlug`. */
   pieces: string[];
   complete: boolean;
@@ -35,6 +38,7 @@ export const FILTER_PARAMS = [
   'min',
   'max',
   'plates',
+  'collection',
   'piece',
   'complete',
   'why',
@@ -76,6 +80,7 @@ export function parseFilter(params: URLSearchParams): CourseFilter {
     min: int(params.get('min')),
     max: int(params.get('max')),
     plates: int(params.get('plates')),
+    collection: collectionById(params.get('collection') ?? '')?.id ?? '',
     pieces: [
       ...new Set(
         (params.get('piece') ?? '')
@@ -106,6 +111,7 @@ export function filterQuery(f: CourseFilter, page = f.page): string {
   if (f.min !== null) p.set('min', String(f.min));
   if (f.max !== null) p.set('max', String(f.max));
   if (f.plates !== null) p.set('plates', String(f.plates));
+  if (f.collection) p.set('collection', f.collection);
   if (f.pieces.length) p.set('piece', f.pieces.join(','));
   if (f.complete) p.set('complete', '1');
   if (f.why !== 'any') p.set('why', f.why);
@@ -178,6 +184,7 @@ function namesOf(c: IndexedCourse): string[] {
  */
 export function filterCourses(courses: IndexedCourse[], f: CourseFilter): IndexedCourse[] {
   const q = fold(f.q);
+  const collection = f.collection ? new Set(collectionById(f.collection)?.courses) : null;
   const matches = (wanted: 'any' | 'yes' | 'no', has: boolean | undefined) =>
     wanted === 'any' || (wanted === 'yes') === !!has;
   const out = courses.filter(
@@ -186,6 +193,7 @@ export function filterCourses(courses: IndexedCourse[], f: CourseFilter): Indexe
       (f.min === null || c.pieces >= f.min) &&
       (f.max === null || c.pieces <= f.max) &&
       (f.plates === null || (c.plates ?? 0) <= f.plates) &&
+      (!collection || collection.has(c.code)) &&
       usesPieces(c, f.pieces) &&
       (!f.complete || c.complete === true) &&
       (f.why === 'any' || c.verdict?.blame === f.why) &&

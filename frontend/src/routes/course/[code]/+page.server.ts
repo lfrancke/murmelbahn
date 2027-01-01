@@ -12,8 +12,10 @@ import {
 } from '$lib/api';
 import { bomSections } from '$lib/bom';
 import { localPath } from '$lib/i18n/links';
+import { placesOf } from '$lib/collections';
 import { courseText } from '$lib/course-text';
 import { t } from '$lib/i18n/messages';
+import { courseExtras } from '$lib/server/course-extras';
 import { isGeneratedLabel } from '$lib/redirect';
 
 export const load: PageServerLoad = async ({ params, fetch, locals }) => {
@@ -59,6 +61,15 @@ export const load: PageServerLoad = async ({ params, fetch, locals }) => {
     code,
     title,
     about: about?.text ?? null,
+    extras: courseExtras(code),
+    collections: placesOf(code).map((place) => ({
+      id: place.collection.id,
+      name: place.collection.name[locals.lang],
+      at: place.at,
+      all: place.collection.courses.length,
+      previous: place.previous,
+      next: place.next
+    })),
     version: m.editions[saved.header.version] ?? saved.header.version,
     created,
     sections,

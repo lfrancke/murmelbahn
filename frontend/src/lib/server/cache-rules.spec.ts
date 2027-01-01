@@ -53,7 +53,7 @@ describe('what is kept', () => {
     expect(read('/sets/table?family=extensions&mine=1')).toBe('/sets/table');
     expect(read('/build?p=a&s=2&x=1')).toBe('/build?p=a&s=2');
     expect(read('/search?q=loop&x=1')).toBe('/search?q=loop');
-    expect(read('/sets?s=a')).toBe('/sets');
+    expect(read('/sets?s=a&tag=pro&mine=1')).toBe('/sets?tag=pro');
     expect(read('/api/courses/index?x=1')).toBe('/api/courses/index');
     expect(read('/api/course/ABC/bom?format=csv&x=1')).toBe('/api/course/ABC/bom?format=csv');
     expect(read('/course/ABC/preview.jpg?size=card&lang=de&x=1')).toBe(
@@ -66,7 +66,7 @@ describe('what is kept', () => {
 
   it('keeps every filter of the course list', () => {
     const all =
-      '?q=a&min=1&max=9&plates=2&piece=scoop&complete=1&why=model&pro=yes&power=no&skytrax=yes&sort=title&page=3';
+      '?q=a&min=1&max=9&plates=2&collection=logic&piece=scoop&complete=1&why=model&pro=yes&power=no&skytrax=yes&sort=title&page=3';
     expect(filterQuery(parseFilter(new URLSearchParams(all)))).toBe(all);
     expect(read(`/courses${all}`)).toBe(`/courses${all}`);
   });

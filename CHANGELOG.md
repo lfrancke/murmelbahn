@@ -1,5 +1,14 @@
 # Murmelbahn Changelog
 
+## 2027-01-01
+
+- The menu has four entries: Build, Courses, Sets and Pieces. "Box" is now "set" everywhere
+- Count your sets right in the list of sets. It finds a set by the number on its box and filters by PRO, POWER, SkyTrax and movies
+- Action sets with their own base plates, such as Spider-Man and Death Star, stand next to the starter sets
+- Collections: courses that belong together, such as the dragon tracks, with the way to the previous and next one on each course page. The course list can filter by them
+- The home page says what to do when a course code is not found
+- On low screens every filter of the course list can be reached
+
 ## 2026-12-31
 
 - Every course page says in a few sentences what sets the course apart: size, rare pieces and what you need for it

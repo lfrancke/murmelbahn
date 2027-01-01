@@ -17,6 +17,7 @@
     simulationLabel,
     type CourseFilter
   } from '$lib/courses';
+  import { COLLECTIONS } from '$lib/collections';
   import { favourites } from '$lib/favourites.svelte';
   import { cardPicture } from '$lib/pictures';
   import {
@@ -50,6 +51,7 @@
   let min = $state<string | number | null>('');
   let max = $state<string | number | null>('');
   let plates = $state<string | number | null>('');
+  let collection = $state('');
   let complete = $state(false);
   let why = $state<CourseFilter['why']>('any');
   type Choice = CourseFilter['pro'];
@@ -63,6 +65,7 @@
     min = f.min === null ? '' : String(f.min);
     max = f.max === null ? '' : String(f.max);
     plates = f.plates === null ? '' : String(f.plates);
+    collection = f.collection;
     complete = f.complete;
     why = f.why;
     pro = f.pro;
@@ -95,6 +98,7 @@
         min: countOf(min),
         max: countOf(max),
         plates: countOf(plates),
+        collection,
         complete,
         why,
         pro,
@@ -191,6 +195,7 @@
       filter.min !== null,
       filter.max !== null,
       filter.plates !== null,
+      filter.collection !== '',
       filter.complete,
       filter.why !== 'any',
       filter.pro !== 'any',
@@ -264,7 +269,7 @@
       {#if c.title}<span class="code article-no">{c.code}</span>{/if}
       <a class="title" href={localPath(`/course/${c.code}`, lang)}>{c.title || c.code}</a>
       <p class="meta">{metaLine(c)}</p>
-      {#if linesOf(c).length}<p class="needs"><ProductLines course={c} /></p>{/if}
+      {#if linesOf(c).length}<p class="needs"><ProductLines lines={linesOf(c)} /></p>{/if}
     </div>
     <FavouriteButton code={c.code} title={c.title || c.code} />
     <p class="marks">
@@ -290,6 +295,7 @@
 <header class="intro">
   <h1 class="page-title">{m.courses.title}</h1>
   <p class="page-lead">{m.courses.lead(data.total)}</p>
+  <p class="to-collections"><a href={localPath('/collections', lang)}>{m.collections.link}</a></p>
 </header>
 
 <div class="layout">
@@ -368,6 +374,15 @@
             </select>
           </label>
         </noscript>
+        <label class="field">
+          <span>{m.collections.one}</span>
+          <select name="collection" bind:value={collection} onchange={() => apply()}>
+            <option value="">{m.courses.all}</option>
+            {#each COLLECTIONS as c (c.id)}
+              <option value={c.id}>{c.name[lang]}</option>
+            {/each}
+          </select>
+        </label>
         <label class="check">
           <input
             type="checkbox"
@@ -573,6 +588,8 @@
     box-shadow: var(--shadow-card);
     position: sticky;
     top: 1rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
   }
   .filter-fields {
     display: grid;
@@ -944,6 +961,8 @@
     }
     .filters {
       position: static;
+      max-height: none;
+      overflow: visible;
     }
     .filters:not(.open) {
       padding: 0;
