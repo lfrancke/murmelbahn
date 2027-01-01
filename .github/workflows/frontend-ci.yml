@@ -29,6 +29,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - name: Check the files in frontend/data
+        run: npx vitest run src/lib/data.spec.ts
       - run: npm run lint
       - run: npm run check
       - run: npm run test:unit -- --run
