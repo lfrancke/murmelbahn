@@ -1,13 +1,16 @@
-<!-- Small labels for the product lines beyond the basic one whose pieces a course needs. -->
+<!-- Small labels for product lines beyond the basic one, and for themes. -->
 <script lang="ts">
-  import { linesOf } from '$lib/courses';
-  import type { IndexedCourse } from '$lib/inventory';
+  import { page } from '$app/state';
+  import { t } from '$lib/i18n/messages';
+  import type { SetTag } from '$lib/data-rules';
 
-  let { course }: { course: IndexedCourse } = $props();
-  const NAMES = { pro: 'PRO', power: 'POWER', skytrax: 'SkyTrax' };
+  let { lines }: { lines: SetTag[] } = $props();
+  const names = $derived(t(page.data.lang).sets.tags);
 </script>
 
-{#each linesOf(course) as line (line)}<span class={line}>{NAMES[line]}</span>{/each}
+{#each lines.filter((l) => l !== 'classic') as line (line)}<span class={line}>
+    {names[line]}
+  </span>{/each}
 
 <style>
   span {
@@ -25,5 +28,8 @@
   }
   .skytrax {
     background: #20739c;
+  }
+  .movies {
+    background: #6b4a8a;
   }
 </style>

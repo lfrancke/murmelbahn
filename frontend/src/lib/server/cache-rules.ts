@@ -16,6 +16,7 @@ export function dropTracking(url: URL): void {
 /** Parameters that change what the server answers, by path. */
 const READ: [RegExp, string[]][] = [
   [/^\/courses(\/|\/__data\.json)?$/, [...FILTER_PARAMS, 'mine', 'fav']],
+  [/^\/sets(\/|\/__data\.json)?$/, ['tag']],
   [/^\/sets\/compare(\/|\/__data\.json)?$/, ['s']],
   [/^\/(build|generate)(\/|\/__data\.json)?$/, ['p', 's']],
   [/^\/search(\/|\/__data\.json)?$/, ['q']],

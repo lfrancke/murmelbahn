@@ -10,25 +10,6 @@ import {
 } from '$lib/inventory';
 import { pieceAt, pieceSlug } from '$lib/pieces';
 import { pieceLabel } from '$lib/scene/names';
-import FACTS from '$lib/set-facts.json';
-
-/**
- * What Ravensburger's shops and manuals say about a set. A field that is
- * missing is not known. `pieces` is their count, which can differ from ours,
- * and `shop` is where the set was listed in December 2026.
- */
-export interface SetFacts {
-  articles?: string[];
-  year?: number;
-  shop?: 'germany' | 'abroad';
-  pieces?: number;
-  /** Number of the manual in Ravensburger's download area. */
-  manual?: number;
-}
-
-export function setFacts(id: string): SetFacts {
-  return (FACTS as Record<string, SetFacts>)[id] ?? {};
-}
 
 export const manualUrl = (manual: number) =>
   `https://product-files.ravensburger.cloud/manuals/${manual}.pdf`;

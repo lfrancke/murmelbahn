@@ -3,7 +3,9 @@ import type { Lang } from '$lib/i18n/lang';
 import type { Inventory } from '$lib/inventory';
 import { GROUPS, PIECES, type PieceGroup } from '$lib/piece-info';
 import { localPieceName, pieceLabel } from '$lib/scene/names';
-import { groupSets, SET_CATEGORIES, setCategory, setLine } from '$lib/sets';
+import type { SetTag } from '$lib/data-rules';
+import { setFacts } from '$lib/set-info';
+import { groupSets, SET_CATEGORIES, setCategory } from '$lib/sets';
 
 /** A piece with its number in each set. */
 export interface TableRow {
@@ -65,8 +67,8 @@ export function shortSetName(name: string): string {
     .replace(/^\((\d+)\)$/, '$1');
 }
 
-/** Product lines to choose from. The other lines are families of their own. */
-export const TABLE_LINES = ['classic', 'pro', 'power'] as const;
+/** Product lines to choose from. */
+export const TABLE_LINES = ['classic', 'pro', 'power', 'skytrax'] as const satisfies SetTag[];
 
 const slug = (family: string) => family.toLowerCase().replaceAll(' ', '-');
 export const FAMILY_SLUGS = SET_CATEGORIES.map((name) => ({ name, slug: slug(name) }));
@@ -129,7 +131,7 @@ export function shownSets<T extends { id: string }>(
   return sets.filter(
     ({ id }) =>
       (!f.family || slug(setCategory(id)) === f.family) &&
-      (!f.line || setLine(id) === f.line) &&
+      (!f.line || setFacts(id).tags.includes(f.line as SetTag)) &&
       (!f.mine || owned[id] > 0)
   );
 }

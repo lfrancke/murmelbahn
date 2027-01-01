@@ -15,3 +15,6 @@ build/
 .cache/
 .parcel-cache/
 node_modules/
+
+# Edited by hand on github.com, where nothing formats it. The unit tests check it.
+/data/*.json

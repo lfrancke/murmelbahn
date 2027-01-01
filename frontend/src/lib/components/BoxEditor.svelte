@@ -13,6 +13,7 @@
 
 <script lang="ts">
   import { page } from '$app/state';
+  import Stepper from '$lib/components/Stepper.svelte';
   import SetPicture from '$lib/components/SetPicture.svelte';
   import type { Lang } from '$lib/i18n/lang';
   import { t } from '$lib/i18n/messages';
@@ -90,24 +91,7 @@
           <span>{s.name}</span>
           <small>{m.common.pieces(s.pieces)}</small>
         </div>
-        <div class="stepper" role="group" aria-label={m.build.howMany(s.name)}>
-          <button
-            type="button"
-            aria-label={m.build.oneLess(s.name)}
-            disabled={n === 0}
-            onclick={() => setCount(s.id, n - 1)}
-          >
-            −
-          </button>
-          <output aria-live="polite">{n}</output>
-          <button
-            type="button"
-            aria-label={m.build.oneMore(s.name)}
-            onclick={() => setCount(s.id, n + 1)}
-          >
-            +
-          </button>
-        </div>
+        <Stepper name={s.name} count={n} onchange={(count) => setCount(s.id, count)} />
       </li>
     {/each}
   </ul>

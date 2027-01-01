@@ -24,7 +24,8 @@
   const links = $derived([
     { href: '/build', sections: ['/build'], label: m.nav.build },
     { href: '/courses', sections: ['/course'], label: m.nav.courses },
-    { href: '/sets', sections: ['/sets', '/pieces'], label: m.nav.boxes }
+    { href: '/sets', sections: ['/sets'], label: m.nav.sets },
+    { href: '/pieces', sections: ['/pieces'], label: m.nav.pieces }
   ]);
   const current = (href: string, sections: string[]) =>
     path === href ? 'page' : sections.some((s) => path.startsWith(s)) ? 'true' : undefined;

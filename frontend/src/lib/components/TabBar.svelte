@@ -10,7 +10,8 @@
   const tabs = $derived([
     { href: '/build', sections: ['/build'], label: m.nav.build, icon: 'build' },
     { href: '/courses', sections: ['/course'], label: m.nav.courses, icon: 'course' },
-    { href: '/sets', sections: ['/sets', '/pieces'], label: m.nav.boxes, icon: 'box' }
+    { href: '/sets', sections: ['/sets'], label: m.nav.sets, icon: 'box' },
+    { href: '/pieces', sections: ['/pieces'], label: m.nav.pieces, icon: 'piece' }
   ]);
   const current = (href: string, sections: string[]) =>
     path === href ? 'page' : sections.some((s) => path.startsWith(s)) ? 'true' : undefined;
@@ -28,6 +29,9 @@
             {:else if tab.icon === 'box'}
               <path d="M3.5 8.5h17v12h-17zM3.5 8.5l3-5h11l3 5M12 3.5v5" />
               <path class="marble" d="M9.5 12h5v3h-5z" />
+            {:else if tab.icon === 'piece'}
+              <path d="M12 3.5l7.5 4.25v8.5L12 20.5l-7.5-4.25v-8.5z" />
+              <path class="marble" d="M4.5 12c4 0 4-4 7.5-4s3.5 4 7.5 4" />
             {:else}
               <path d="M12 9.5l7 4v5l-7 4-7-4v-5zM5 13.5l7 4 7-4M12 17.5v5" />
               <circle class="marble" cx="12" cy="4.5" r="2.5" />

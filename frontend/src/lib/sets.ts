@@ -1,5 +1,7 @@
 import { PIECES, type PieceInfo } from '$lib/piece-info';
 import { pieceLabel } from '$lib/scene/names';
+import type { SetGroup } from '$lib/data-rules';
+import { setFacts } from '$lib/set-info';
 
 /** Set families, in the order a builder looks for them. */
 export const SET_CATEGORIES = [
@@ -13,17 +15,16 @@ export const SET_CATEGORIES = [
 
 export type SetCategory = (typeof SET_CATEGORIES)[number];
 
-/** Family of a set, from the prefix of its id (`starter_xxl`, `pro_action_helix`). */
-export function setCategory(id: string): SetCategory {
-  const base = id.replace(/^(pro|power)_/, '');
-  if (base.startsWith('starter')) return 'Starter sets';
-  if (base.startsWith('ext_')) return 'Extensions';
-  if (base.startsWith('action_')) return 'Action pieces';
-  if (base.startsWith('game_')) return 'Games';
-  if (base.startsWith('go_')) return 'GraviTrax GO';
-  if (base.startsWith('advent_')) return 'Advent calendars';
-  return 'Extensions';
-}
+const CATEGORY: Record<SetGroup, SetCategory> = {
+  complete: 'Starter sets',
+  extension: 'Extensions',
+  element: 'Action pieces',
+  game: 'Games',
+  go: 'GraviTrax GO',
+  advent: 'Advent calendars'
+};
+
+export const setCategory = (id: string): SetCategory => CATEGORY[setFacts(id).group];
 
 /** Groups items by set family, families in builder order, items by name, the plain starter sets first. */
 export function groupSets<T extends { id: string; name: string }>(
@@ -116,8 +117,10 @@ export function setPictures(
 export type SetLine = 'classic' | 'pro' | 'power' | 'go' | 'game' | 'advent';
 
 export function setLine(id: string): SetLine {
-  const line = /^(pro|power|go|game|advent)_/.exec(id)?.[1];
-  return (line as SetLine | undefined) ?? 'classic';
+  const { group, tags } = setFacts(id);
+  if (group === 'go' || group === 'game' || group === 'advent')
+    return tags.includes('pro') ? 'pro' : group;
+  return tags.includes('pro') ? 'pro' : tags.includes('power') ? 'power' : 'classic';
 }
 
 export interface PieceCount {

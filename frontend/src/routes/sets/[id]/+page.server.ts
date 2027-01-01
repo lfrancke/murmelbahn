@@ -20,12 +20,12 @@ import {
   generateWith,
   otherEditions,
   rarestFirst,
-  setFacts,
   setGains,
   specialPieces,
   STARTER
 } from '$lib/set-page';
 import { piecePicture } from '$lib/pictures';
+import { setFacts } from '$lib/set-info';
 import { setPictures, setPieces } from '$lib/sets';
 
 const COURSES = 6;

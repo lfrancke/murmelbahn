@@ -7,7 +7,7 @@ const en = {
   site: {
     defaultTitle: 'What can you build with your GraviTrax?',
     defaultDescription:
-      'Find GraviTrax courses that fit your boxes, have new ones made, or look up a code from the app. See each course in 3D with every piece it needs.',
+      'Find GraviTrax courses that fit your sets, have new ones made, or look up a code from the app. See each course in 3D with every piece it needs.',
     footer: 'Murmelbahn, an unofficial GraviTrax course index.',
     notAffiliated: 'Not affiliated with Ravensburger.',
     locale: 'en'
@@ -23,7 +23,7 @@ const en = {
     about: 'About',
     language: 'Language',
     build: 'Build',
-    boxes: 'Boxes & pieces',
+    allSets: 'List',
     compare: 'Compare',
     table: 'Table',
     search: 'Search',
@@ -34,7 +34,7 @@ const en = {
       'A lot of people are here right now. This page tries again by itself in a few seconds.',
     pieces: (n: number) => `${n} ${plural(n, 'piece', 'pieces')}`,
     courses: (n: number) => `${n} ${plural(n, 'course', 'courses')}`,
-    boxes: (n: number) => `${n} ${plural(n, 'box', 'boxes')}`,
+    boxes: (n: number) => `${n} ${plural(n, 'set', 'sets')}`,
     plates: (n: number) => `${n} ${plural(n, 'plate', 'plates')}`,
     /** Height counted in large stackers, the unit builders stack. */
     stackersHigh: (n: number) => `${n} large ${plural(n, 'stacker', 'stackers')} high`,
@@ -83,12 +83,13 @@ const en = {
     path4Text: 'Pick a piece, say a Scoop or a Cannon, and see every course that uses it.',
     title: 'What can you build with your GraviTrax?',
     lead: (n: number | null) =>
-      `Find out which of ${n ? `the ${n}` : 'the'} saved courses fit your boxes, have new ones made, or look up a code and see the course run in 3D.`,
-    choose: 'Choose my boxes',
+      `Find out which of ${n ? `the ${n}` : 'the'} saved courses fit your sets, have new ones made, or look up a code and see the course run in 3D.`,
+    choose: 'Choose my sets',
     continue: 'See what I can build',
     codeLabel: 'Have a course code from the app?',
-    path3Title: 'Find your next box',
-    path3Text: 'See which box would let you build the most new courses.'
+    codeHint: 'If we do not know the code yet, we load the course and add it to the list.',
+    path3Title: 'Find your next set',
+    path3Text: 'See which set would let you build the most new courses.'
   },
   error: {
     notFound: 'Page not found',
@@ -378,19 +379,19 @@ const en = {
     connectors: 'Connectors'
   },
   can: {
-    countBoxes: 'Count your boxes',
+    countBoxes: 'Count your sets',
     toSee: ' to see whether you can build this course.',
-    yes: ['You can build it', ' with your boxes.'],
-    short: (n: number) => `With your boxes you are ${n} ${plural(n, 'piece', 'pieces')} short:`,
+    yes: ['You can build it', ' with your sets.'],
+    short: (n: number) => `With your sets you are ${n} ${plural(n, 'piece', 'pieces')} short:`,
     more: (n: number) => ` and ${n} more kinds of piece`,
     boxes: (n: number, fewest: boolean) =>
       n === 1
-        ? 'One more box is enough:'
+        ? 'One more set is enough:'
         : fewest
-          ? `You need ${n} more boxes, fewer are not enough:`
-          : `These ${n} boxes would be enough:`,
+          ? `You need ${n} more sets, fewer are not enough:`
+          : `These ${n} sets would be enough:`,
     notSold: 'maybe only second-hand',
-    nowhere: (pieces: string) => `In none of the boxes: ${pieces}.`
+    nowhere: (pieces: string) => `In none of the sets: ${pieces}.`
   },
   fit: {
     ask: 'Replace them with pieces I have',
@@ -419,10 +420,25 @@ const en = {
   sets: {
     title: 'Sets',
     lead: 'Every set known to the database and the pieces it contains.',
+    tags: {
+      classic: 'Classic',
+      pro: 'PRO',
+      power: 'POWER',
+      skytrax: 'SkyTrax',
+      movies: 'Movies'
+    },
+    tagAll: 'All',
+    filter: 'Filter sets',
+    find: 'Name or number on the box',
+    owned: (sets: number, pieces: number) =>
+      `You own ${sets} ${plural(sets, 'set', 'sets')} with ${pieces} pieces.`,
+    toBuild: 'What can I build?',
+    discontinued: 'Discontinued',
+    noneFound: 'No set matches.',
     families: 'Set families',
     piece: 'Piece',
     count: 'Count',
-    pageTitle: 'All GraviTrax sets and what is in the box',
+    pageTitle: 'All GraviTrax sets and what is in them',
     description: 'Every GraviTrax set known to the database and the pieces it contains.',
     compare: 'Compare sets',
     compareLead: 'Pick two to four sets to see their pieces side by side.',
@@ -441,22 +457,25 @@ const en = {
     tableLead: 'How many of each piece are in each set.',
     tablePageTitle: 'Table of all GraviTrax sets and their pieces',
     tableDescription:
-      'One table with every GraviTrax set and every piece: how many of each piece are in each box.',
+      'One table with every GraviTrax set and every piece: how many of each piece are in each set.',
     tableLink: 'All sets in one table',
     tableCompare: 'Put two to four sets side by side',
     tableFamily: 'Set family',
     tableAllFamilies: 'All families',
     tableLine: 'Product line',
     tableAllLines: 'All lines',
-    tableLines: { classic: 'Classic', pro: 'PRO', power: 'POWER' } as Record<string, string>,
-    tableMine: 'Only my boxes',
+    tableLines: { classic: 'Classic', pro: 'PRO', power: 'POWER', skytrax: 'SkyTrax' } as Record<
+      string,
+      string
+    >,
+    tableMine: 'Only my sets',
     tableEvery: 'Also pieces these sets do not have',
     tableShown: (sets: number, pieces: number) =>
       `${sets} ${plural(sets, 'set', 'sets')}, ${pieces} ${plural(pieces, 'kind', 'kinds')} of pieces`,
     tableFound: (n: number) => `${n} ${plural(n, 'piece', 'pieces')} found`,
     tableNoSets: 'No set matches this choice.',
-    tableNoBoxes: 'You have not counted any boxes yet.',
-    tableCount: 'Count my boxes',
+    tableNoBoxes: 'You have not counted any sets yet.',
+    tableCount: 'Count my sets',
     tableHave: 'You have',
     tableYouHave: (n: number) => `you have ${n}`,
     tableTotal: 'All pieces',
@@ -470,19 +489,19 @@ const en = {
     tableAsTable: 'Table',
     tableFilters: (n: number) => (n ? `Filters (${n})` : 'Filters'),
     categories: {
-      'Starter sets': 'Starter sets',
+      'Starter sets': 'Starter and action sets',
       Extensions: 'Extensions',
       'Action pieces': 'Action pieces',
       Games: 'Games',
       'GraviTrax GO': 'GraviTrax GO',
       'Advent calendars': 'Advent calendars'
     } as Record<string, string>,
-    yourBoxes: 'Your boxes'
+    yourBoxes: 'Your sets'
   },
   pieces: {
     title: 'Pieces',
     lead: (n: number) =>
-      `What every GraviTrax piece does, which boxes it comes in and which of the ${n} saved courses use it.`,
+      `What every GraviTrax piece does, which sets it comes in and which of the ${n} saved courses use it.`,
     find: 'Find a piece',
     jump: 'Groups',
     placeholder: 'Find a piece, for example Scoop',
@@ -490,7 +509,7 @@ const en = {
     unavailable: 'The piece list is not available right now.',
     notFound: 'We do not know this piece.',
     description:
-      'What every GraviTrax piece does, which boxes it comes in and which courses use it.',
+      'What every GraviTrax piece does, which sets it comes in and which courses use it.',
     pageTitle: 'All GraviTrax pieces: names, pictures and what they do',
     piecePageTitle: (name: string, explained: boolean) =>
       explained
@@ -503,7 +522,7 @@ const en = {
             `GraviTrax ${name}: sets and courses`
           ),
     pieceDescription: (name: string) =>
-      `The GraviTrax piece ${name}: which boxes it comes in and which saved courses use it.`,
+      `The GraviTrax piece ${name}: which sets it comes in and which saved courses use it.`,
     groups: {
       ends: 'Start and finish',
       track: 'Track',
@@ -521,10 +540,10 @@ const en = {
     demoNote: 'As in our simulation.',
     demoRing: 'The piece has the white ring.',
     unknown: 'Our simulation does not know this piece, so there is nothing to play here.',
-    boxes: 'Boxes it comes in',
-    noBox: 'None of the boxes we know has it.',
-    allBoxes: (n: number) => `Show all ${n} boxes`,
-    have: (n: number) => (n > 0 ? `You have ${n} of these.` : 'None of your boxes has this one.'),
+    boxes: 'Sets it comes in',
+    noBox: 'None of the sets we know has it.',
+    allBoxes: (n: number) => `Show all ${n} sets`,
+    have: (n: number) => (n > 0 ? `You have ${n} of these.` : 'None of your sets has this one.'),
     courses: 'Courses that use it',
     noCourse: 'No saved course uses this piece.',
     buildable: 'You can build it',
@@ -577,20 +596,20 @@ const en = {
     pageTitle: 'What can I build with my GraviTrax sets?',
     title: 'What can I build?',
     summary: (boxes: number, pieces: number) =>
-      `${boxes} ${plural(boxes, 'box', 'boxes')}, ${pieces} pieces`,
-    find: 'Find a box',
+      `${boxes} ${plural(boxes, 'set', 'sets')}, ${pieces} pieces`,
+    find: 'Find a set',
     editBoxes: 'Change',
     showCourses: (n: number) => `Show ${n} ${plural(n, 'course', 'courses')}`,
     more: 'Show more',
     howMany: (name: string) => `How many of ${name}`,
     oneLess: (name: string) => `One less ${name}`,
     oneMore: (name: string) => `One more ${name}`,
-    noMatch: (q: string) => `No box matches “${q}”.`,
+    noMatch: (q: string) => `No set matches “${q}”.`,
     corrections: 'Lost or extra pieces',
     correctionsText:
       'Pick a piece and say whether you lost one or have an extra one. Plus and minus change the number.',
     correctionFor: (name: string) => `Correction for ${name}`,
-    change: (n: number) => (n < 0 ? `${-n} lost` : n > 0 ? `${n} extra` : 'as in the box'),
+    change: (n: number) => (n < 0 ? `${-n} lost` : n > 0 ? `${n} extra` : 'as in the set'),
     piece: 'Piece',
     choose: 'Choose a piece…',
     addLost: 'Lost one',
@@ -599,7 +618,7 @@ const en = {
     shareQr: 'QR code with your list',
     saveTitle: 'Save or share',
     saveText:
-      'Your list is only in this browser. Save it if you do not want to count again. What you save is a copy: it does not change when your boxes do.',
+      'Your list is only in this browser. Save it if you do not want to count again. What you save is a copy: it does not change when your sets do.',
     saveLink: 'Your own link',
     saveLinkText:
       'It holds your whole list, with lost and extra pieces. Bookmark it, send it to yourself or scan the code with another device.',
@@ -617,74 +636,74 @@ const en = {
     sharePrivacy: 'Your list is in the link itself. Nothing is stored on our server.',
     shareIncoming: 'A saved list',
     shareContains: (boxes: number, corrections: number) =>
-      `It holds ${boxes} ${plural(boxes, 'box', 'boxes')}${corrections ? ` and ${corrections} ${plural(corrections, 'correction', 'corrections')} for single pieces` : ''}.`,
+      `It holds ${boxes} ${plural(boxes, 'set', 'sets')}${corrections ? ` and ${corrections} ${plural(corrections, 'correction', 'corrections')} for single pieces` : ''}.`,
     shareHave: (boxes: number) =>
-      `This device already has ${boxes} ${plural(boxes, 'box', 'boxes')}.`,
-    shareTake: 'Use these boxes',
-    shareReplace: 'Replace my boxes',
-    shareAdd: 'Add to my boxes',
+      `This device already has ${boxes} ${plural(boxes, 'set', 'sets')}.`,
+    shareTake: 'Use these sets',
+    shareReplace: 'Replace my sets',
+    shareAdd: 'Add to my sets',
     shareIgnore: 'Leave it',
-    shareTaken: 'Done, the boxes are on this device now.',
-    shareSame: 'This device already has exactly these boxes.',
-    importError: 'There is no list of boxes in this file.',
+    shareTaken: 'Done, the sets are on this device now.',
+    shareSame: 'This device already has exactly these sets.',
+    importError: 'There is no list of sets in this file.',
     courses: 'Courses',
     indexError: 'The course list could not be loaded. Try again in a minute.',
     loading: 'Loading the saved courses…',
     canBuild: (total: number) => `of ${total} saved courses you can build right now`,
     buildable: 'Buildable',
     almost: 'A few pieces short',
-    nextBox: 'Next box',
+    nextBox: 'Next set',
     nothingYet:
-      'None yet. Check the courses a few pieces short, or the box that would add the most courses.',
+      'None yet. Check the courses a few pieces short, or the set that would add the most courses.',
     uses: (n: number, sub: string, m: number, part: string) =>
       `Uses ${n}× ${sub} in place of ${m}× ${part}`,
     noneShort: (n: number) => `No course is up to ${n} pieces short.`,
     missing: 'Missing:',
-    noNextBox: 'No single extra box makes another saved course buildable.',
+    noNextBox: 'No single extra set makes another saved course buildable.',
     gained: (n: number) => `${n} more ${plural(n, 'course', 'courses')} buildable`,
     extraCopy: ', as an extra copy',
-    lead: 'Count your boxes. You see every saved course you can build, and you can have a new one made just for them.',
-    boxes: 'My boxes',
-    first: 'Which boxes do you have?',
+    lead: 'Count your sets. You see every saved course you can build, and you can have a new one made just for them.',
+    boxes: 'My sets',
+    first: 'Which sets do you have?',
     firstText: 'Press + for each one. Your list stays in this browser.',
     noscript:
-      'Counting boxes needs JavaScript, because your list stays in your browser. You can still look at all courses and sets.',
+      'Counting sets needs JavaScript, because your list stays in your browser. You can still look at all courses and sets.',
     lists: 'Which courses',
     show: 'Show them',
     makeNew: 'Make me a new one',
     all: 'Search and filter them',
-    nextText: 'With one more of these boxes you could build the most new courses.',
-    boxSizes: { small: 'Small boxes', large: 'Large boxes' },
+    nextText: 'With one more of these sets you could build the most new courses.',
+    boxSizes: { small: 'Small sets', large: 'Large sets' },
     description:
-      'Enter the GraviTrax boxes you own to see which saved courses you can build, which are a few pieces short, and to generate new ones.'
+      'Enter the GraviTrax sets you own to see which saved courses you can build, which are a few pieces short, and to generate new ones.'
   },
   generate: {
-    title: 'A new course from your boxes',
+    title: 'A new course from your sets',
     size: 'Size',
     sizes: {
       small: ['Small', 'about 20 track pieces, plus stackers'],
       medium: ['Medium', 'about 40 track pieces, plus stackers'],
       large: ['Large', 'up to 75 track pieces, as far as your stackers reach'],
-      xl: ['Extra large', 'about 90 track pieces, needs several boxes'],
+      xl: ['Extra large', 'about 90 track pieces, needs several sets'],
       xxl: ['Huge', 'about 120 track pieces, needs a big collection']
     } as Record<string, [string, string]>,
     mustInclude: 'Must include',
     optional: '(optional)',
     pickText: 'Every suggestion has all the pieces you choose.',
     pickDone: 'Done',
-    onlyMine: (owned: number, all: number) => `Only pieces in my boxes (${owned} of ${all})`,
-    notOwnedShort: 'not in your boxes',
-    workingBig: 'Generating a big course from your boxes. This takes a few seconds…',
+    onlyMine: (owned: number, all: number) => `Only pieces in my sets (${owned} of ${all})`,
+    notOwnedShort: 'not in your sets',
+    workingBig: 'Generating a big course from your sets. This takes a few seconds…',
     generating: 'Generating…',
     again: 'Generate new ones',
     go: 'Generate',
-    working: 'Generating courses from your boxes…',
+    working: 'Generating courses from your sets…',
     olderVersion:
       'This link was made with an older version of the generator, so it now shows different courses.',
     truncated:
       'The generator ran out of time and stopped early. This link may show different courses next time.',
     noCourse:
-      'No course passed the checks with these boxes and pieces. Try a smaller size, fewer required pieces, or add a box.',
+      'No course passed the checks with these sets and pieces. Try a smaller size, fewer required pieces, or add a set.',
     suggestions: 'Suggestions',
     suggestion: (n: number) => `Suggestion ${n}`,
     generated: 'Generated course',
@@ -696,16 +715,16 @@ const en = {
     buildTitle: 'Build it step by step',
     parts: 'Parts',
     cannotPlace: (piece: string) => `The generator cannot place the ${piece}.`,
-    notInStock: (piece: string) => `Your boxes have no ${piece} to spare.`,
+    notInStock: (piece: string) => `Your sets have no ${piece} to spare.`,
     busy: 'The generator is busy. Try again in a few seconds.',
     unreachable: 'The generator could not be reached. Try again in a moment.',
     failed: 'Something went wrong while generating.',
     badLink: 'This link does not hold a course.',
-    lead: 'All its pieces are in your boxes, and in our simulation every marble arrives.',
+    lead: 'All its pieces are in your sets, and in our simulation every marble arrives.',
     requiredMissing: (pieces: string) =>
-      `Not in your boxes: ${pieces}. Add the box that has it, or drop it here.`,
+      `Not in your sets: ${pieces}. Add the set that has it, or drop it here.`,
     linkLead:
-      'This course was made for the boxes named in its link. The same link always leads back here.',
+      'This course was made for the sets named in its link. The same link always leads back here.',
     ownTitle: 'What can you build?'
   },
   favourites: {
@@ -719,10 +738,29 @@ const en = {
     noMatch: 'None of your favourites matches these filters.',
     unlisted: 'Not in the list yet:'
   },
+  collections: {
+    one: 'Collection',
+    title: 'Collections',
+    lead: 'Courses that belong together, in the order they are meant to be built or seen.',
+    link: 'Courses that belong together',
+    pageTitle: 'Collections of GraviTrax courses',
+    setTitle: (name: string) => `${name}: a collection of GraviTrax courses`,
+    notFound: 'We do not know this collection.',
+    filter: 'Filter these courses',
+    place: (n: number, all: number) => `${n} of ${all}`,
+    previous: 'Previous',
+    next: 'Next',
+    by: 'Course by',
+    video: {
+      youtube: 'Watch the real course on YouTube',
+      facebook: 'Watch the real course on Facebook',
+      instagram: 'Watch the real course on Instagram'
+    }
+  },
   courses: {
     title: 'All saved courses',
     lead: (n: number) =>
-      `${n} courses. Narrow them down by size, plates and pieces, or show only the ones your boxes can build.`,
+      `${n} courses. Narrow them down by size, plates and pieces, or show only the ones your sets can build.`,
     filters: 'Filters',
     active: 'active',
     q: 'Title or code',
@@ -741,22 +779,22 @@ const en = {
     show: (n: number) => `Show ${n} ${plural(n, 'course', 'courses')}`,
     showPlain: 'Show courses',
     needsJs: 'This needs JavaScript.',
-    noBoxes: 'You have not counted your boxes yet, so these are all courses.',
+    noBoxes: 'You have not counted your sets yet, so these are all courses.',
     complete: 'Only courses where a marble gets to the end in our simulation',
     any: 'Any',
     with: 'With',
     without: 'Without',
-    mine: 'With your boxes',
+    mine: 'With your sets',
     all: 'All courses',
     buildable: 'Buildable',
     almost: (n: number) => `Up to ${n} pieces short`,
-    countBoxes: 'Count your boxes',
+    countBoxes: 'Count your sets',
     toFilter: ' to filter by what you can build.',
     sort: 'Sort by',
     sortGood: 'Recommended',
     sortPieces: 'Most pieces',
     sortMissing: 'Fewest pieces missing',
-    sortMissingNoBoxes: 'Fewest pieces missing (count your boxes first)',
+    sortMissingNoBoxes: 'Fewest pieces missing (count your sets first)',
     sortHeight: 'Highest',
     sortNewest: 'Newest',
     sortTitle: 'Title',
@@ -764,7 +802,7 @@ const en = {
     clear: 'Clear filters',
     count: (n: number, filtered: boolean) =>
       `${n} ${plural(n, 'course', 'courses')}${filtered ? plural(n, ' matches', ' match') : ''}`,
-    checking: 'Checking every course against your boxes…',
+    checking: 'Checking every course against your sets…',
     noMatch: 'No course matches these filters.',
     showAll: 'Show all courses',
     short: (n: number) => `${n} ${plural(n, 'piece', 'pieces')} short`,
@@ -779,7 +817,7 @@ const en = {
     whyModel: 'Our simulation',
     unavailable: 'The course list is not available right now.',
     pageTitle: 'GraviTrax course ideas: all saved courses with their code',
-    description: 'Every saved GraviTrax course, filtered by size, plates, pieces and your boxes.'
+    description: 'Every saved GraviTrax course, filtered by size, plates, pieces and your sets.'
   }
 };
 
@@ -796,7 +834,7 @@ const de: Messages = {
   site: {
     defaultTitle: 'Was kannst du mit deinem GraviTrax bauen?',
     defaultDescription:
-      'Finde GraviTrax-Bahnen, die zu deinen Kästen passen, lass dir neue machen oder gib einen Code aus der App ein. Du siehst jede Bahn in 3D und mit allen Teilen.',
+      'Finde GraviTrax-Bahnen, die zu deinen Sets passen, lass dir neue machen oder gib einen Code aus der App ein. Du siehst jede Bahn in 3D und mit allen Teilen.',
     footer: 'Murmelbahn, ein inoffizielles Verzeichnis von GraviTrax-Bahnen.',
     notAffiliated: 'Kein Angebot von Ravensburger.',
     locale: 'de'
@@ -812,7 +850,7 @@ const de: Messages = {
     about: 'Über die Seite',
     language: 'Sprache',
     build: 'Bauen',
-    boxes: 'Kästen & Teile',
+    allSets: 'Liste',
     compare: 'Vergleichen',
     table: 'Tabelle',
     search: 'Suchen',
@@ -823,7 +861,7 @@ const de: Messages = {
       'Gerade sind sehr viele Leute hier. Die Seite versucht es in ein paar Sekunden von selbst noch einmal.',
     pieces: (n) => `${n} ${plural(n, 'Teil', 'Teile')}`,
     courses: (n) => `${n} ${plural(n, 'Bahn', 'Bahnen')}`,
-    boxes: (n) => `${n} ${plural(n, 'Kasten', 'Kästen')}`,
+    boxes: (n) => `${n} ${plural(n, 'Set', 'Sets')}`,
     plates: (n) => `${n} ${plural(n, 'Grundplatte', 'Grundplatten')}`,
     stackersHigh: (n) => `${n} ${plural(n, 'großen Höhenstein', 'große Höhensteine')} hoch`,
     back: 'Zurück',
@@ -872,12 +910,13 @@ const de: Messages = {
     path4Text: 'Wähle ein Teil und sieh jede gespeicherte Bahn, die es benutzt.',
     title: 'Was kannst du mit deinem GraviTrax bauen?',
     lead: (n) =>
-      `Finde heraus, welche der ${n ? `${n} ` : ''}gespeicherten Bahnen zu deinen Kästen passen, lass dir neue machen oder gib einen Code ein und sieh die Bahn in 3D laufen.`,
-    choose: 'Meine Kästen wählen',
+      `Finde heraus, welche der ${n ? `${n} ` : ''}gespeicherten Bahnen zu deinen Sets passen, lass dir neue machen oder gib einen Code ein und sieh die Bahn in 3D laufen.`,
+    choose: 'Meine Sets wählen',
     continue: 'Zeigen, was ich bauen kann',
     codeLabel: 'Hast du einen Bahn-Code aus der App?',
-    path3Title: 'Den nächsten Kasten finden',
-    path3Text: 'Sieh, mit welchem Kasten du die meisten neuen Bahnen bauen kannst.'
+    codeHint: 'Kennen wir den Code noch nicht, laden wir die Bahn und nehmen sie in die Liste auf.',
+    path3Title: 'Das nächste Set finden',
+    path3Text: 'Sieh, mit welchem Set du die meisten neuen Bahnen bauen kannst.'
   },
   error: {
     notFound: 'Seite nicht gefunden',
@@ -1162,20 +1201,20 @@ const de: Messages = {
     connectors: 'Verbinder'
   },
   can: {
-    countBoxes: 'Zähl deine Kästen',
+    countBoxes: 'Zähl deine Sets',
     toSee: ', um zu sehen, ob du diese Bahn bauen kannst.',
-    yes: ['Baubar', ' mit deinen Kästen.'],
+    yes: ['Baubar', ' mit deinen Sets.'],
     short: (n) =>
-      `Mit deinen Kästen ${plural(n, 'fehlt', 'fehlen')} dir ${n} ${plural(n, 'Teil', 'Teile')}:`,
+      `Mit deinen Sets ${plural(n, 'fehlt', 'fehlen')} dir ${n} ${plural(n, 'Teil', 'Teile')}:`,
     more: (n) => ` und ${n} weitere Bauteilarten`,
     boxes: (n, fewest) =>
       n === 1
-        ? 'Ein Kasten mehr reicht:'
+        ? 'Ein Set mehr reicht:'
         : fewest
-          ? `Du brauchst ${n} weitere Kästen, mit weniger geht es nicht:`
-          : `Diese ${n} Kästen würden reichen:`,
+          ? `Du brauchst ${n} weitere Sets, mit weniger geht es nicht:`
+          : `Diese ${n} Sets würden reichen:`,
     notSold: 'vielleicht nur gebraucht',
-    nowhere: (pieces) => `In keinem Kasten: ${pieces}.`
+    nowhere: (pieces) => `In keinem Set: ${pieces}.`
   },
   fit: {
     ask: 'Durch meine Teile ersetzen',
@@ -1206,6 +1245,20 @@ const de: Messages = {
   sets: {
     title: 'Sets',
     lead: 'Alle Sets, die wir kennen, und die Teile darin.',
+    tags: {
+      classic: 'Classic',
+      pro: 'PRO',
+      power: 'POWER',
+      skytrax: 'SkyTrax',
+      movies: 'Filme'
+    },
+    tagAll: 'Alle',
+    filter: 'Sets filtern',
+    find: 'Name oder Nummer auf der Packung',
+    owned: (sets, pieces) => `Du hast ${sets} ${plural(sets, 'Set', 'Sets')} mit ${pieces} Teilen.`,
+    toBuild: 'Was kann ich bauen?',
+    discontinued: 'Nicht mehr im Handel',
+    noneFound: 'Kein Set passt dazu.',
     families: 'Set-Familien',
     piece: 'Bauteil',
     count: 'Anzahl',
@@ -1228,22 +1281,22 @@ const de: Messages = {
     tableLead: 'Wie viele von jedem Teil in jedem Set stecken.',
     tablePageTitle: 'Tabelle aller GraviTrax-Sets und ihrer Teile',
     tableDescription:
-      'Eine Tabelle mit allen GraviTrax-Sets und allen Teilen: wie viele von jedem Teil in jedem Kasten stecken.',
+      'Eine Tabelle mit allen GraviTrax-Sets und allen Teilen: wie viele von jedem Teil in jedem Set stecken.',
     tableLink: 'Alle Sets in einer Tabelle',
     tableCompare: 'Zwei bis vier Sets nebeneinander sehen',
     tableFamily: 'Set-Familie',
     tableAllFamilies: 'Alle Familien',
     tableLine: 'Produktlinie',
     tableAllLines: 'Alle Linien',
-    tableLines: { classic: 'Classic', pro: 'PRO', power: 'POWER' },
-    tableMine: 'Nur meine Kästen',
+    tableLines: { classic: 'Classic', pro: 'PRO', power: 'POWER', skytrax: 'SkyTrax' },
+    tableMine: 'Nur meine Sets',
     tableEvery: 'Auch Teile, die nicht in diesen Sets sind',
     tableShown: (sets, pieces) =>
       `${sets} ${plural(sets, 'Set', 'Sets')}, ${pieces} ${plural(pieces, 'Bauteilart', 'Bauteilarten')}`,
     tableFound: (n) => `${n} ${plural(n, 'Teil', 'Teile')} gefunden`,
     tableNoSets: 'Zu dieser Auswahl passt kein Set.',
-    tableNoBoxes: 'Du hast noch keine Kästen gezählt.',
-    tableCount: 'Meine Kästen zählen',
+    tableNoBoxes: 'Du hast noch keine Sets gezählt.',
+    tableCount: 'Meine Sets zählen',
     tableHave: 'Du hast',
     tableYouHave: (n) => `du hast ${n}`,
     tableTotal: 'Alle Teile',
@@ -1257,19 +1310,19 @@ const de: Messages = {
     tableAsTable: 'Tabelle',
     tableFilters: (n) => (n ? `Filter (${n})` : 'Filter'),
     categories: {
-      'Starter sets': 'Starter-Sets',
+      'Starter sets': 'Starter- und Action-Sets',
       Extensions: 'Erweiterungen',
       'Action pieces': 'Action-Steine',
       Games: 'Spiele',
       'GraviTrax GO': 'GraviTrax GO',
       'Advent calendars': 'Adventskalender'
     },
-    yourBoxes: 'Deine Kästen'
+    yourBoxes: 'Deine Sets'
   },
   pieces: {
     title: 'Bauteile',
     lead: (n) =>
-      `Was jedes GraviTrax-Bauteil macht, in welchen Kästen es steckt und welche der ${n} gespeicherten Bahnen es verwenden.`,
+      `Was jedes GraviTrax-Bauteil macht, in welchen Sets es steckt und welche der ${n} gespeicherten Bahnen es verwenden.`,
     find: 'Bauteil suchen',
     jump: 'Gruppen',
     placeholder: 'Bauteil suchen, zum Beispiel Kaskade',
@@ -1277,7 +1330,7 @@ const de: Messages = {
     unavailable: 'Die Liste der Bauteile ist gerade nicht verfügbar.',
     notFound: 'Dieses Bauteil kennen wir nicht.',
     description:
-      'Was jedes GraviTrax-Bauteil macht, in welchen Kästen es steckt und welche Bahnen es verwenden.',
+      'Was jedes GraviTrax-Bauteil macht, in welchen Sets es steckt und welche Bahnen es verwenden.',
     pageTitle: 'Alle GraviTrax-Teile: Namen, Bilder und was sie machen',
     piecePageTitle: (name, explained) =>
       explained
@@ -1287,7 +1340,7 @@ const de: Messages = {
           )
         : `GraviTrax ${name}: Sets und Bahnen`,
     pieceDescription: (name) =>
-      `Das GraviTrax-Bauteil „${name}“: in welchen Kästen es steckt und welche gespeicherten Bahnen es verwenden.`,
+      `Das GraviTrax-Bauteil „${name}“: in welchen Sets es steckt und welche gespeicherten Bahnen es verwenden.`,
     groups: {
       ends: 'Start und Ziel',
       track: 'Strecke',
@@ -1306,10 +1359,10 @@ const de: Messages = {
     demoRing: 'Das Bauteil hat den weißen Ring.',
     unknown:
       'Dieses Bauteil kennt unsere Simulation nicht, deshalb gibt es hier nichts abzuspielen.',
-    boxes: 'In diesen Kästen steckt es',
-    noBox: 'In keinem Kasten, den wir kennen.',
-    allBoxes: (n) => `Alle ${n} Kästen zeigen`,
-    have: (n) => (n > 0 ? `Davon hast du ${n}.` : 'In deinen Kästen ist keins davon.'),
+    boxes: 'In diesen Sets steckt es',
+    noBox: 'In keinem Set, den wir kennen.',
+    allBoxes: (n) => `Alle ${n} Sets zeigen`,
+    have: (n) => (n > 0 ? `Davon hast du ${n}.` : 'In deinen Sets ist keins davon.'),
     courses: 'Bahnen, die es verwenden',
     noCourse: 'Keine gespeicherte Bahn verwendet dieses Bauteil.',
     buildable: 'Kannst du bauen',
@@ -1361,20 +1414,20 @@ const de: Messages = {
   build: {
     pageTitle: 'Was kann ich mit meinen GraviTrax-Sets bauen?',
     title: 'Was kann ich bauen?',
-    summary: (boxes, pieces) => `${boxes} ${plural(boxes, 'Kasten', 'Kästen')}, ${pieces} Teile`,
-    find: 'Kasten suchen',
+    summary: (boxes, pieces) => `${boxes} ${plural(boxes, 'Set', 'Sets')}, ${pieces} Teile`,
+    find: 'Set suchen',
     editBoxes: 'Ändern',
     showCourses: (n) => `${n} ${plural(n, 'Bahn', 'Bahnen')} zeigen`,
     more: 'Mehr zeigen',
     howMany: (name) => `Wie viele ${name}`,
     oneLess: (name) => `${name}: eins weniger`,
     oneMore: (name) => `${name}: eins mehr`,
-    noMatch: (q) => `Kein Kasten passt zu „${q}“.`,
+    noMatch: (q) => `Kein Set passt zu „${q}“.`,
     corrections: 'Verlorene oder zusätzliche Teile',
     correctionsText:
       'Wähl ein Teil und gib an, ob eins fehlt oder ob du eins extra hast. Mit Plus und Minus änderst du die Zahl.',
     correctionFor: (name) => `Anpassung für ${name}`,
-    change: (n) => (n < 0 ? `${-n} verloren` : n > 0 ? `${n} extra` : 'wie im Kasten'),
+    change: (n) => (n < 0 ? `${-n} verloren` : n > 0 ? `${n} extra` : 'wie im Set'),
     piece: 'Bauteil',
     choose: 'Bauteil wählen…',
     addLost: 'Eins verloren',
@@ -1383,7 +1436,7 @@ const de: Messages = {
     shareQr: 'QR-Code mit deiner Liste',
     saveTitle: 'Sichern oder teilen',
     saveText:
-      'Deine Liste liegt nur in diesem Browser. Sichere sie, wenn du nicht noch einmal zählen willst. Was du sicherst, ist eine Kopie: Sie ändert sich nicht mit, wenn sich deine Kästen ändern.',
+      'Deine Liste liegt nur in diesem Browser. Sichere sie, wenn du nicht noch einmal zählen willst. Was du sicherst, ist eine Kopie: Sie ändert sich nicht mit, wenn sich deine Sets ändern.',
     saveLink: 'Dein eigener Link',
     saveLinkText:
       'Darin steckt deine ganze Liste, auch verlorene und zusätzliche Teile. Speichere ihn als Lesezeichen, schick ihn dir selbst oder scanne den Code mit einem anderen Gerät.',
@@ -1401,16 +1454,16 @@ const de: Messages = {
     sharePrivacy: 'Deine Liste steht im Link selbst. Auf unserem Server wird nichts gespeichert.',
     shareIncoming: 'Eine gesicherte Liste',
     shareContains: (boxes, corrections) =>
-      `Darin stecken ${boxes} ${plural(boxes, 'Kasten', 'Kästen')}${corrections ? ` und ${corrections} ${plural(corrections, 'Korrektur', 'Korrekturen')} für einzelne Teile` : ''}.`,
+      `Darin stecken ${boxes} ${plural(boxes, 'Set', 'Sets')}${corrections ? ` und ${corrections} ${plural(corrections, 'Korrektur', 'Korrekturen')} für einzelne Teile` : ''}.`,
     shareHave: (boxes) =>
-      `Auf diesem Gerät ${plural(boxes, 'ist', 'sind')} schon ${boxes} ${plural(boxes, 'Kasten', 'Kästen')}.`,
+      `Auf diesem Gerät ${plural(boxes, 'ist', 'sind')} schon ${boxes} ${plural(boxes, 'Set', 'Sets')}.`,
     shareTake: 'Übernehmen',
-    shareReplace: 'Meine Kästen ersetzen',
+    shareReplace: 'Meine Sets ersetzen',
     shareAdd: 'Zu meinen dazuzählen',
     shareIgnore: 'Nicht übernehmen',
-    shareTaken: 'Fertig, die Kästen sind jetzt auf diesem Gerät.',
-    shareSame: 'Genau diese Kästen sind auf diesem Gerät schon eingetragen.',
-    importError: 'In dieser Datei ist keine Kastenliste.',
+    shareTaken: 'Fertig, die Sets sind jetzt auf diesem Gerät.',
+    shareSame: 'Genau diese Sets sind auf diesem Gerät schon eingetragen.',
+    importError: 'In dieser Datei ist keine Liste mit Sets.',
     courses: 'Bahnen',
     indexError:
       'Die Liste der Bahnen konnte nicht geladen werden. Versuch es in einer Minute noch einmal.',
@@ -1418,57 +1471,57 @@ const de: Messages = {
     canBuild: (total) => `von ${total} gespeicherten Bahnen kannst du jetzt bauen`,
     buildable: 'Baubar',
     almost: 'Wenige Teile fehlen',
-    nextBox: 'Nächster Kasten',
+    nextBox: 'Nächstes Set',
     nothingYet:
-      'Noch keine. Sieh dir die Bahnen an, bei denen wenige Teile fehlen, oder welcher Kasten am meisten bringt.',
+      'Noch keine. Sieh dir die Bahnen an, bei denen wenige Teile fehlen, oder welches Set am meisten bringt.',
     uses: (n, sub, m, part) => `Nimmt ${n}× ${sub} statt ${m}× ${part}`,
     noneShort: (n) => `Bei keiner Bahn fehlen höchstens ${n} Teile.`,
     missing: 'Es fehlen:',
-    noNextBox: 'Kein einzelner weiterer Kasten macht eine weitere Bahn baubar.',
+    noNextBox: 'Kein einzelnes weiteres Set macht eine weitere Bahn baubar.',
     gained: (n) => `${n} ${plural(n, 'weitere Bahn', 'weitere Bahnen')} baubar`,
     extraCopy: ', als zweites Exemplar',
-    lead: 'Zähl deine Kästen. Du siehst jede gespeicherte Bahn, die du bauen kannst, und kannst dir eine neue machen lassen, die genau dazu passt.',
-    boxes: 'Meine Kästen',
-    first: 'Welche Kästen hast du?',
-    firstText: 'Drück für jeden Kasten auf +. Deine Liste bleibt in diesem Browser.',
+    lead: 'Zähl deine Sets. Du siehst jede gespeicherte Bahn, die du bauen kannst, und kannst dir eine neue machen lassen, die genau dazu passt.',
+    boxes: 'Meine Sets',
+    first: 'Welche Sets hast du?',
+    firstText: 'Drück für jedes Set auf +. Deine Liste bleibt in diesem Browser.',
     noscript:
-      'Zum Zählen der Kästen ist JavaScript nötig, weil deine Liste in deinem Browser bleibt. Alle Bahnen und Sets kannst du trotzdem ansehen.',
+      'Zum Zählen der Sets ist JavaScript nötig, weil deine Liste in deinem Browser bleibt. Alle Bahnen und Sets kannst du trotzdem ansehen.',
     lists: 'Welche Bahnen',
     show: 'Zeigen',
     makeNew: 'Eine neue erzeugen',
     all: 'Durchsuchen und filtern',
-    nextText: 'Mit einem dieser Kästen kämen die meisten neuen Bahnen dazu.',
-    boxSizes: { small: 'Kleine Kästen', large: 'Große Kästen' },
+    nextText: 'Mit einem dieser Sets kämen die meisten neuen Bahnen dazu.',
+    boxSizes: { small: 'Kleine Sets', large: 'Große Sets' },
     description:
-      'Gib an, welche GraviTrax-Kästen du hast. Du siehst, welche gespeicherten Bahnen du bauen kannst und wo nur wenige Teile fehlen, und kannst neue erzeugen.'
+      'Gib an, welche GraviTrax-Sets du hast. Du siehst, welche gespeicherten Bahnen du bauen kannst und wo nur wenige Teile fehlen, und kannst neue erzeugen.'
   },
   generate: {
-    title: 'Eine neue Bahn aus deinen Kästen',
+    title: 'Eine neue Bahn aus deinen Sets',
     size: 'Größe',
     sizes: {
       small: ['Klein', 'etwa 20 Streckenteile, dazu Höhensteine'],
       medium: ['Mittel', 'etwa 40 Streckenteile, dazu Höhensteine'],
       large: ['Groß', 'bis zu 75 Streckenteile, soweit deine Höhensteine reichen'],
-      xl: ['Sehr groß', 'etwa 90 Streckenteile, braucht mehrere Kästen'],
+      xl: ['Sehr groß', 'etwa 90 Streckenteile, braucht mehrere Sets'],
       xxl: ['Riesig', 'etwa 120 Streckenteile, braucht eine große Sammlung']
     },
     mustInclude: 'Muss enthalten',
     optional: '(optional)',
     pickText: 'In jedem Vorschlag kommen alle gewählten Teile vor.',
     pickDone: 'Fertig',
-    onlyMine: (owned: number, all: number) => `Nur Teile aus meinen Kästen (${owned} von ${all})`,
-    notOwnedShort: 'nicht in deinen Kästen',
-    workingBig: 'Eine große Bahn aus deinen Kästen wird erzeugt. Das dauert ein paar Sekunden…',
+    onlyMine: (owned: number, all: number) => `Nur Teile aus meinen Sets (${owned} von ${all})`,
+    notOwnedShort: 'nicht in deinen Sets',
+    workingBig: 'Eine große Bahn aus deinen Sets wird erzeugt. Das dauert ein paar Sekunden…',
     generating: 'Wird erzeugt…',
     again: 'Neue erzeugen',
     go: 'Erzeugen',
-    working: 'Bahnen aus deinen Kästen werden erzeugt…',
+    working: 'Bahnen aus deinen Sets werden erzeugt…',
     olderVersion:
       'Dieser Link stammt von einer älteren Version des Generators, deshalb zeigt er jetzt andere Bahnen.',
     truncated:
       'Dem Generator ist die Zeit ausgegangen, er hat früher aufgehört. Dieser Link kann beim nächsten Mal andere Bahnen zeigen.',
     noCourse:
-      'Keine Bahn hat mit diesen Kästen und Teilen die Prüfung bestanden. Versuch eine kleinere Größe, weniger Pflichtteile oder einen weiteren Kasten.',
+      'Keine Bahn hat mit diesen Sets und Teilen die Prüfung bestanden. Versuch eine kleinere Größe, weniger Pflichtteile oder ein weiteres Set.',
     suggestions: 'Vorschläge',
     suggestion: (n) => `Vorschlag ${n}`,
     generated: 'Erzeugte Bahn',
@@ -1480,16 +1533,16 @@ const de: Messages = {
     buildTitle: 'Schritt für Schritt bauen',
     parts: 'Teile',
     cannotPlace: (piece) => `Der Generator kann den Baustein „${piece}“ nicht einbauen.`,
-    notInStock: (piece) => `In deinen Kästen ist kein Baustein „${piece}“ übrig.`,
+    notInStock: (piece) => `In deinen Sets ist kein Baustein „${piece}“ übrig.`,
     busy: 'Der Generator ist beschäftigt. Versuch es in ein paar Sekunden noch einmal.',
     unreachable: 'Der Generator ist nicht erreichbar. Versuch es gleich noch einmal.',
     failed: 'Beim Erzeugen ist etwas schiefgegangen.',
     badLink: 'Dieser Link enthält keine Bahn.',
-    lead: 'Alle Teile dafür sind in deinen Kästen, und in unserer Simulation kommt jede Kugel an.',
+    lead: 'Alle Teile dafür sind in deinen Sets, und in unserer Simulation kommt jede Kugel an.',
     requiredMissing: (pieces: string) =>
-      `Nicht in deinen Kästen: ${pieces}. Füg den Kasten mit diesem Teil hinzu oder wähl es hier ab.`,
+      `Nicht in deinen Sets: ${pieces}. Füg das Set mit diesem Teil hinzu oder wähl es hier ab.`,
     linkLead:
-      'Diese Bahn wurde für die Kästen gemacht, die im Link stehen. Derselbe Link führt immer hierher zurück.',
+      'Diese Bahn wurde für die Sets gemacht, die im Link stehen. Derselbe Link führt immer hierher zurück.',
     ownTitle: 'Was kannst du bauen?'
   },
   favourites: {
@@ -1503,10 +1556,29 @@ const de: Messages = {
     noMatch: 'Keiner deiner Favoriten passt zu diesen Filtern.',
     unlisted: 'Noch nicht in der Liste:'
   },
+  collections: {
+    one: 'Sammlung',
+    title: 'Sammlungen',
+    lead: 'Bahnen, die zusammengehören, in der gedachten Reihenfolge.',
+    link: 'Bahnen, die zusammengehören',
+    pageTitle: 'Sammlungen von GraviTrax-Bahnen',
+    setTitle: (name) => `${name}: eine Sammlung von GraviTrax-Bahnen`,
+    notFound: 'Diese Sammlung kennen wir nicht.',
+    filter: 'Diese Bahnen filtern',
+    place: (n, all) => `${n} von ${all}`,
+    previous: 'Vorige',
+    next: 'Nächste',
+    by: 'Bahn von',
+    video: {
+      youtube: 'Die echte Bahn auf YouTube ansehen',
+      facebook: 'Die echte Bahn auf Facebook ansehen',
+      instagram: 'Die echte Bahn auf Instagram ansehen'
+    }
+  },
   courses: {
     title: 'Alle gespeicherten Bahnen',
     lead: (n) =>
-      `${n} Bahnen. Grenze sie nach Größe, Grundplatten und Bauteilen ein, oder zeig nur die, die du mit deinen Kästen bauen kannst.`,
+      `${n} Bahnen. Grenze sie nach Größe, Grundplatten und Bauteilen ein, oder zeig nur die, die du mit deinen Sets bauen kannst.`,
     filters: 'Filter',
     active: 'aktiv',
     q: 'Titel oder Code',
@@ -1525,22 +1597,22 @@ const de: Messages = {
     show: (n) => `${n} ${plural(n, 'Bahn', 'Bahnen')} zeigen`,
     showPlain: 'Bahnen zeigen',
     needsJs: 'Dafür ist JavaScript nötig.',
-    noBoxes: 'Du hast deine Kästen noch nicht gezählt, deshalb stehen hier alle Bahnen.',
+    noBoxes: 'Du hast deine Sets noch nicht gezählt, deshalb stehen hier alle Bahnen.',
     complete: 'Nur Bahnen, in denen in unserer Simulation eine Kugel bis zum Ende kommt',
     any: 'Egal',
     with: 'Mit',
     without: 'Ohne',
-    mine: 'Mit deinen Kästen',
+    mine: 'Mit deinen Sets',
     all: 'Alle Bahnen',
     buildable: 'Baubar',
     almost: (n) => `Höchstens ${n} Teile fehlen`,
-    countBoxes: 'Zähl deine Kästen',
+    countBoxes: 'Zähl deine Sets',
     toFilter: ', um nach dem zu filtern, was du bauen kannst.',
     sort: 'Sortieren nach',
     sortGood: 'Empfohlen',
     sortPieces: 'Meiste Teile',
     sortMissing: 'Wenigste fehlende Teile',
-    sortMissingNoBoxes: 'Wenigste fehlende Teile (zähl erst deine Kästen)',
+    sortMissingNoBoxes: 'Wenigste fehlende Teile (zähl erst deine Sets)',
     sortHeight: 'Höchste',
     sortNewest: 'Neueste',
     sortTitle: 'Titel',
@@ -1548,7 +1620,7 @@ const de: Messages = {
     clear: 'Filter zurücksetzen',
     count: (n, filtered) =>
       `${n} ${plural(n, 'Bahn', 'Bahnen')}${filtered ? plural(n, ' passt', ' passen') : ''}`,
-    checking: 'Jede Bahn wird mit deinen Kästen verglichen…',
+    checking: 'Jede Bahn wird mit deinen Sets verglichen…',
     noMatch: 'Keine Bahn passt zu diesen Filtern.',
     showAll: 'Alle Bahnen zeigen',
     short: (n) => `${n} ${plural(n, 'Teil fehlt', 'Teile fehlen')}`,
@@ -1564,7 +1636,7 @@ const de: Messages = {
     unavailable: 'Die Liste der Bahnen ist gerade nicht verfügbar.',
     pageTitle: 'GraviTrax-Ideen: alle gespeicherten Bahnen mit Code',
     description:
-      'Alle gespeicherten GraviTrax-Bahnen, gefiltert nach Größe, Grundplatten, Bauteilen und deinen Kästen.'
+      'Alle gespeicherten GraviTrax-Bahnen, gefiltert nach Größe, Grundplatten, Bauteilen und deinen Sets.'
   }
 };
 

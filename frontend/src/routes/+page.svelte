@@ -69,6 +69,7 @@
         />
         <button type="submit" class="pill">{m.home.show}</button>
       </div>
+      <p class="hint">{m.home.codeHint}</p>
     </form>
     {#if data.courseCount}
       <p class="count">
@@ -144,6 +145,11 @@
 </nav>
 
 <style>
+  .hint {
+    margin: 0.5rem 0 0;
+    color: var(--color-ink-soft);
+    font-size: 0.9rem;
+  }
   .home-hero {
     display: grid;
     grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.25fr);

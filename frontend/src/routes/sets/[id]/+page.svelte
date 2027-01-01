@@ -1,6 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state';
   import PiecePicture from '$lib/components/PiecePicture.svelte';
+  import ProductLines from '$lib/components/ProductLines.svelte';
+  import Stepper from '$lib/components/Stepper.svelte';
   import SetPicture from '$lib/components/SetPicture.svelte';
   import { encodeParams } from '$lib/generator';
   import { localPath } from '$lib/i18n/links';
@@ -128,6 +130,12 @@
 <header class="head">
   <div>
     <h1 class="page-title">{data.name}</h1>
+    {#if data.facts.discontinued || data.facts.tags.some((tag) => tag !== 'classic')}
+      <p class="labels">
+        <ProductLines lines={data.facts.tags} />
+        {#if data.facts.discontinued}<span class="gone">{m.sets.discontinued}</span>{/if}
+      </p>
+    {/if}
     <dl class="facts" aria-label={s.facts}>
       {#if data.otherName}
         <div>
@@ -176,24 +184,7 @@
   {/if}
   <div class="own" class:owned={count > 0} class:loaded>
     <span class="own-title" id="own-title">{s.own}</span>
-    <div class="stepper" role="group" aria-label={m.build.howMany(data.name)}>
-      <button
-        type="button"
-        aria-label={m.build.oneLess(data.name)}
-        disabled={count === 0}
-        onclick={() => setCount(count - 1)}
-      >
-        −
-      </button>
-      <output aria-live="polite">{count}</output>
-      <button
-        type="button"
-        aria-label={m.build.oneMore(data.name)}
-        onclick={() => setCount(count + 1)}
-      >
-        +
-      </button>
-    </div>
+    <Stepper name={data.name} {count} onchange={setCount} />
     <p>
       {s.ownStored}
       <a href={localPath('/build', lang)}>{s.allBoxes}</a>
@@ -291,6 +282,17 @@
 </section>
 
 <style>
+  .labels {
+    margin: 0.3rem 0 0;
+  }
+  .gone {
+    display: inline-block;
+    padding: 0 0.4rem;
+    border: 1px solid var(--color-control);
+    border-radius: 5px;
+    color: var(--color-ink-soft);
+    font: 650 0.72rem/1.5 var(--font-sans);
+  }
   .back {
     margin: 0;
   }
@@ -371,30 +373,6 @@
     grid-column: 1 / -1;
     margin: 0;
     font-size: 0.9rem;
-  }
-  .stepper {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-  }
-  .stepper button {
-    width: 44px;
-    height: 44px;
-    border: 1.5px solid var(--color-control);
-    border-radius: var(--radius-control);
-    background: var(--color-card);
-    color: var(--color-ink);
-    font-size: 1.3rem;
-    cursor: pointer;
-  }
-  .stepper button:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  .stepper output {
-    min-width: 2.5ch;
-    text-align: center;
-    font-weight: 650;
   }
   .part {
     margin-top: clamp(2rem, 4vw, 3rem);

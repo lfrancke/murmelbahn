@@ -4,7 +4,7 @@
   import FitCourse from '$lib/components/FitCourse.svelte';
   import type { Fit } from '$lib/fit';
   import { boxesFor, type BoxesFor } from '$lib/boxes-for';
-  import { setFacts } from '$lib/set-page';
+  import { setFacts } from '$lib/set-info';
   import {
     checkCourse,
     loadInventory,

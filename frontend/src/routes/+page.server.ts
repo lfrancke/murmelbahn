@@ -4,7 +4,7 @@ import { t } from '$lib/i18n/messages';
 import { fetchCourseIndex, fetchScene, fetchSets, type SetList } from '$lib/api';
 import { checkCourse } from '$lib/inventory';
 import { goodCourses } from '$lib/pieces';
-import { setCategory, setLine, setPictures } from '$lib/sets';
+import { setPictures } from '$lib/sets';
 
 /** Course shown on the home page; all its marbles reach the finish. */
 const DEFAULT_FEATURED = 'KCQY6RDJV9';
@@ -25,9 +25,8 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
   );
   // One starter set of each product line.
   const ids = Object.keys(pictures).sort();
-  const starters = (['classic', 'pro', 'power'] as const)
-    .map((line) => ids.find((id) => setCategory(id) === 'Starter sets' && setLine(id) === line))
-    .filter((id) => id !== undefined)
+  const starters = ['starter', 'pro_starter_extreme', 'power_starter_launch']
+    .filter((id) => ids.includes(id))
     .map((id) => ({ id, kinds: pictures[id] }));
   return {
     scene,

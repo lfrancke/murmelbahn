@@ -1,8 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { SetInfo } from './api';
 import type { CourseIndex, IndexedCourse } from './inventory';
-import FACTS from './set-facts.json';
 import {
   bestCourses,
   generateWith,
@@ -114,21 +112,5 @@ describe('generating with a set', () => {
     expect(generate(insert, {})).toBeNull();
     expect(generate(set('v', { Volcano: 1 }))).toBeNull();
     expect(generate(set('m', { MarbleRed: 1 }))).toBeNull();
-  });
-});
-
-describe('the facts about sets', () => {
-  it('use known fields only and belong to a set or one of its editions', () => {
-    const dir = new URL('../../../data/sets/', import.meta.url);
-    const ids = readdirSync(dir)
-      .filter((f) => f.endsWith('.json'))
-      .map((f) => (JSON.parse(readFileSync(new URL(f, dir), 'utf8')) as SetInfo).id);
-    expect(ids.filter((id) => id in FACTS).length).toBeGreaterThan(80);
-    for (const [id, facts] of Object.entries(FACTS)) {
-      expect(Object.keys(facts).length, id).toBeGreaterThan(0);
-      for (const key of Object.keys(facts)) {
-        expect(['articles', 'year', 'shop', 'pieces', 'manual']).toContain(key);
-      }
-    }
   });
 });

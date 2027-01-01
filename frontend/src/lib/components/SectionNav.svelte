@@ -1,4 +1,4 @@
-<!-- Switches between the lists that share the menu entry for boxes and pieces. -->
+<!-- Switches between the views of the sets. -->
 <script lang="ts">
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
@@ -7,8 +7,8 @@
   const path = $derived(barePath(page.url.pathname).replace(/\/$/, ''));
 </script>
 
-<nav aria-label={m.boxes}>
-  {#each [['/sets', m.sets], ['/pieces', m.pieces], ['/sets/table', m.table], ['/sets/compare', m.compare]] as [href, label] (href)}
+<nav aria-label={m.sets}>
+  {#each [['/sets', m.allSets], ['/sets/table', m.table], ['/sets/compare', m.compare]] as [href, label] (href)}
     <a href={localPath(href, page.data.lang)} aria-current={path === href ? 'page' : undefined}>
       {label}
     </a>

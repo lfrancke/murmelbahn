@@ -5,13 +5,11 @@ import type { CourseIndex, IndexedCourse } from '$lib/inventory';
 import { PIECES } from '$lib/piece-info';
 import { goodFirst, infoSlug, pieceTitle } from '$lib/pieces';
 import { pieceLabel } from '$lib/scene/names';
-import facts from '$lib/set-facts.json';
+import { setFacts } from '$lib/set-info';
 
 export const MAX_QUERY = 80;
 /** Courses on a result page. The course list shows the others. */
 export const COURSES_SHOWN = 12;
-
-const ARTICLES = facts as Record<string, { articles?: string[] }>;
 
 /** The query as a course code, or null when it cannot be one. */
 export function asCode(query: string): string | null {
@@ -95,7 +93,7 @@ export function search(
   const pieces = best(PIECE_NAMES, q);
   const boxes = best(
     sets.map((s) => ({
-      names: [...s.names.map((n) => fold(n.name)), ...(ARTICLES[s.id]?.articles ?? [])],
+      names: [...s.names.map((n) => fold(n.name)), ...(setFacts(s.id).articles ?? [])],
       item: s.id
     })),
     q

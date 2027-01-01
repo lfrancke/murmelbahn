@@ -4,7 +4,7 @@
   import { page } from '$app/state';
   import ProductLines from '$lib/components/ProductLines.svelte';
   import SetPicture from '$lib/components/SetPicture.svelte';
-  import { ALMOST, simulationLabel } from '$lib/courses';
+  import { linesOf, ALMOST, simulationLabel } from '$lib/courses';
   import type { Lang } from '$lib/i18n/lang';
   import { localPath } from '$lib/i18n/links';
   import { t } from '$lib/i18n/messages';
@@ -145,7 +145,7 @@
         </a>
         <span class="meta">
           {m.common.pieces(c.course.pieces)}
-          <ProductLines course={c.course} />
+          <ProductLines lines={linesOf(c.course)} />
         </span>
         {#if c.missing.length}
           <span class="missing">

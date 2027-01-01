@@ -1,6 +1,5 @@
 <script lang="ts">
   import { itemList, jsonLdScript } from '$lib/jsonld';
-  import SectionNav from '$lib/components/SectionNav.svelte';
   import { page } from '$app/state';
   import { t } from '$lib/i18n/messages';
   import { localPath } from '$lib/i18n/links';
@@ -35,7 +34,6 @@
 <svelte:head>{@html jsonLdScript(jsonLd)}</svelte:head>
 
 <header class="head">
-  <SectionNav />
   <h1 class="page-title">{m.pieces.title}</h1>
   <p class="page-lead">{m.pieces.lead(data.total)}</p>
   <label class="search">

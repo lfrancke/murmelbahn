@@ -1,137 +1,193 @@
 {
   "action_adapter_set": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["27532"],
     "shop": "germany",
     "manual": 664959
   },
   "action_ball_box": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["27468"],
     "shop": "germany",
     "pieces": 17,
     "manual": 664993
   },
   "action_cannon": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["22413", "27594", "27600"],
     "shop": "germany",
     "pieces": 5,
     "manual": 663369
   },
   "action_cascade": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["27620", "27612"],
     "manual": 664925
   },
   "action_cascade_22418": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["22418"],
     "manual": 663363,
     "shop": "germany"
   },
   "action_catapult": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["22411"],
     "shop": "germany",
     "manual": 663373
   },
   "action_colorswap": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["22437", "26815"],
     "manual": 663334
   },
   "action_connect": {
+    "group": "element",
+    "tags": ["power"],
     "articles": ["27469"],
     "shop": "germany",
     "manual": 664991
   },
   "action_death_star": {
+    "group": "complete",
+    "tags": ["classic", "movies"],
     "articles": ["23860"],
     "shop": "germany",
     "pieces": 201,
     "manual": 664351
   },
   "action_dipper": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["22430"],
     "manual": 663342
   },
   "action_drop_n_roll": {
+    "group": "complete",
+    "tags": ["pro"],
     "articles": ["27463"],
     "shop": "abroad",
     "manual": 665001
   },
   "action_dynamo": {
+    "group": "element",
+    "tags": ["pro"],
     "articles": ["12020019"],
     "shop": "germany",
     "manual": 714336
   },
   "action_electric_cannon": {
+    "group": "element",
+    "tags": ["power"],
     "articles": ["23745"],
     "shop": "germany",
     "pieces": 5,
     "manual": 664353
   },
   "action_elevation": {
+    "group": "complete",
+    "tags": ["classic"],
     "articles": ["12020011", "12020032"],
     "shop": "germany",
     "pieces": 102,
     "manual": 707762
   },
   "action_flextube": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["26978"],
     "manual": 663343
   },
   "action_flip": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["26060"],
     "manual": 664053
   },
   "action_flip_n_dip": {
+    "group": "complete",
+    "tags": ["classic"],
     "articles": ["27485"],
     "manual": 664982
   },
   "action_focus": {
+    "group": "complete",
+    "tags": ["classic"],
     "articles": ["26812"],
     "pieces": 65,
     "manual": 664546
   },
   "action_fusion": {
+    "group": "complete",
+    "tags": ["classic"],
     "articles": ["12020018"],
     "shop": "germany",
     "pieces": 161,
     "manual": 711876
   },
   "action_hammer": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["27598"],
     "shop": "abroad",
     "manual": 664929
   },
   "action_jumper": {
+    "group": "element",
+    "tags": ["classic"],
     "manual": 664027
   },
   "action_jumper_22421": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["22421"],
     "manual": 663359,
     "shop": "germany"
   },
   "action_kinetic_blast": {
+    "group": "complete",
+    "tags": ["classic"],
     "pieces": 159
   },
   "action_light": {
+    "group": "element",
+    "tags": ["power"],
     "articles": ["27467"],
     "shop": "germany",
     "pieces": 23,
     "manual": 664994
   },
   "action_looping": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["27599"],
     "manual": 664928
   },
   "action_looping_22412": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["22412"],
     "manual": 663371,
     "shop": "germany"
   },
   "action_m_skytrax": {
+    "group": "complete",
+    "tags": ["skytrax"],
     "articles": ["25959"],
     "shop": "germany",
     "pieces": 122,
     "manual": 704416
   },
   "action_m_spiderman": {
+    "group": "complete",
+    "tags": ["skytrax", "movies"],
     "articles": ["12020017"],
     "year": 2026,
     "shop": "germany",
@@ -139,75 +195,105 @@
     "manual": 767261
   },
   "action_magnetic_stick": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["27478"],
     "shop": "abroad",
     "manual": 664984
   },
   "action_releaser": {
+    "group": "element",
+    "tags": ["pro"],
     "articles": ["27486"],
     "shop": "germany",
     "pieces": 2,
     "manual": 664981
   },
   "action_sound": {
+    "group": "element",
+    "tags": ["power"],
     "articles": ["27466"],
     "manual": 664997
   },
   "action_spinner": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["26979"]
   },
   "action_spiral": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["22424", "26838"],
     "shop": "germany",
     "pieces": 3,
     "manual": 663354
   },
   "action_tiptube": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["26062"],
     "shop": "abroad",
     "manual": 664052
   },
   "action_trampoline": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["22417", "27621", "27613"],
     "shop": "germany",
     "pieces": 5,
     "manual": 663365
   },
   "action_transfer": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["26159"],
     "manual": 664025
   },
   "action_transfer_22422": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["22422"],
     "manual": 663357,
     "shop": "germany"
   },
   "action_turbo_lift": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["12020010"],
     "shop": "germany",
     "manual": 690059
   },
   "action_twist": {
+    "group": "complete",
+    "tags": ["classic"],
     "articles": ["22576", "23689"],
     "shop": "abroad",
     "manual": 669111
   },
   "action_vertical_cannon": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["27465"],
     "shop": "germany",
     "manual": 664998
   },
   "action_volcano": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["26059"],
     "manual": 664054
   },
   "action_xxl_skytrax": {
+    "group": "complete",
+    "tags": ["skytrax"],
     "articles": ["25960"],
     "shop": "germany",
     "pieces": 237,
     "manual": 686484
   },
   "action_xxl_spiderman": {
+    "group": "complete",
+    "tags": ["skytrax", "movies"],
     "articles": ["12020013"],
     "year": 2026,
     "shop": "germany",
@@ -215,255 +301,363 @@
     "manual": 762951
   },
   "action_zipline": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["26158"],
     "manual": 664026
   },
   "action_zipline_27472": {
+    "group": "element",
+    "tags": ["classic"],
     "articles": ["27472"],
     "manual": 664988,
     "shop": "germany"
   },
   "advent_2021": {
+    "group": "advent",
+    "tags": ["classic"],
     "articles": ["27031"],
     "year": 2021
   },
   "advent_2022": {
+    "group": "advent",
+    "tags": ["classic"],
     "articles": ["27273"],
     "year": 2022
   },
   "advent_2025_slopes": {
+    "group": "advent",
+    "tags": ["classic"],
     "articles": ["24729"],
     "shop": "germany",
     "manual": 664208,
     "year": 2025
   },
   "ext_bridges": {
+    "group": "extension",
+    "tags": ["classic"],
     "articles": ["22423", "26169"],
     "shop": "germany",
     "pieces": 14,
     "manual": 663356
   },
   "ext_buildings": {
+    "group": "extension",
+    "tags": ["classic"],
     "articles": ["22415", "27602", "27610"],
     "shop": "abroad",
     "manual": 663367
   },
   "ext_impulse": {
+    "group": "extension",
+    "tags": ["classic"],
     "articles": ["27287"]
   },
   "ext_lifter": {
+    "group": "extension",
+    "tags": ["classic"],
     "articles": ["22419", "27622", "27611"],
     "shop": "germany",
     "pieces": 28,
     "manual": 663362
   },
   "ext_push": {
+    "group": "extension",
+    "tags": ["classic"],
     "articles": ["27286"]
   },
   "ext_skytrax": {
+    "group": "extension",
+    "tags": ["skytrax"],
     "articles": ["27483"],
     "shop": "germany",
     "manual": 682134
   },
   "ext_trax": {
+    "group": "extension",
+    "tags": ["classic"],
     "articles": ["22414", "27601", "27609"],
     "shop": "germany",
     "pieces": 45,
     "manual": 663368
   },
+  "ext_triplex": {
+    "group": "extension",
+    "tags": ["classic"]
+  },
   "ext_tunnel": {
+    "group": "extension",
+    "tags": ["classic"],
     "articles": ["27614", "27623", "26820"],
     "pieces": 27,
     "manual": 663361
   },
   "ext_twirl": {
+    "group": "extension",
+    "tags": ["classic"],
     "articles": ["22435"],
     "shop": "abroad",
     "manual": 663336
   },
   "game_course": {
+    "group": "game",
+    "tags": ["classic"],
     "articles": ["27018"],
     "shop": "abroad",
     "manual": 664396
   },
   "game_flow": {
+    "group": "game",
+    "tags": ["classic"],
     "articles": ["27017"],
     "shop": "abroad",
     "manual": 664397
   },
   "game_impact": {
+    "group": "game",
+    "tags": ["classic"],
     "articles": ["27016"],
     "manual": 664399
   },
   "game_multiform": {
+    "group": "game",
+    "tags": ["classic"],
     "articles": ["27477"],
     "shop": "abroad",
     "manual": 664986
   },
   "game_switch": {
+    "group": "game",
+    "tags": ["classic"],
     "articles": ["25572"],
     "shop": "germany",
     "manual": 664085
   },
   "go_explosive": {
+    "group": "go",
+    "tags": ["classic"],
     "articles": ["23704"],
     "manual": 664356
   },
   "go_flexible": {
+    "group": "go",
+    "tags": ["classic"],
     "articles": ["23705"],
     "shop": "abroad",
     "manual": 664354
   },
   "go_impulsion": {
+    "group": "go",
+    "tags": ["classic"],
     "articles": ["12020015"],
     "shop": "germany",
     "pieces": 43,
     "manual": 687144
   },
   "go_rotative": {
+    "group": "go",
+    "tags": ["classic"],
     "articles": ["23703"],
     "shop": "germany",
     "manual": 664357
   },
   "power_action_controller": {
+    "group": "element",
+    "tags": ["power"],
     "articles": ["26813"],
     "shop": "germany",
     "manual": 664545
   },
   "power_action_elevator": {
+    "group": "element",
+    "tags": ["power"],
     "articles": ["26200"],
     "shop": "germany",
     "pieces": 4,
     "manual": 664014
   },
   "power_action_lever": {
+    "group": "element",
+    "tags": ["power"],
     "articles": ["26186"],
     "shop": "germany",
     "manual": 664016
   },
   "power_action_starterfinish": {
+    "group": "element",
+    "tags": ["power"],
     "articles": ["26810"],
     "shop": "abroad",
     "manual": 664549
   },
   "power_action_switchtrigger": {
+    "group": "element",
+    "tags": ["power"],
     "articles": ["26214"],
     "shop": "abroad",
     "manual": 664011
   },
   "power_action_trigger": {
+    "group": "element",
+    "tags": ["power"],
     "articles": ["26202"],
     "shop": "germany",
     "manual": 664013
   },
   "power_ext_interaction": {
+    "group": "extension",
+    "tags": ["power"],
     "articles": ["26188"],
     "shop": "germany",
     "pieces": 13,
     "manual": 664015
   },
   "power_starter_launch": {
+    "group": "complete",
+    "tags": ["power"],
     "articles": ["27013"],
     "pieces": 124,
     "manual": 664402
   },
+  "power_starter_switch": {
+    "group": "complete",
+    "tags": ["power"]
+  },
   "power_starter_xxl": {
+    "group": "complete",
+    "tags": ["power"],
     "articles": ["27014"],
     "manual": 664401
   },
   "pro_action_carousel": {
+    "group": "element",
+    "tags": ["pro"],
     "articles": ["22436"],
     "shop": "abroad",
     "manual": 663335
   },
   "pro_action_helix": {
+    "group": "element",
+    "tags": ["pro"],
     "articles": ["22434"],
     "shop": "germany",
     "pieces": 2,
     "manual": 663338
   },
   "pro_action_mixer": {
+    "group": "element",
+    "tags": ["pro"],
     "articles": ["26175"],
     "shop": "abroad",
     "manual": 664019
   },
   "pro_action_splitter": {
+    "group": "element",
+    "tags": ["pro"],
     "articles": ["26170"],
     "manual": 664020
   },
   "pro_action_turntable": {
+    "group": "element",
+    "tags": ["pro"],
     "articles": ["22433"],
     "shop": "germany",
     "pieces": 2,
     "manual": 663339
   },
   "pro_ext_vertical": {
+    "group": "extension",
+    "tags": ["pro"],
     "articles": ["22427", "26816"],
     "shop": "germany",
     "pieces": 33,
     "manual": 663345
   },
   "pro_game_splitter": {
+    "group": "game",
+    "tags": ["pro"],
     "articles": ["27464"],
     "shop": "abroad",
     "manual": 664999
   },
   "pro_starter_extreme": {
+    "group": "complete",
+    "tags": ["pro"],
     "articles": ["22432", "27019"],
     "shop": "abroad",
     "pieces": 185,
     "manual": 663341
   },
   "pro_starter_giant": {
+    "group": "complete",
+    "tags": ["pro"],
     "articles": ["27023"],
     "shop": "abroad",
     "pieces": 409,
     "manual": 664392
   },
   "pro_starter_vertical": {
+    "group": "complete",
+    "tags": ["pro"],
     "articles": ["22426", "26832"],
     "shop": "germany",
     "pieces": 152,
     "manual": 663347
   },
   "starter": {
+    "group": "complete",
+    "tags": ["classic"],
     "articles": ["22410", "27597", "27590", "27604"],
     "shop": "germany",
     "pieces": 124,
     "manual": 663376
   },
   "starter_balance": {
+    "group": "complete",
+    "tags": ["classic"],
     "articles": ["27470"],
     "shop": "abroad",
     "manual": 664990
   },
   "starter_energy": {
+    "group": "complete",
+    "tags": ["classic"],
     "articles": ["27482"],
     "shop": "germany",
     "manual": 664983
   },
   "starter_lite": {
+    "group": "complete",
+    "tags": ["classic"],
     "articles": ["27454"],
     "pieces": 97
   },
   "starter_obstacle": {
+    "group": "complete",
+    "tags": ["classic"],
     "articles": ["22425", "26866"],
     "shop": "abroad",
     "manual": 663351
   },
   "starter_race": {
+    "group": "complete",
+    "tags": ["classic"],
     "articles": ["22439"],
     "shop": "abroad",
     "pieces": 180,
     "manual": 663333
   },
   "starter_speed": {
+    "group": "complete",
+    "tags": ["classic"],
     "articles": ["22428", "27412"],
     "shop": "abroad",
     "pieces": 185,
     "manual": 663344
   },
   "starter_xxl": {
+    "group": "complete",
+    "tags": ["classic"],
     "articles": ["22416"],
     "shop": "abroad",
     "pieces": 242,
